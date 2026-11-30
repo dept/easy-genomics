@@ -1193,8 +1193,8 @@ export interface components {
       S3DeliveryEnabled?: boolean;
       ResultsBucketUri?: string;
       ResultsDestinations?: {
-          Name: string;
-          Uri: string;
+          Name?: string;
+          Uri?: string;
         }[];
     };
     /** @enum {string} */
@@ -1947,8 +1947,8 @@ export interface components {
       S3DeliveryEnabled?: boolean;
       ResultsBucketUri?: string | "";
       ResultsDestinations?: {
-          Name: string;
-          Uri: string;
+          Name?: string;
+          Uri?: string;
         }[];
     };
     AddBulkLaboratoryUsersRequest: {

@@ -1690,9 +1690,6 @@ components:
               Uri:
                 type: string
                 maxLength: 1024
-            required:
-              - Name
-              - Uri
             additionalProperties: false
           maxItems: 20
       required:
@@ -3236,9 +3233,6 @@ components:
               Uri:
                 type: string
                 maxLength: 1024
-            required:
-              - Name
-              - Uri
             additionalProperties: false
           maxItems: 20
       required:

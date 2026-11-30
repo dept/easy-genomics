@@ -318,9 +318,13 @@ describe('update-laboratory.lambda', () => {
       );
     });
 
-    it('rejects a destination that is not an s3:// URI', async () => {
+    it.each([
+      ['is not an s3:// URI', { Name: 'Bad', Uri: 'https://x/y' }],
+      ['has no name', { Uri: 's3://lims-dropbox/eg/' }],
+      ['has no URI', { Name: 'LIMS dropbox' }],
+    ])('rejects a destination that %s', async (_case, destination) => {
       const result = await handler(
-        createEvent(LAB_ID, { ...baseRequest, ResultsDestinations: [{ Name: 'Bad', Uri: 'https://x/y' }] }),
+        createEvent(LAB_ID, { ...baseRequest, ResultsDestinations: [destination] }),
         createContext(),
         () => {},
       );

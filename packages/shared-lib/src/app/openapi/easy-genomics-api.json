@@ -2275,10 +2275,6 @@
                   "maxLength": 1024
                 }
               },
-              "required": [
-                "Name",
-                "Uri"
-              ],
               "additionalProperties": false
             },
             "maxItems": 20
@@ -4307,10 +4303,6 @@
                   "maxLength": 1024
                 }
               },
-              "required": [
-                "Name",
-                "Uri"
-              ],
               "additionalProperties": false
             },
             "maxItems": 20

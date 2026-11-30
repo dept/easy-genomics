@@ -22,6 +22,18 @@ export const LaboratoryResultsDestinationSchema = z
 
 const ResultsDestinationsSchema = z.array(LaboratoryResultsDestinationSchema).max(LABORATORY_RESULTS_DESTINATIONS_LIMIT);
 
+// Optional in the OpenAPI spec so adding ResultsDestinations to existing requests is not a breaking change; still required at runtime.
+const RequestResultsDestinationSchema = LaboratoryResultsDestinationSchema.partial().superRefine((value, ctx) => {
+  for (const key of ['Name', 'Uri'] as const) {
+    if (value[key] === undefined) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: [key], message: `${key} is required` });
+    }
+  }
+}) as unknown as typeof LaboratoryResultsDestinationSchema;
+const RequestResultsDestinationsSchema = z
+  .array(RequestResultsDestinationSchema)
+  .max(LABORATORY_RESULTS_DESTINATIONS_LIMIT);
+
 export const LaboratorySchema = z
   .object({
     OrganizationId: z.string().uuid(),
@@ -146,7 +158,7 @@ export const CreateLaboratorySchema = z
     MicroreactEnabled: z.boolean().optional(),
     S3DeliveryEnabled: z.boolean().optional(),
     ResultsBucketUri: LaboratoryResultsS3UriSchema.optional(),
-    ResultsDestinations: ResultsDestinationsSchema.optional(),
+    ResultsDestinations: RequestResultsDestinationsSchema.optional(),
   })
   .strict()
   .superRefine((data, ctx) => {
@@ -258,7 +270,7 @@ export const UpdateLaboratorySchema = z
     S3DeliveryEnabled: z.boolean().optional(),
     /** Empty string clears the bucket. Undefined leaves it unchanged. */
     ResultsBucketUri: LaboratoryResultsS3UriSchema.or(z.literal('')).optional(),
-    ResultsDestinations: ResultsDestinationsSchema.optional(),
+    ResultsDestinations: RequestResultsDestinationsSchema.optional(),
   })
   .superRefine((data, ctx) => {
     if (data.AwsHealthOmicsNetworkingMode === 'VPC' && !data.AwsHealthOmicsVpcConfigurationName) {
