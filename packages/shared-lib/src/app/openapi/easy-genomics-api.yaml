@@ -1671,6 +1671,30 @@ components:
           type: string
         MicroreactAccessToken:
           type: string
+        MicroreactEnabled:
+          type: boolean
+        S3DeliveryEnabled:
+          type: boolean
+        ResultsBucketUri:
+          type: string
+          maxLength: 1024
+        ResultsDestinations:
+          type: array
+          items:
+            type: object
+            properties:
+              Name:
+                type: string
+                minLength: 1
+                maxLength: 100
+              Uri:
+                type: string
+                maxLength: 1024
+            required:
+              - Name
+              - Uri
+            additionalProperties: false
+          maxItems: 20
       required:
         - OrganizationId
         - Name
@@ -1681,6 +1705,17 @@ components:
         - Active
         - Inactive
       type: string
+    LaboratoryResultsDestination:
+      description: A named `s3://bucket[/prefix]` people can pick when they send results from a run.
+      type: object
+      properties:
+        Name:
+          type: string
+        Uri:
+          type: string
+      required:
+        - Name
+        - Uri
     LaboratoryRunLimits:
       description: Per-run limits set by an organization admin. A missing amount means that check is off.
       type: object
@@ -1822,6 +1857,20 @@ components:
             land in the token owner's Microreact account. Stored in SSM at
             `/easy-genomics/organization/{OrganizationId}/laboratory/{LaboratoryId}/microreact-access-token`.
           type: boolean
+        MicroreactEnabled:
+          description: Whether people can send run results to Microreact. Missing means off.
+          type: boolean
+        S3DeliveryEnabled:
+          description: Whether people can copy run results to S3. Missing means off.
+          type: boolean
+        ResultsBucketUri:
+          description: '`s3://bucket[/prefix]` that selected results from every completed run are copied to, one folder per run.'
+          type: string
+        ResultsDestinations:
+          description: Other S3 destinations people pick from when they send results from a run.
+          type: array
+          items:
+            $ref: '#/components/schemas/LaboratoryResultsDestination'
         HealthOmicsRunCacheId:
           description: |-
             AWS HealthOmics run cache id used for call caching ("resume"). Lazily provisioned on the
@@ -1914,6 +1963,24 @@ components:
           type: boolean
         FailureAnalysisEnabled:
           type: boolean
+        MicroreactEnabled:
+          type: boolean
+        S3DeliveryEnabled:
+          type: boolean
+        ResultsBucketUri:
+          type: string
+        ResultsDestinations:
+          type: array
+          items:
+            type: object
+            properties:
+              Name:
+                type: string
+              Uri:
+                type: string
+            required:
+              - Name
+              - Uri
         HasNextFlowTowerAccessToken:
           type: boolean
         HasGitHubAccessToken:
@@ -2373,6 +2440,44 @@ components:
         RunCostCaptureError:
           description: Why the last cost capture attempt failed.
           type: string
+        Deliveries:
+          description: Newest first, up to RUN_DELIVERIES_LIMIT.
+          type: array
+          items:
+            type: object
+            properties:
+              Status:
+                enum:
+                  - Failed
+                  - Queued
+                  - Succeeded
+                type: string
+              DeliveryId:
+                type: string
+              DestinationUri:
+                description: Folder the files were copied into, `s3://bucket/prefix/run-folder/`.
+                type: string
+              RequestedAt:
+                type: string
+              FileCount:
+                type: number
+              ErrorMessage:
+                type: string
+              RequestedBy:
+                type: string
+              Automatic:
+                description: True for the run-completion copy to the lab results bucket.
+                type: boolean
+              DestinationName:
+                description: Lab destination name for a manual send.
+                type: string
+              CompletedAt:
+                type: string
+            required:
+              - DeliveryId
+              - DestinationUri
+              - RequestedAt
+              - Status
         MicroreactStatus:
           description: State of the latest Microreact export for this run. Absent means it was never sent.
           enum:
@@ -2656,6 +2761,44 @@ components:
         RunCostCaptureError:
           description: Why the last cost capture attempt failed.
           type: string
+        Deliveries:
+          description: Newest first, up to RUN_DELIVERIES_LIMIT.
+          type: array
+          items:
+            type: object
+            properties:
+              Status:
+                enum:
+                  - Failed
+                  - Queued
+                  - Succeeded
+                type: string
+              DeliveryId:
+                type: string
+              DestinationUri:
+                description: Folder the files were copied into, `s3://bucket/prefix/run-folder/`.
+                type: string
+              RequestedAt:
+                type: string
+              FileCount:
+                type: number
+              ErrorMessage:
+                type: string
+              RequestedBy:
+                type: string
+              Automatic:
+                description: True for the run-completion copy to the lab results bucket.
+                type: boolean
+              DestinationName:
+                description: Lab destination name for a manual send.
+                type: string
+              CompletedAt:
+                type: string
+            required:
+              - DeliveryId
+              - DestinationUri
+              - RequestedAt
+              - Status
         MicroreactStatus:
           description: State of the latest Microreact export for this run. Absent means it was never sent.
           enum:
@@ -3070,6 +3213,34 @@ components:
           type: string
         MicroreactAccessToken:
           type: string
+        MicroreactEnabled:
+          type: boolean
+        S3DeliveryEnabled:
+          type: boolean
+        ResultsBucketUri:
+          anyOf:
+            - type: string
+              maxLength: 1024
+            - type: string
+              enum:
+                - ''
+        ResultsDestinations:
+          type: array
+          items:
+            type: object
+            properties:
+              Name:
+                type: string
+                minLength: 1
+                maxLength: 100
+              Uri:
+                type: string
+                maxLength: 1024
+            required:
+              - Name
+              - Uri
+            additionalProperties: false
+          maxItems: 20
       required:
         - Name
         - Status
@@ -4349,134 +4520,6 @@ components:
             - failures_only
             - successes_only
       additionalProperties: false
-    EditWorkflowKeyOutputDeliveryRequest:
-      type: object
-      properties:
-        LaboratoryId:
-          type: string
-          format: uuid
-        WorkflowId:
-          type: string
-          minLength: 1
-        Enabled:
-          type: boolean
-        DestinationUri:
-          type: string
-          maxLength: 1024
-        Microreact:
-          type: object
-          properties:
-            Enabled:
-              type: boolean
-            MetadataKeyOutputId:
-              type: string
-              format: uuid
-            TreeKeyOutputIds:
-              type: array
-              items:
-                type: string
-                format: uuid
-              maxItems: 10
-          additionalProperties: false
-      required:
-        - LaboratoryId
-        - WorkflowId
-        - Enabled
-      additionalProperties: false
-    WorkflowKeyOutput:
-      description: |-
-        One role in the key-outputs definition. `Pattern` is a path glob relative to
-        the run's File Manager root (`*` matches within a single path segment).
-      type: object
-      properties:
-        KeyOutputId:
-          type: string
-        Label:
-          type: string
-        Description:
-          description: Optional short blurb shown under the label on Selected results.
-          type: string
-        Pattern:
-          type: string
-        ExamplePath:
-          description: Relative path of the file the user ticked when this role was inferred.
-          type: string
-      required:
-        - KeyOutputId
-        - Label
-        - Pattern
-    WorkflowKeyOutputDelivery:
-      description: |-
-        Where to deliver this workflow's key outputs after a run completes successfully:
-        an external `s3://bucket/prefix` copy, a Microreact project, or both.
-      type: object
-      properties:
-        Enabled:
-          type: boolean
-        DestinationUri:
-          type: string
-        Microreact:
-          description: |-
-            Sends a completed run's key outputs to Microreact as a new private project,
-            using the lab's Microreact access token. `MetadataKeyOutputId` names the
-            CSV/TSV key output whose first column is the sample ID; each tree key output
-            is a Newick file whose leaf labels match that ID.
-          $ref: '#/components/schemas/WorkflowKeyOutputMicroreactDelivery'
-      required:
-        - Enabled
-    WorkflowKeyOutputMicroreactDelivery:
-      description: |-
-        Sends a completed run's key outputs to Microreact as a new private project,
-        using the lab's Microreact access token. `MetadataKeyOutputId` names the
-        CSV/TSV key output whose first column is the sample ID; each tree key output
-        is a Newick file whose leaf labels match that ID.
-      type: object
-      properties:
-        Enabled:
-          type: boolean
-        MetadataKeyOutputId:
-          type: string
-        TreeKeyOutputIds:
-          type: array
-          items:
-            type: string
-      required:
-        - Enabled
-    WorkflowKeyOutputs:
-      type: object
-      properties:
-        LaboratoryId:
-          type: string
-        WorkflowId:
-          type: string
-        WorkflowName:
-          type: string
-        Platform:
-          type: string
-        SourceRunId:
-          description: Last completed run the lab used to pick files for this definition.
-          type: string
-        KeyOutputs:
-          type: array
-          items:
-            $ref: '#/components/schemas/WorkflowKeyOutput'
-        Delivery:
-          description: |-
-            Where to deliver this workflow's key outputs after a run completes successfully:
-            an external `s3://bucket/prefix` copy, a Microreact project, or both.
-          $ref: '#/components/schemas/WorkflowKeyOutputDelivery'
-        CreatedAt:
-          type: string
-        CreatedBy:
-          type: string
-        ModifiedAt:
-          type: string
-        ModifiedBy:
-          type: string
-      required:
-        - KeyOutputs
-        - LaboratoryId
-        - WorkflowId
     EditWorkflowKeyOutputsRequest:
       type: object
       properties:
@@ -4529,6 +4572,58 @@ components:
         - WorkflowId
         - KeyOutputs
       additionalProperties: false
+    WorkflowKeyOutput:
+      description: |-
+        One role in the key-outputs definition. `Pattern` is a path glob relative to
+        the run's File Manager root (`*` matches within a single path segment).
+      type: object
+      properties:
+        KeyOutputId:
+          type: string
+        Label:
+          type: string
+        Description:
+          description: Optional short blurb shown under the label on Selected results.
+          type: string
+        Pattern:
+          type: string
+        ExamplePath:
+          description: Relative path of the file the user ticked when this role was inferred.
+          type: string
+      required:
+        - KeyOutputId
+        - Label
+        - Pattern
+    WorkflowKeyOutputs:
+      type: object
+      properties:
+        LaboratoryId:
+          type: string
+        WorkflowId:
+          type: string
+        WorkflowName:
+          type: string
+        Platform:
+          type: string
+        SourceRunId:
+          description: Last completed run the lab used to pick files for this definition.
+          type: string
+        KeyOutputs:
+          type: array
+          items:
+            $ref: '#/components/schemas/WorkflowKeyOutput'
+        CreatedAt:
+          type: string
+        CreatedBy:
+          type: string
+        ModifiedAt:
+          type: string
+        ModifiedBy:
+          type: string
+      required:
+        - KeyOutputs
+        - LaboratoryId
+        - WorkflowId
     ListWorkflowKeyOutputsResponse:
       type: object
       properties:
@@ -4546,11 +4641,6 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/WorkflowKeyOutput'
-        Delivery:
-          description: |-
-            Where to deliver this workflow's key outputs after a run completes successfully:
-            an external `s3://bucket/prefix` copy, a Microreact project, or both.
-          $ref: '#/components/schemas/WorkflowKeyOutputDelivery'
         CreatedAt:
           type: string
         ModifiedAt:
@@ -4640,7 +4730,7 @@ components:
             $ref: '#/components/schemas/PreviewWorkflowKeyOutput'
       required:
         - KeyOutputs
-    RequestRunMicroreactExportRequest:
+    RequestRunKeyOutputDeliveryRequest:
       type: object
       properties:
         LaboratoryId:
@@ -4649,25 +4739,47 @@ components:
         RunId:
           type: string
           minLength: 1
+        KeyOutputIds:
+          type: array
+          items:
+            type: string
+            minLength: 1
+          minItems: 1
+          maxItems: 50
+        S3DestinationUri:
+          type: string
+          minLength: 1
+          maxLength: 1024
+        Microreact:
+          type: object
+          properties:
+            MetadataKeyOutputId:
+              type: string
+              minLength: 1
+          required:
+            - MetadataKeyOutputId
+          additionalProperties: false
       required:
         - LaboratoryId
         - RunId
+        - KeyOutputIds
       additionalProperties: false
-    MicroreactExportStatus:
-      enum:
-        - Failed
-        - Queued
-        - Succeeded
-      type: string
-    RequestRunMicroreactExportResponse:
+    RequestRunKeyOutputDeliveryResponse:
       type: object
       properties:
         RunId:
           type: string
+        DeliveryId:
+          description: Set when an S3 copy was queued.
+          type: string
         MicroreactStatus:
-          $ref: '#/components/schemas/MicroreactExportStatus'
+          description: Set when a Microreact project was queued.
+          enum:
+            - Failed
+            - Queued
+            - Succeeded
+          type: string
       required:
-        - MicroreactStatus
         - RunId
     RequestRunWorkflowKeyOutputsRequest:
       type: object
@@ -12087,33 +12199,6 @@ paths:
           $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/InternalError'
-  /easy-genomics/workflow-key-outputs/edit-workflow-key-output-delivery:
-    post:
-      operationId: editWorkflowKeyOutputDelivery
-      summary: Edit Workflow Key Output Delivery
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/EditWorkflowKeyOutputDeliveryRequest'
-      responses:
-        '200':
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/WorkflowKeyOutputs'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '500':
-          $ref: '#/components/responses/InternalError'
   /easy-genomics/workflow-key-outputs/edit-workflow-key-outputs:
     post:
       operationId: editWorkflowKeyOutputs
@@ -12202,23 +12287,23 @@ paths:
           $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/InternalError'
-  /easy-genomics/workflow-key-outputs/request-run-microreact-export:
+  /easy-genomics/workflow-key-outputs/request-run-key-output-delivery:
     post:
-      operationId: requestRunMicroreactExport
-      summary: Request Run Microreact Export
+      operationId: requestRunKeyOutputDelivery
+      summary: Request Run Key Output Delivery
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/RequestRunMicroreactExportRequest'
+              $ref: '#/components/schemas/RequestRunKeyOutputDeliveryRequest'
       responses:
         '200':
           description: Success
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/RequestRunMicroreactExportResponse'
+                $ref: '#/components/schemas/RequestRunKeyOutputDeliveryResponse'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':

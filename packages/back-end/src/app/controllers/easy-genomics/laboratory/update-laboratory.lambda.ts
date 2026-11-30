@@ -177,6 +177,12 @@ export const handler: Handler = async (
           HealthOmicsLogEnrichmentEnabled: request.HealthOmicsLogEnrichmentEnabled,
           NotificationsEnabled: request.NotificationsEnabled,
           FailureAnalysisEnabled: request.FailureAnalysisEnabled,
+          // `?? existing` so callers that send a partial lab (e.g. the S3 access page) keep these.
+          MicroreactEnabled: request.MicroreactEnabled ?? existing.MicroreactEnabled,
+          S3DeliveryEnabled: request.S3DeliveryEnabled ?? existing.S3DeliveryEnabled,
+          ResultsBucketUri:
+            request.ResultsBucketUri === '' ? undefined : request.ResultsBucketUri ?? existing.ResultsBucketUri,
+          ResultsDestinations: request.ResultsDestinations ?? existing.ResultsDestinations,
           ModifiedAt: new Date().toISOString(),
           ModifiedBy: userId,
         },

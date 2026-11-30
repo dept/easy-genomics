@@ -306,6 +306,31 @@ describe('EasyGenomicsNestedStack environment wiring', () => {
     );
   });
 
+  it('lets request-run-key-output-delivery record the send on the run and queue it', () => {
+    const app = new App();
+    const parentStack = new Stack(app, 'parent-stack');
+    new EasyGenomicsNestedStack(parentStack, 'easy-genomics-test-stack', createProps());
+
+    const route = '/easy-genomics/workflow-key-outputs/request-run-key-output-delivery';
+    const lambdaProps = (LambdaConstruct as unknown as jest.Mock).mock.calls[0][2];
+    expect(lambdaProps.lambdaFunctionsResources[route].environment.SQS_KEY_OUTPUT_DELIVERY_QUEUE_URL).toBe(
+      'https://sqs/deliver',
+    );
+
+    const iamInstance = (IamConstruct as unknown as jest.Mock).mock.results[0].value;
+    expect(iamInstance.addPolicyStatements).toHaveBeenCalledWith(
+      route,
+      expect.arrayContaining([
+        expect.objectContaining({
+          resources: [expect.stringMatching(/-laboratory-run-table$/)],
+          actions: ['dynamodb:GetItem', 'dynamodb:UpdateItem'],
+        }),
+        expect.objectContaining({ actions: ['dynamodb:GetItem'] }),
+        expect.objectContaining({ actions: ['sqs:SendMessage'] }),
+      ]),
+    );
+  });
+
   it('lets the run status update read the stored HealthOmics rates', () => {
     const app = new App();
     const parentStack = new Stack(app, 'parent-stack');
