@@ -20,6 +20,9 @@ describe('RunCostEstimationService', () => {
   let mockQueryByWorkflowExternalId: jest.Mock;
   let svc: RunCostEstimationService;
 
+  // Relative to now because the service only counts runs that finished in the last 180 days.
+  const RECENT_TERMINAL_AT = new Date(Date.now() - 30 * 24 * 3600 * 1000).toISOString();
+
   const mk = (overrides: Partial<LaboratoryRun> = {}): LaboratoryRun =>
     ({
       LaboratoryId: 'lab-1',
@@ -36,7 +39,7 @@ describe('RunCostEstimationService', () => {
         InputBytesTotal: 1000,
         ParameterHash: 'abc',
       },
-      TerminalAt: '2026-06-01T00:00:00Z',
+      TerminalAt: RECENT_TERMINAL_AT,
       ...overrides,
     }) as LaboratoryRun;
 
