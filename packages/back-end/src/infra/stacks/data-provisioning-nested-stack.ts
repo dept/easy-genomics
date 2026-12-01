@@ -20,8 +20,10 @@ import { User } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/user
 import { TestUserDetails } from '@easy-genomics/shared-lib/src/infra/types/main-stack';
 import { NestedStack, RemovalPolicy, Tags } from 'aws-cdk-lib';
 import { Table } from 'aws-cdk-lib/aws-dynamodb';
-import { AwsCustomResource, AwsCustomResourcePolicy } from 'aws-cdk-lib/custom-resources';
+import { PolicyStatement } from 'aws-cdk-lib/aws-iam';
+import { AwsCustomResource, AwsCustomResourcePolicy, PhysicalResourceId } from 'aws-cdk-lib/custom-resources';
 import { Construct } from 'constructs';
+import { v5 as uuidv5 } from 'uuid';
 import { CognitoUserConstruct } from '../constructs/cognito-user-construct';
 import { S3Construct } from '../constructs/s3-construct';
 import { DataProvisioningNestedStackProps } from '../types/back-end-stack';
@@ -56,6 +58,7 @@ export class DataProvisioningNestedStack extends NestedStack {
       } catch (err: unknown) {
         console.error('Unable to create System Admin User Account: ', err);
       }
+      this.addSystemAdminUserRecord(this.props.sysAdminEmail);
     }
 
     // Only seed platform data and provision default S3 Bucket for Laboratory uploads for Non-Prod deployments
@@ -176,6 +179,66 @@ export class DataProvisioningNestedStack extends NestedStack {
       `${this.props.namePrefix}-laboratory-user-table`,
       labTechnicianUserLaboratoryMapping,
     );
+  }
+
+  /**
+   * Writes the System Admin's User record and claims their email the same way UserService.add does.
+   * If the email already has a User record (e.g. it was once invited into an Organization), the
+   * transaction is cancelled and ignored, so the deploy succeeds and leaves the existing record.
+   */
+  private addSystemAdminUserRecord(sysAdminEmail: string): void {
+    const userTableName = `${this.props.namePrefix}-user-table`;
+    const uniqueReferenceTableName = `${this.props.namePrefix}-unique-reference-table`;
+    const userTable: Table | undefined = this.props.dynamoDBTables.get(userTableName);
+    const uniqueReferenceTable: Table | undefined = this.props.dynamoDBTables.get(uniqueReferenceTableName);
+    if (!userTable || !uniqueReferenceTable) {
+      throw new Error('System admin user record needs the user and unique-reference tables');
+    }
+
+    // Deterministic so every synth produces the same template; no timestamps for the same reason
+    const systemAdminUser: User = {
+      UserId: uuidv5(`system-admin:${sysAdminEmail.toLowerCase()}`, uuidv5.URL),
+      Email: sysAdminEmail,
+      Status: 'Active',
+    };
+    const resourceId = `SystemAdminUserRecord-${sysAdminEmail}`;
+
+    new AwsCustomResource(this, resourceId, {
+      onCreate: {
+        service: 'DynamoDB',
+        action: 'transactWriteItems',
+        parameters: {
+          TransactItems: [
+            {
+              Put: {
+                TableName: userTableName,
+                ConditionExpression: 'attribute_not_exists(#UserId)',
+                ExpressionAttributeNames: { '#UserId': 'UserId' },
+                Item: marshall(systemAdminUser),
+              },
+            },
+            {
+              Put: {
+                TableName: uniqueReferenceTableName,
+                ConditionExpression: 'attribute_not_exists(#Value) AND attribute_not_exists(#Type)',
+                ExpressionAttributeNames: { '#Value': 'Value', '#Type': 'Type' },
+                Item: marshall({ Value: sysAdminEmail.toLowerCase(), Type: 'user-email' }),
+              },
+            },
+          ],
+        },
+        ignoreErrorCodesMatching: 'TransactionCanceledException',
+        physicalResourceId: PhysicalResourceId.of(resourceId),
+      },
+      // A transaction is authorised per table as dynamodb:PutItem; there is no TransactWriteItems IAM action
+      policy: AwsCustomResourcePolicy.fromStatements([
+        new PolicyStatement({
+          actions: ['dynamodb:PutItem'],
+          resources: [userTable.tableArn, uniqueReferenceTable.tableArn],
+        }),
+      ]),
+      installLatestAwsSdk: false,
+    });
   }
 
   private addDynamoDBSeedData<T>(recordId: string, tableName: string, testRecord: T) {
