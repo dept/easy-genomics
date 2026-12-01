@@ -528,7 +528,7 @@ export class EasyGenomicsApiStack extends Stack {
     });
     this.dynamoDBTables.set(usageDailyTotalTableName, usageDailyTotalTable);
 
-    // Warned launches and blocked attempts, keyed `YYYY-MM-DD#<kind>#<id>`. Kept apart from the daily totals
+    // Warned launches and blocked attempts, keyed `<kind>#YYYY-MM-DD#<id>`. Kept apart from the daily totals
     // because these rows expire (13 months) while the totals are permanent.
     const runLimitEventTableName = `${this.props.namePrefix}-run-limit-event-table`;
     const runLimitEventTable = this.dynamoDB.createTable(runLimitEventTableName, {
