@@ -35,10 +35,6 @@ export default function useUser() {
    * Returns the display initials of a user
    */
   function initials(nameOptions: NameOptions, superuser: boolean = false): string {
-    if (superuser) {
-      return '#';
-    }
-
     const { preferredName, firstName, lastName, email } = nameOptions;
     const preferredOrFirstName = preferredName || firstName;
 
@@ -49,6 +45,7 @@ export default function useUser() {
     if (firstInitial && lastInitial) return firstInitial + lastInitial;
     if (firstInitial) return firstInitial;
     if (lastInitial) return lastInitial;
+    if (superuser) return '#';
     if (emailInitial) return emailInitial;
     return '??';
   }

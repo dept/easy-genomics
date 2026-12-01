@@ -103,6 +103,24 @@ describe('resolveAuthGuard', () => {
     expect(guard.navigateTo).toHaveBeenCalledWith('/admin/labs');
   });
 
+  it('lets a superuser open /profile', async () => {
+    const guard = ctx({ isSuperuser: () => true });
+    await resolveAuthGuard({ fullPath: '/profile' }, origin, guard);
+    expect(guard.navigateTo).not.toHaveBeenCalled();
+  });
+
+  it('still sends a superuser on /profile/anything to /admin', async () => {
+    const guard = ctx({ isSuperuser: () => true });
+    await resolveAuthGuard({ fullPath: '/profile/x' }, origin, guard);
+    expect(guard.navigateTo).toHaveBeenCalledWith('/admin/profile/x');
+  });
+
+  it('lets a superuser open /profile with a query', async () => {
+    const guard = ctx({ isSuperuser: () => true });
+    await resolveAuthGuard({ fullPath: '/profile?from=menu' }, origin, guard);
+    expect(guard.navigateTo).not.toHaveBeenCalled();
+  });
+
   it('strips /admin for a non-superuser', async () => {
     const guard = ctx();
     await resolveAuthGuard({ fullPath: '/admin/labs' }, origin, guard);

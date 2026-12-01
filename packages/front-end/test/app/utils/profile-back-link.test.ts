@@ -33,4 +33,10 @@ describe('profileBackLink', () => {
   it('does not treat lab-level static routes as lab ids', () => {
     expect(profileBackLink('/labs/create', lookup)).toEqual({ label: 'Back to Organizations and labs', to: '/labs' });
   });
+
+  it('sends a system admin back to Organizations', () => {
+    const organizationsBackLink = { label: 'Back to Organizations', to: '/orgs' };
+    expect(profileBackLink('/admin/orgs/o1', lookup, true)).toEqual(organizationsBackLink);
+    expect(profileBackLink(null, lookup, true)).toEqual(organizationsBackLink);
+  });
 });
