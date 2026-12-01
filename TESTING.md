@@ -604,3 +604,34 @@ deployed API, Test Laboratory, workflow `k-florek/workshop-main`, collection `eg
   back the same way. Storing it with the warned and blocked counts would fix both.
 
 Test Laboratory's limits were cleared afterwards, as they were before the run.
+
+---
+
+## Run costs — workflow names for warned and blocked launches (EGV-413)
+
+A daily totals row only got a workflow name when a finished run's cost was added, so a workflow with only warned or
+blocked launches in the period showed its ID on Run costs and in the launch lists. `RunCostsReportService` now names
+such a workflow from the lab's newest named run of it, then the lab's per-workflow cost limit, then the ID. It reads
+runs only for labs that still show a workflow by its ID.
+
+### Automated checks
+
+| Check                  | Result                                        |
+| ---------------------- | --------------------------------------------- |
+| `pnpm test` (back-end) | 1851 tests pass, including 7 new report tests |
+| `pnpm lint` (back-end) | Passes                                        |
+
+### Manual steps
+
+Run on 26 Nov 2026 on `dev-demo`, back end from this branch combined with the EGV-391 branches, Default Organization,
+Test Laboratory.
+
+- [x] **Before** — with limit Samples block above 1, the lab manager reached the review step for `nf-core/demo-1.0.1` on
+      the 2-sample collection `egv-372-sequence` and was blocked. The new totals row had no name, and `list-run-costs`
+      returned `5734690` as the workflow name.
+- [x] **After** — with this branch deployed, the same report returns `nf-core/demo-1.0.1`, named from the lab's latest
+      run of that workflow. The Blocked launches list shows the name too, and the `list-run-costs` log has no errors, so
+      the new run-table read is permitted.
+- [x] **Named rows untouched** — `k-florek/workshop-main`, already named by its totals row, kept its name.
+
+Test Laboratory's limits were cleared afterwards, as they were before the run.

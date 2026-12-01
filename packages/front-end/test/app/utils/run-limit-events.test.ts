@@ -2,9 +2,7 @@ import { blockReasonLabel, formatRunLimitHit } from '../../../src/app/utils/run-
 
 describe('formatRunLimitHit', () => {
   it('shows the samples in the run against the limit', () => {
-    expect(formatRunLimitHit({ limit: 'samples', level: 'block', amount: 2, runValue: 3 })).toBe(
-      'Samples 3 (limit 2)',
-    );
+    expect(formatRunLimitHit({ limit: 'samples', level: 'block', amount: 2, runValue: 3 })).toBe('Samples 3 (limit 2)');
   });
 
   it('shows the estimated cost against the limit', () => {
