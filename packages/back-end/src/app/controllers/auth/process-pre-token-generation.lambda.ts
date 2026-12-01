@@ -16,13 +16,21 @@ export const handler: Handler = async (
 ): Promise<PreTokenGenerationTriggerEvent> => {
   console.log('EVENT: \n' + JSON.stringify(event, null, 2));
 
-  // System Admin Account only exists within Cognito User Pool
-  if (process.env.SYSTEM_ADMIN_EMAIL === event.request.userAttributes.email) {
-    return event;
-  }
-
   const user: User | undefined = (await userService.queryByEmail(event.request.userAttributes.email)).shift();
-  if (user) {
+  if (user && process.env.SYSTEM_ADMIN_EMAIL === event.request.userAttributes.email) {
+    // System admin powers come from the Cognito group, so their token never carries organization access
+    event.response = {
+      claimsOverrideDetails: {
+        claimsToAddOrOverride: {
+          ['UserId']: user.UserId,
+          ['PreferredName']: user.PreferredName || '',
+          ['FirstName']: user.FirstName || '',
+          ['LastName']: user.LastName || '',
+          ['Status']: user.Status,
+        },
+      },
+    };
+  } else if (user) {
     event.response = {
       claimsOverrideDetails: {
         claimsToAddOrOverride: {
