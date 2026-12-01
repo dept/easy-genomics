@@ -17,7 +17,11 @@
   const analyticsUpdating = ref(false);
 
   // Read once: the route middleware overwrites previousPageRoute as the user leaves this page.
-  const backLink = profileBackLink(uiStore.previousPageRoute, (labId) => labsStore.labs[labId]?.Name);
+  const backLink = profileBackLink(
+    uiStore.previousPageRoute,
+    (labId) => labsStore.labs[labId]?.Name,
+    userStore.isSuperuser,
+  );
 
   async function onToggleAnalytics(granted: boolean): Promise<void> {
     if (analyticsUpdating.value) return;
@@ -44,6 +48,8 @@
   const notificationEventFilter = ref<'all_terminal' | 'failures_only' | 'successes_only'>('all_terminal');
   const notificationPrefsLoading = ref(true);
   const notificationPrefsUpdating = ref(false);
+  // System admins don't launch runs, so run-completion emails don't apply to them.
+  const showRunEmailSettings = computed(() => !userStore.isSuperuser && !notificationPrefsLoading.value);
 
   onMounted(async () => {
     try {
@@ -279,9 +285,9 @@
       </div>
     </EGCard>
 
-    <!-- Without analytics, the card has nothing to show until notification preferences load. -->
+    <!-- Without analytics, the card has nothing to show until run email settings apply. -->
     <EGCard
-      v-if="!notificationPrefsLoading || showAnalyticsControl"
+      v-if="showRunEmailSettings || showAnalyticsControl"
       as="section"
       aria-labelledby="profile-preferences-title"
       :padding="0"
@@ -291,7 +297,7 @@
         <EGText tag="p" color-class="text-muted" class="mt-1.5 text-sm">Saved as soon as you switch them.</EGText>
       </div>
 
-      <div v-if="!notificationPrefsLoading" class="px-6 py-5">
+      <div v-if="showRunEmailSettings" class="px-6 py-5">
         <div class="flex items-start justify-between gap-6">
           <div class="min-w-0">
             <span class="text-heading block text-sm font-medium">Run completion emails</span>
@@ -325,7 +331,7 @@
       <div
         v-if="showAnalyticsControl"
         class="flex items-start justify-between gap-6 px-6 py-5"
-        :class="{ 'border-stroke-light border-t': !notificationPrefsLoading }"
+        :class="{ 'border-stroke-light border-t': showRunEmailSettings }"
       >
         <div class="min-w-0">
           <span class="text-heading block text-sm font-medium">Share anonymous usage data</span>

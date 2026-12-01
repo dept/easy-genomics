@@ -144,7 +144,12 @@ export default function useUser() {
       // check and set superuser status
       userStore.currentUserPermissions.isSuperuser = decodedToken['cognito:groups']?.includes('SystemAdmin');
 
-      // if superuser, quit now, as su accounts won't have any of the details retrieved in the rest of this function
+      // retrieve and set personal details
+      userStore.currentUserDetails.firstName = decodedToken.FirstName;
+      userStore.currentUserDetails.lastName = decodedToken.LastName;
+      userStore.currentUserDetails.preferredName = decodedToken.PreferredName;
+
+      // if superuser, quit now, as su accounts have no org details in their token
       if (userStore.currentUserPermissions.isSuperuser) {
         return;
       }
@@ -166,10 +171,6 @@ export default function useUser() {
         userStore.mostRecentLab.LaboratoryId = decodedToken.DefaultLaboratory;
       }
 
-      // retrieve and set personal details
-      userStore.currentUserDetails.firstName = decodedToken.FirstName;
-      userStore.currentUserDetails.lastName = decodedToken.LastName;
-      userStore.currentUserDetails.preferredName = decodedToken.PreferredName;
       userStore.currentUserDetails.sampleIdSplitPattern = decodedToken.SampleIdSplitPattern || null;
     } catch (error) {
       console.error('Error occurred setting the current organization.', error);
