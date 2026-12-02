@@ -35,10 +35,6 @@ export default function useUser() {
    * Returns the display initials of a user
    */
   function initials(nameOptions: NameOptions, superuser: boolean = false): string {
-    if (superuser) {
-      return '#';
-    }
-
     const { preferredName, firstName, lastName, email } = nameOptions;
     const preferredOrFirstName = preferredName || firstName;
 
@@ -49,6 +45,7 @@ export default function useUser() {
     if (firstInitial && lastInitial) return firstInitial + lastInitial;
     if (firstInitial) return firstInitial;
     if (lastInitial) return lastInitial;
+    if (superuser) return '#';
     if (emailInitial) return emailInitial;
     return '??';
   }
@@ -147,7 +144,12 @@ export default function useUser() {
       // check and set superuser status
       userStore.currentUserPermissions.isSuperuser = decodedToken['cognito:groups']?.includes('SystemAdmin');
 
-      // if superuser, quit now, as su accounts won't have any of the details retrieved in the rest of this function
+      // retrieve and set personal details
+      userStore.currentUserDetails.firstName = decodedToken.FirstName;
+      userStore.currentUserDetails.lastName = decodedToken.LastName;
+      userStore.currentUserDetails.preferredName = decodedToken.PreferredName;
+
+      // if superuser, quit now, as su accounts have no org details in their token
       if (userStore.currentUserPermissions.isSuperuser) {
         return;
       }
@@ -169,10 +171,6 @@ export default function useUser() {
         userStore.mostRecentLab.LaboratoryId = decodedToken.DefaultLaboratory;
       }
 
-      // retrieve and set personal details
-      userStore.currentUserDetails.firstName = decodedToken.FirstName;
-      userStore.currentUserDetails.lastName = decodedToken.LastName;
-      userStore.currentUserDetails.preferredName = decodedToken.PreferredName;
       userStore.currentUserDetails.sampleIdSplitPattern = decodedToken.SampleIdSplitPattern || null;
     } catch (error) {
       console.error('Error occurred setting the current organization.', error);

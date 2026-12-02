@@ -269,7 +269,6 @@
               <div class="border-stroke-light mb-2 border-t" />
 
               <button
-                v-if="!userStore.isSuperuser"
                 type="button"
                 class="text-body hover:bg-primary-muted hover:text-primary-dark focus-visible:bg-primary-muted focus-visible:text-primary-dark group mx-2 flex min-h-11 w-[calc(100%-1rem)] items-center gap-3 rounded-lg px-3 text-left text-sm font-medium focus-visible:outline-none"
                 @click="goToProfile"
