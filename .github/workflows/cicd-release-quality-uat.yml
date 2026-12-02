@@ -5,6 +5,9 @@ on:
   push:
     branches:
       - staging
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
 jobs:
   build-deploy-back-end:
     name: Build & Deploy Back-End
