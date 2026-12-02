@@ -55,13 +55,28 @@ async function deliverKeyOutputs(message: KeyOutputDeliveryMessage): Promise<voi
   }
 
   const definition = await workflowKeyOutputsService.get(run.LaboratoryId, run.WorkflowExternalId!);
-  if (message.Target === 'Microreact' && message.Microreact) {
+  if (message.Target === 'Microreact') {
+    if (!message.Microreact) {
+      // Pre-EGV-404 auto-export messages had no roles; dropping them is intentional.
+      console.info(
+        `Skip key output delivery for RunId=${message.RunId}: Microreact message has no roles (legacy queue shape)`,
+      );
+      return;
+    }
     await microreactExportService.exportRun(run, definition, message.Microreact);
     return;
   }
-  if (message.Target === 'S3' && message.DestinationUri) {
+  if (message.Target === 'S3') {
+    if (!message.DestinationUri) {
+      console.info(
+        `Skip key output delivery for RunId=${message.RunId}: S3 message has no DestinationUri (legacy queue shape)`,
+      );
+      return;
+    }
     await runKeyOutputDeliveryService.deliverToS3(run, definition, message);
     return;
   }
-  console.info(`Skip key output delivery for RunId=${message.RunId}: the message has no destination`);
+  console.info(
+    `Skip key output delivery for RunId=${message.RunId}: unsupported target ${String(message.Target ?? 'missing')}`,
+  );
 }

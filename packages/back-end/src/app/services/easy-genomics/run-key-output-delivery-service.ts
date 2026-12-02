@@ -117,11 +117,11 @@ export class RunKeyOutputDeliveryService {
     const requestedAt = new Date().toISOString();
     const entry: RunDelivery = {
       DeliveryId: deliveryId,
-      DestinationName: fields.DestinationName,
+      ...(fields.DestinationName !== undefined ? { DestinationName: fields.DestinationName } : {}),
       DestinationUri: runDeliveryUri(fields.DestinationUri!, run) ?? fields.DestinationUri!,
       Status: 'Queued',
       RequestedAt: requestedAt,
-      RequestedBy: fields.RequestedBy,
+      ...(fields.RequestedBy !== undefined ? { RequestedBy: fields.RequestedBy } : {}),
     };
     await this.recordDelivery(run, entry);
 
@@ -157,14 +157,15 @@ export class RunKeyOutputDeliveryService {
     definition: WorkflowKeyOutputs | undefined,
     message: KeyOutputDeliveryMessage,
   ): Promise<void> => {
+    // Omit optional fields when absent: DynamoDB marshall() rejects undefined nested values.
     const entry: RunDelivery = {
       DeliveryId: message.DeliveryId ?? `auto-${run.RunId}`,
-      Automatic: message.Automatic,
-      DestinationName: message.DestinationName,
+      ...(message.Automatic !== undefined ? { Automatic: message.Automatic } : {}),
+      ...(message.DestinationName !== undefined ? { DestinationName: message.DestinationName } : {}),
       DestinationUri: runDeliveryUri(message.DestinationUri ?? '', run) ?? message.DestinationUri ?? '',
       Status: 'Queued',
       RequestedAt: message.RequestedAt ?? new Date().toISOString(),
-      RequestedBy: message.RequestedBy,
+      ...(message.RequestedBy !== undefined ? { RequestedBy: message.RequestedBy } : {}),
     };
     try {
       const fileCount = await this.copyToS3(run, definition, message);
@@ -244,13 +245,16 @@ export class RunKeyOutputDeliveryService {
    * entry; move to a conditional UpdateExpression if that shows up.
    */
   private recordDelivery = async (run: Pick<LaboratoryRun, 'LaboratoryId' | 'RunId'>, entry: RunDelivery) => {
+    const cleaned = Object.fromEntries(
+      Object.entries(entry).filter(([, value]) => value !== undefined),
+    ) as RunDelivery;
     const latest = await this.laboratoryRunService.get(run.LaboratoryId, run.RunId);
     const existing = latest.Deliveries ?? [];
-    const others = existing.filter((item) => item.DeliveryId !== entry.DeliveryId);
+    const others = existing.filter((item) => item.DeliveryId !== cleaned.DeliveryId);
     const deliveries = (
       existing.length === others.length
-        ? [entry, ...others]
-        : existing.map((item) => (item.DeliveryId === entry.DeliveryId ? entry : item))
+        ? [cleaned, ...others]
+        : existing.map((item) => (item.DeliveryId === cleaned.DeliveryId ? cleaned : item))
     ).slice(0, RUN_DELIVERIES_LIMIT);
     await this.laboratoryRunService.updateWithAttributeRemoval({ ...latest, Deliveries: deliveries }, []);
   };

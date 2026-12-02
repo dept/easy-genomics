@@ -1,3 +1,4 @@
+import { marshall } from '@aws-sdk/util-dynamodb';
 import { LaboratoryRunNotFoundError } from '@easy-genomics/shared-lib/lib/app/utils/HttpError';
 import { Context, SQSEvent } from 'aws-lambda';
 import { handler } from '../../../../../src/app/controllers/easy-genomics/workflow-key-outputs/process-deliver-workflow-key-outputs.lambda';
@@ -116,6 +117,13 @@ describe('process-deliver-workflow-key-outputs Lambda', () => {
     expect(mockCopy).not.toHaveBeenCalled();
   });
 
+  it('skips a legacy Microreact message that has no roles', async () => {
+    await handler(event({ Target: 'Microreact' }), context, () => {});
+
+    expect(mockExportRun).not.toHaveBeenCalled();
+    expect(mockCopy).not.toHaveBeenCalled();
+  });
+
   it('sends to Microreact with the roles picked for the send', async () => {
     const roles = { MetadataKeyOutputId: LINEAGE_ID, TreeKeyOutputIds: [] };
 
@@ -137,7 +145,8 @@ describe('process-deliver-workflow-key-outputs Lambda', () => {
       destKey: 'incoming/batch-1-run-1/reports/summary.html',
       sizeBytes: 12,
     });
-    expect(recordedDelivery()).toEqual(
+    const delivery = recordedDelivery();
+    expect(delivery).toEqual(
       expect.objectContaining({
         DeliveryId: 'auto-run-1',
         Automatic: true,
@@ -146,6 +155,10 @@ describe('process-deliver-workflow-key-outputs Lambda', () => {
         FileCount: 2,
       }),
     );
+    expect(delivery).not.toHaveProperty('DestinationName');
+    expect(delivery).not.toHaveProperty('RequestedBy');
+    // Same marshall path DynamoDBService uses for update ExpressionAttributeValues.
+    expect(() => marshall({ ':deliveries': [delivery] })).not.toThrow();
   });
 
   it('copies only the selected results of a manual send and replaces its queued entry', async () => {
@@ -183,6 +196,9 @@ describe('process-deliver-workflow-key-outputs Lambda', () => {
     expect(deliveries[0]).toEqual(
       expect.objectContaining({ DeliveryId: 'send-1', DestinationName: 'LIMS dropbox', Status: 'Succeeded' }),
     );
+    expect(deliveries[0]).not.toHaveProperty('Automatic');
+    expect(deliveries[0]).not.toHaveProperty('RequestedBy');
+    expect(() => marshall({ ':deliveries': deliveries })).not.toThrow();
   });
 
   it('records a failure without retrying when nothing is declared', async () => {

@@ -120,64 +120,49 @@ Run against a deployed environment with at least two completed runs in one lab. 
 
 ---
 
-## Workflow key outputs (declare, download, deliver)
+## Workflow key outputs (declare, download, send)
 
-Lab managers declare glob patterns per HealthOmics workflow, pin matching files on a completed run, and optionally copy
-them to an external `s3://` prefix when a run succeeds. Unit tests cover pattern matching, delivery enqueue/copy,
-destination URI validation, technician-vs-manager delivery auth, and protected lab-data prefixes. Playwright E2E for the
-happy path is still outstanding (declare → download on a completed run → save delivery destination).
+Lab managers declare selected-result patterns per HealthOmics workflow. Lab Settings → Connections turns Copy to S3 and
+Microreact on/off for the lab (plus S3 destinations and the Microreact token). Completed runs send from Selected
+results: download, or Send to… S3 / Microreact. When Copy to S3 is on and a results bucket is set, every completed
+HealthOmics run also auto-copies all declared results into `<run name>-<run id>/` under that bucket. Microreact is
+never automatic. Unit tests cover pattern matching, enqueue/copy, destination validation, and technician access.
+Playwright E2E for the send path is still outstanding.
 
 ### Manual steps
 
 Run against a deployed environment with a completed HealthOmics run that has output files. Not yet executed.
 
-- [ ] **Declare** — on a completed HealthOmics run Files tab, define key outputs from suggested groups and save; they
-      appear for later runs of the same workflow.
-- [ ] **Technician declare** — a technician can save key outputs while delivery is off.
-- [ ] **Technician blocked when delivery is on** — with delivery enabled, a technician save of key outputs returns 403.
-- [ ] **Invalid delivery URI** — `https://…` or `s3:///incoming` on the deliver page is rejected and not saved.
+- [ ] **Declare** — on a completed HealthOmics run All files → Mark results (or Selected results → Mark more); save;
+      patterns appear for later runs of the same workflow.
+- [ ] **Technician declare** — a technician can save selected results.
+- [ ] **Connections Copy to S3** — Lab Settings → Connections: turn Copy to S3 on, set a results bucket and at least
+      one named destination; reload keeps them.
+- [ ] **Connections Microreact** — turn Microreact on with a token saved; without a token the Send dialog disables
+      Microreact and links to Connections.
+- [ ] **Invalid destination URI** — a non-`s3://` URI in Connections is rejected and not saved.
 - [ ] **Lab-data prefix blocked** — a destination under `{orgId}/{labId}/` is rejected (400) and the worker will not
       copy there.
 - [ ] **Foreign output prefix** — a run whose OutputS3Url sits outside `{OrganizationId}/{LaboratoryId}/` cannot list or
-      deliver key outputs.
-- [ ] **Download** — Download all / per-role zip works under the 1000-file-per-role cap and the 2000-key zip-all cap;
+      send selected results.
+- [ ] **Download** — Download one result / zip selected works under the 1000-file-per-role and 2000-key zip-all caps;
       above either cap the UI toasts instead of silently omitting files.
 - [ ] **Empty matches** — a pattern that matches nothing on this run shows zero files; zip is not offered.
-- [ ] **Unauthorized delivery page** — a technician cannot save the S3 destination.
+- [ ] **Auto-copy to results bucket** — with Copy to S3 on and a results bucket set, a newly completed HealthOmics run
+      shows a Copied/Sending row on the Delivery card under Selected results.
+- [ ] **Send to S3** — tick results → Send to… → choose a lab destination → Delivery card shows Sending then Copied
+      under `<prefix>/<run name>-<run id>/`.
+- [ ] **Send to Microreact** — tick a CSV/TSV metadata result (+ optional Newick trees) → Send to… → Microreact;
+      Delivery card shows the project link when it succeeds.
+- [ ] **Send both** — one Send to… with S3 and Microreact queues both; statuses update independently.
+- [ ] **Rejected / missing token at send** — remove the token, then send to Microreact; run records Failed with a clear
+      message.
+- [ ] **No matching metadata file** — Microreact metadata pattern matches nothing; export fails with that message.
+- [ ] **Oversize files** — a matching file over 10 MB (or files totaling over 25 MB) fails without calling Microreact.
 - [ ] **Failed enqueue** — if SQS delivery enqueue fails after the run is already COMPLETED, a status-check retry still
       delivers (notification is not stamped until enqueue succeeds).
-- [ ] **E2E** — add a lab-manager Playwright spec: declare key outputs from a completed HealthOmics run, download from
-      the panel, save a delivery destination.
-
-### Microreact export
-
-Sends declared key outputs to microreact.org as a private project (auto on run completion when enabled, or manual from
-the run Overview). Unit tests cover token missing/rejected, file-size and tree-count limits, role scrubbing, and
-enqueue. Not yet executed against a real Microreact account. Playwright E2E is outstanding.
-
-#### Manual steps
-
-Needs a lab with a Microreact API access token and a completed HealthOmics run that has a CSV/TSV metadata key output
-(and optionally Newick trees). Not yet executed.
-
-- [ ] **Token save** — org admin saves a Microreact token under Lab Settings → Connections; Token saved appears; Replace
-      token updates it; Remove token clears it after save.
-- [ ] **Integrations both targets** — enable Copy to S3 and Microreact with metadata (+ optional trees); save; both stay
-      on after reload.
-- [ ] **Integrations Microreact only** — enable Microreact alone; save; S3 stays off.
-- [ ] **Missing token warning** — with Microreact on and no lab token, Integrations shows the lab-settings warning.
-- [ ] **Auto-send** — with Microreact Enabled, a new completed HealthOmics run shows Sent to → Microreact with Open
-      project / Send again after delivery finishes.
-- [ ] **Manual send** — with metadata chosen but Enabled off, Overview shows Send to Microreact; it queues, polls, then
-      shows Sent with the project URL.
-- [ ] **Send again** — after a successful send, Send again creates another project (new URL).
-- [ ] **Rejected / missing token at send** — remove the token, then send; run records Failed with a clear message.
-- [ ] **No matching metadata file** — pattern matches nothing on the run; export fails with that message.
-- [ ] **Oversize files** — a matching file over 10 MB (or files totaling over 25 MB) fails without calling Microreact.
-- [ ] **Re-save key outputs keeps roles** — after Microreact roles are set, re-save the same output files; Metadata /
-      Trees and Enabled stay intact.
-- [ ] **E2E outstanding** — lab-manager Playwright: save token → configure Microreact delivery → completed run shows
-      Sent to Microreact (or mock the Microreact API in a future harness).
+- [ ] **E2E outstanding** — lab-manager Playwright: declare selected results → Send to S3 (and Microreact with token)
+      from a completed HealthOmics run.
 
 ---
 
