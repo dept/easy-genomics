@@ -946,20 +946,25 @@
 
     <!-- Lab metrics -->
     <section class="mt-10" :aria-labelledby="overviewHeadingId">
-      <div class="flex items-center justify-between">
+      <div class="flex items-center justify-between gap-4">
         <EGText :id="overviewHeadingId" tag="h2" size="sm" class="mb-0">Lab metrics</EGText>
-        <div>
+        <div class="relative inline-block shrink-0">
           <label :for="overviewTimeFilterId" class="sr-only">Overview time period</label>
           <select
             :id="overviewTimeFilterId"
             v-model="overviewTimeFilter"
-            class="text-body focus-visible:outline-primary-500 rounded-lg border border-neutral-100 bg-white px-4 py-2 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+            class="text-body focus-visible:outline-primary-500 w-auto appearance-none rounded-lg border border-neutral-100 bg-white py-2 pl-3 pr-8 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
             :aria-label="`Overview time period, ${overviewTimeFilterLabel}`"
           >
             <option v-for="opt in timeFilterOptions" :key="opt.value" :value="opt.value">
               {{ opt.label }}
             </option>
           </select>
+          <UIcon
+            name="i-heroicons-chevron-down-20-solid"
+            class="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-500"
+            aria-hidden="true"
+          />
         </div>
       </div>
 
