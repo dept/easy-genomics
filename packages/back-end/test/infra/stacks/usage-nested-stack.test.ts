@@ -74,6 +74,11 @@ describe('UsageNestedStack', () => {
         Resource: `arn:aws:dynamodb:${region}:${account}:table/test-usage-daily-total-table`,
       },
       { Effect: 'Allow', Action: 'dynamodb:Query', Resource: laboratoryTableArn },
+      {
+        Effect: 'Allow',
+        Action: 'dynamodb:Query',
+        Resource: `arn:aws:dynamodb:${region}:${account}:table/test-laboratory-run-table`,
+      },
     ]);
   });
 
@@ -103,6 +108,27 @@ describe('UsageNestedStack', () => {
         Effect: 'Allow',
         Action: 'dynamodb:Query',
         Resource: `arn:aws:dynamodb:${region}:${account}:table/test-laboratory-run-table`,
+      },
+    ]);
+  });
+
+  it('lets the events list query the event table and read the users, and nothing else', () => {
+    const stack = createStack();
+
+    const statements = stack.iam
+      .getPolicyStatements('/easy-genomics/usage/list-run-limit-events')
+      .map((statement) => statement.toStatementJson());
+
+    expect(statements).toEqual([
+      {
+        Effect: 'Allow',
+        Action: 'dynamodb:Query',
+        Resource: `arn:aws:dynamodb:${region}:${account}:table/test-run-limit-event-table`,
+      },
+      {
+        Effect: 'Allow',
+        Action: 'dynamodb:BatchGetItem',
+        Resource: `arn:aws:dynamodb:${region}:${account}:table/test-user-table`,
       },
     ]);
   });
