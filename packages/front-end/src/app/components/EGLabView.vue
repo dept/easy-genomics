@@ -1333,6 +1333,7 @@
   >
     <h2 class="sr-only">HealthOmics workflows</h2>
     <EGTable
+      :row-click-action="viewRunOmicsWorkflow"
       :table-data="omicsWorkflows"
       :columns="omicsWorkflowsTableColumns"
       :is-loading="useUiStore().anyRequestPending(['loadLabData', 'getOmicsWorkflows'])"
