@@ -484,10 +484,6 @@
     $router.push({ path, query: { [queryKey]: crypto.randomUUID() } });
   }
 
-  function navigateBack() {
-    $router.push('/labs');
-  }
-
   const TERMINAL_STATUSES = new Set(['FAILED', 'SUCCEEDED', 'CANCELLED', 'COMPLETED', 'DELETED']);
 
   function terminalRunsMissingDuration(runs: LaboratoryRun[]): LaboratoryRun[] {
@@ -677,15 +673,7 @@
     <!-- Header: Title + Search -->
     <div class="mb-2 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
       <div class="min-w-0">
-        <button
-          type="button"
-          class="text-primary focus-visible:outline-primary-500 mb-2 flex items-center gap-1 border-0 bg-transparent p-0 text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
-          @click="navigateBack"
-        >
-          <UIcon name="i-heroicons-arrow-left" class="h-4 w-4" aria-hidden="true" />
-          Back to laboratories
-        </button>
-        <EGText tag="h1" size="md" class="mb-0">Laboratory of {{ labName }}</EGText>
+        <EGText tag="h1" size="md" class="mb-0">{{ labName }}</EGText>
       </div>
       <div class="relative w-full max-w-[320px] sm:shrink-0">
         <label :for="searchInputId" class="sr-only">Search runs, workflows, and results</label>
