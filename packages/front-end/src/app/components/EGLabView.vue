@@ -205,14 +205,14 @@
       "Files sitting in the lab's S3 bucket that didn't come through an import — instrument dumps, manual drops, leftovers. Not grouped into samples yet.",
   };
 
+  // Section title in the page header; lab name stays in the breadcrumb and header chip.
+  // Dashboard keeps its own heading inside EGDashboard (lab name only).
   const pageTitle = computed(() => {
-    if (activeTabKey.value === 'details') {
-      return 'Lab settings';
+    const tab = tabItems.value[tabIndex.value];
+    if (!tab || tab.key === 'dashboard') {
+      return labName.value;
     }
-    if (activeTabKey.value === 'storage') {
-      return 'Storage';
-    }
-    return labName.value;
+    return tab.label;
   });
 
   const pageDescription = computed(() => {
@@ -1333,6 +1333,7 @@
   >
     <h2 class="sr-only">HealthOmics workflows</h2>
     <EGTable
+      :row-click-action="viewRunOmicsWorkflow"
       :table-data="omicsWorkflows"
       :columns="omicsWorkflowsTableColumns"
       :is-loading="useUiStore().anyRequestPending(['loadLabData', 'getOmicsWorkflows'])"

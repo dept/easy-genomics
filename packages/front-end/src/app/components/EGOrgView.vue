@@ -354,7 +354,28 @@
   const s3AccessHeadingId = 'org-s3-access-heading';
   const usageHeadingId = 'org-usage-heading';
 
-  usePageTitle(() => (org.value.Name ? `${org.value.Name}` : 'Organization'));
+  // Section title in the page header; org name stays in the breadcrumb and header chip.
+  const pageTitle = computed(() => tabItems.value[tabIndex.value]?.label || 'Organization');
+
+  const pageDescription = computed(() => {
+    if (activeTabKey.value === 'storage') {
+      return 'Every lab in this organization and what it is holding. Read-only here. Open a lab to change its policy or clear anything.';
+    }
+    if (activeTabKey.value === 'usage') {
+      return 'Set run limits for each lab and see what runs have cost, by lab and workflow.';
+    }
+    if (activeTabKey.value === 'details') {
+      return org.value.Description || '';
+    }
+    return '';
+  });
+
+  usePageTitle(() => {
+    const section = pageTitle.value;
+    const name = org.value.Name;
+    if (name && section) return `${section} · ${name}`;
+    return name || section || 'Organization';
+  });
 
   async function resend(userDetails: OrgUser, index: number) {
     const { OrganizationId, UserEmail } = userDetails;
@@ -463,16 +484,8 @@
   />
 
   <EGPageHeader
-    :title="
-      activeTabKey === 'storage' ? 'Storage' : activeTabKey === 'usage' ? 'Usage' : org.Name
-    "
-    :description="
-      activeTabKey === 'storage'
-        ? 'Every lab in this organization and what it is holding. Read-only here. Open a lab to change its policy or clear anything.'
-        : activeTabKey === 'usage'
-          ? 'Set run limits for each lab and see what runs have cost, by lab and workflow.'
-          : org.Description
-    "
+    :title="pageTitle"
+    :description="pageDescription"
     :back-action="() => $router.push('/orgs')"
     :show-back="true"
     :is-loading="isLoading"
