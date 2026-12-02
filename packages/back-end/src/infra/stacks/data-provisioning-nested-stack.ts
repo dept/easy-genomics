@@ -23,7 +23,6 @@ import { Table } from 'aws-cdk-lib/aws-dynamodb';
 import { PolicyStatement } from 'aws-cdk-lib/aws-iam';
 import { AwsCustomResource, AwsCustomResourcePolicy, PhysicalResourceId } from 'aws-cdk-lib/custom-resources';
 import { Construct } from 'constructs';
-import { v5 as uuidv5 } from 'uuid';
 import { CognitoUserConstruct } from '../constructs/cognito-user-construct';
 import { S3Construct } from '../constructs/s3-construct';
 import { DataProvisioningNestedStackProps } from '../types/back-end-stack';
@@ -195,9 +194,27 @@ export class DataProvisioningNestedStack extends NestedStack {
       throw new Error('System admin user record needs the user and unique-reference tables');
     }
 
-    // Deterministic so every synth produces the same template; no timestamps for the same reason
+    // update-user-request only lets a user edit the record whose UserId equals their cognito:username,
+    // and with email sign-in Cognito generates that username, so it has to be read back from Cognito.
+    const readCognitoUsername = new AwsCustomResource(this, `SystemAdminCognitoUsername-${sysAdminEmail}`, {
+      onCreate: {
+        service: 'CognitoIdentityServiceProvider',
+        action: 'adminGetUser',
+        parameters: {
+          UserPoolId: this.props.userPool.userPoolId,
+          Username: sysAdminEmail,
+        },
+        outputPaths: ['Username'],
+        physicalResourceId: PhysicalResourceId.of(`SystemAdminCognitoUsername-${sysAdminEmail}`),
+      },
+      policy: AwsCustomResourcePolicy.fromSdkCalls({ resources: [this.props.userPool.userPoolArn] }),
+      installLatestAwsSdk: false,
+    });
+    readCognitoUsername.node.addDependency(this.cognitoUserConstruct);
+
+    // No timestamps, so every synth produces the same template
     const systemAdminUser: User = {
-      UserId: uuidv5(`system-admin:${sysAdminEmail.toLowerCase()}`, uuidv5.URL),
+      UserId: readCognitoUsername.getResponseField('Username'),
       Email: sysAdminEmail,
       Status: 'Active',
     };

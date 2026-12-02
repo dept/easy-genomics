@@ -3,11 +3,9 @@ import { App, Stack } from 'aws-cdk-lib';
 import { Template } from 'aws-cdk-lib/assertions';
 import { UserPool } from 'aws-cdk-lib/aws-cognito';
 import { AttributeType, Table } from 'aws-cdk-lib/aws-dynamodb';
-import { v5 as uuidv5 } from 'uuid';
 import { DataProvisioningNestedStack } from '../../../src/infra/stacks/data-provisioning-nested-stack';
 
 const SYS_ADMIN_EMAIL = 'Admin@Example.com';
-const EXPECTED_USER_ID = uuidv5('system-admin:admin@example.com', uuidv5.URL);
 
 const synthDataProvisioning = (withTables = true) => {
   const app = new App();
@@ -44,11 +42,38 @@ const synthDataProvisioning = (withTables = true) => {
   return Template.fromStack(nested);
 };
 
+// A Create call that embeds a reference synthesises as Fn::Join; render each Fn::GetAtt as
+// `<GetAtt:LogicalId.Attribute>` and each Ref as `<Ref:LogicalId>` so the call can still be parsed.
+const renderReference = (part: any): string => {
+  if (typeof part === 'string') return part;
+  if (part['Fn::GetAtt']) return `<GetAtt:${part['Fn::GetAtt'].join('.')}>`;
+  return `<Ref:${part.Ref}>`;
+};
+
+const customResourceCall = (create: any): any => {
+  if (typeof create === 'string') return JSON.parse(create);
+  const [separator, parts] = create['Fn::Join'];
+  const rendered = parts.map(renderReference).join(separator);
+  return JSON.parse(rendered);
+};
+
+const customResources = (template: Template) =>
+  Object.entries(template.findResources('Custom::AWS')).map(([logicalId, resource]: [string, any]) => ({
+    logicalId,
+    dependsOn: resource.DependsOn ?? [],
+    create: resource.Properties.Create ? customResourceCall(resource.Properties.Create) : undefined,
+  }));
+
 const dynamoDBWrites = (template: Template) =>
-  Object.values(template.findResources('Custom::AWS'))
-    .map((resource: any) => resource.Properties.Create)
-    .filter((create: unknown) => typeof create === 'string' && JSON.parse(create).service === 'DynamoDB')
-    .map((create: string) => JSON.parse(create));
+  customResources(template)
+    .map((resource) => resource.create)
+    .filter((create) => create?.service === 'DynamoDB');
+
+const cognitoUsernameRead = (template: Template) => {
+  const read = customResources(template).find((resource) => resource.create?.action === 'adminGetUser');
+  expect(read).toBeDefined();
+  return read!;
+};
 
 const systemAdminTransaction = (template: Template) => {
   const create = dynamoDBWrites(template).find((call) => call.action === 'transactWriteItems');
@@ -67,7 +92,7 @@ describe('DataProvisioningNestedStack system admin user record', () => {
     expect(userPut.TableName).toBe('eg-user-table');
     expect(userPut.ConditionExpression).toBe('attribute_not_exists(#UserId)');
     expect(unmarshall(userPut.Item)).toEqual({
-      UserId: EXPECTED_USER_ID,
+      UserId: `<GetAtt:${cognitoUsernameRead(synthDataProvisioning()).logicalId}.Username>`,
       Email: SYS_ADMIN_EMAIL,
       Status: 'Active',
     });
@@ -92,6 +117,27 @@ describe('DataProvisioningNestedStack system admin user record', () => {
     expect(JSON.stringify(statements[0].Resource)).toMatch(/uniquereferencetable.*Arn/);
     expect(statements[0].Resource).toHaveLength(2);
     expect(JSON.stringify(template.toJSON())).not.toContain('dynamodb:TransactWriteItems');
+  });
+
+  it('reads the system admin Cognito username once their account exists', () => {
+    const template = synthDataProvisioning();
+    const read = cognitoUsernameRead(template);
+
+    expect(read.create.service).toBe('CognitoIdentityServiceProvider');
+    expect(read.create.parameters.Username).toBe(SYS_ADMIN_EMAIL);
+    expect(read.create.outputPaths).toEqual(['Username']);
+
+    const createUser = customResources(template).find((resource) => resource.create?.action === 'adminCreateUser');
+    expect(read.dependsOn).toContain(createUser!.logicalId);
+
+    const cognitoPolicies = Object.values(template.findResources('AWS::IAM::Policy')).filter((policy: any) =>
+      JSON.stringify(policy.Properties.PolicyDocument).includes('cognito-idp:AdminGetUser'),
+    );
+    expect(cognitoPolicies).toHaveLength(1);
+    const [statement] = (cognitoPolicies[0] as any).Properties.PolicyDocument.Statement;
+    expect(statement.Action).toBe('cognito-idp:AdminGetUser');
+    expect(JSON.stringify(statement.Resource)).toMatch(/userpool/i);
+    expect(statement.Resource).not.toBe('*');
   });
 
   it('gives the system admin the same UserId on every synth', () => {
