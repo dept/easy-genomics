@@ -430,6 +430,10 @@ export interface paths {
     /** List Run Costs */
     get: operations["listRunCosts"];
   };
+  "/easy-genomics/usage/list-run-limit-events": {
+    /** List Run Limit Events */
+    get: operations["listRunLimitEvents"];
+  };
   "/easy-genomics/usage/update-laboratory-run-limits/{id}": {
     /** Update Laboratory Run Limits */
     put: operations["updateLaboratoryRunLimits"];
@@ -1399,25 +1403,31 @@ export interface components {
       RunName: string;
       Status: string;
       OrganizationId: string;
-      UserId: string;
       /** @enum {string} */
       Platform: "AWS HealthOmics" | "Seqera Cloud";
+      UserId: string;
       Owner: string;
-      /** @description Optional user-authored note for this run; set at creation time. */
-      Description?: string;
       WorkflowName?: string;
-      CreatedAt?: string;
-      CreatedBy?: string;
-      ModifiedAt?: string;
-      ModifiedBy?: string;
-      PlatformApiBaseUrl?: string;
-      WorkflowVersionName?: string;
+      /**
+       * @description DynamoDB TTL epoch timestamp (in seconds).
+       * When enabled, DynamoDB will remove items after this timestamp.
+       */
+      ExpiresAt?: number;
       /**
        * @description Platform-side workflow identifier (HealthOmics workflowId or Seqera pipelineId).
        * Persisted at run-creation time so the data tagging system can associate inputs
        * with a stable workflow identity.
        */
       WorkflowExternalId?: string;
+      WorkflowVersionName?: string;
+      ExternalRunId?: string;
+      /** @description Optional user-authored note for this run; set at creation time. */
+      Description?: string;
+      CreatedAt?: string;
+      CreatedBy?: string;
+      ModifiedAt?: string;
+      ModifiedBy?: string;
+      PlatformApiBaseUrl?: string;
       /**
        * @description S3 object keys (within the laboratory bucket) that were used as inputs
        * for this run. Populated at run-creation time and consumed by the data
@@ -1426,7 +1436,6 @@ export interface components {
        * have this field.
        */
       InputFileKeys?: string[];
-      ExternalRunId?: string;
       InputS3Url?: string;
       OutputS3Url?: string;
       SampleSheetS3Url?: string;
@@ -1436,11 +1445,6 @@ export interface components {
        * Used as the anchor for retention/TTL recomputation.
        */
       TerminalAt?: string;
-      /**
-       * @description DynamoDB TTL epoch timestamp (in seconds).
-       * When enabled, DynamoDB will remove items after this timestamp.
-       */
-      ExpiresAt?: number;
       /**
        * @description Actual execution duration reported by the underlying platform, in seconds.
        * Populated by the status-check processor from Seqera `workflow.duration`
@@ -1622,28 +1626,28 @@ export interface components {
       RunName: string;
       Status: string;
       OrganizationId: string;
-      UserId: string;
       /** @enum {string} */
       Platform: "AWS HealthOmics" | "Seqera Cloud";
+      UserId: string;
       Owner: string;
+      WorkflowName?: string;
+      ExpiresAt?: number;
+      WorkflowExternalId?: string;
+      WorkflowVersionName?: string;
+      ExternalRunId?: string;
       /** @description Optional user-authored note for this run; set at creation time. */
       Description?: string;
-      WorkflowName?: string;
       CreatedAt?: string;
       CreatedBy?: string;
       ModifiedAt?: string;
       ModifiedBy?: string;
       PlatformApiBaseUrl?: string;
-      WorkflowVersionName?: string;
-      WorkflowExternalId?: string;
       InputFileKeys?: string[];
-      ExternalRunId?: string;
       InputS3Url?: string;
       OutputS3Url?: string;
       SampleSheetS3Url?: string;
       Settings?: Record<string, never> | string;
       TerminalAt?: string;
-      ExpiresAt?: number;
       RunDurationSeconds?: number;
       FailureReason?: string;
       FailureStatusMessage?: string;
@@ -2077,10 +2081,10 @@ export interface components {
       UserStatus: "Active" | "Inactive" | "Invited";
       /** @enum {string} */
       OrganizationUserStatus: "Active" | "Inactive" | "Invited";
+      UserEmail?: string;
       PreferredName?: string;
       FirstName?: string;
       LastName?: string;
-      UserEmail?: string;
       Title?: string;
       OrganizationAccess?: Record<string, never>;
     };
@@ -2240,6 +2244,47 @@ export interface components {
         BlockedLaunches: number;
       };
       Labs: components["schemas"]["RunCostsLabRow"][];
+    };
+    RunLimitEventView: ({
+      LaboratoryId: string;
+      RunName?: string;
+      OrganizationId: string;
+      Platform: components["schemas"]["RunType"];
+      EventKey: string;
+      /** @enum {string} */
+      Kind: "blocked" | "warned";
+      Day: string;
+      OccurredAt: string;
+      WorkflowExternalId: string;
+      WorkflowVersionName?: string;
+      UserId: string;
+      UserEmail?: string;
+      /** @enum {string} */
+      Source: "launch" | "review";
+      /** @enum {string} */
+      Reason?: "costEstimateFailed" | "limitExceeded" | "samplesNotCounted";
+      Hits: ({
+          /** @enum {string} */
+          limit: "cost" | "samples";
+          /** @enum {string} */
+          level: "block" | "warn";
+          amount: number;
+          runValue: number;
+          /**
+           * @description Set only when the amount is the workflow's own. Absent means the lab's, so labs without workflow limits get unchanged verdicts.
+           * @constant
+           */
+          amountSource?: "workflow";
+        })[];
+      SampleCount?: number;
+      CostEstimateUsd?: number;
+      ExternalRunId?: string;
+    }) & {
+      UserDisplayName: string;
+    };
+    RunLimitEventsResponse: {
+      Events: components["schemas"]["RunLimitEventView"][];
+      Truncated: boolean;
     };
     UpdateLaboratoryRunLimitsRequest: {
       CostWarnAboveUsd?: number;
@@ -6628,6 +6673,34 @@ export interface operations {
       200: {
         content: {
           "application/json": components["schemas"]["RunCostsReport"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      500: components["responses"]["InternalError"];
+    };
+  };
+  /** List Run Limit Events */
+  listRunLimitEvents: {
+    parameters: {
+      query: {
+        /** @description Organization UUID */
+        organizationId: string;
+        /** @description month, 30d, 60d or 90d; rolling periods end today (UTC) */
+        period: string;
+        /** @description YYYY-MM; required when period is month */
+        month?: string;
+        /** @description warned or blocked */
+        kind: string;
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        content: {
+          "application/json": components["schemas"]["RunLimitEventsResponse"];
         };
       };
       400: components["responses"]["BadRequest"];

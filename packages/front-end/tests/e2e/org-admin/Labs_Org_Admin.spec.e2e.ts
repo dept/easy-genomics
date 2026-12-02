@@ -1,6 +1,6 @@
 import { test, expect } from 'playwright/test';
 import { envConfig } from '../../../config/env-config';
-import { labActionButton, openLab } from '../helpers/labs';
+import { labActionButton, openLab, openOrgSettings } from '../helpers/labs';
 
 /*
  * Test preconditions:
@@ -156,13 +156,12 @@ test('03 - Create a Laboratory Successfully', async ({ page, baseURL }) => {
   await page.getByRole('button', { name: 'Create a new lab' }).click();
   await page.getByPlaceholder('Enter lab name (required and').click();
   await page.getByPlaceholder('Enter lab name (required and').fill('Playwright test lab');
-  await page.getByPlaceholder('Describe your lab and what').click();
-  await page.getByPlaceholder('Describe your lab and what').fill('Playwright test lab description');
+  await page.getByLabel('Description (optional)').fill('Playwright test lab description');
   await page.getByLabel('Default S3 bucket').click();
   await page.getByText(envConfig.testS3Url).click();
   // Seqera is soft-deprecated for new labs: the "Enable Seqera Integration" toggle is not
   // offered here, so nothing to check/fill.
-  await page.getByRole('button', { name: 'Create Lab' }).click();
+  await page.getByRole('button', { name: 'Create lab' }).click();
   page.getByRole('cell', { name: 'Playwright test lab' });
   page.getByRole('cell', { name: 'Playwright test lab description' });
 
@@ -218,8 +217,7 @@ test('04 - Update a Laboratory Successfully', async ({ page, baseURL }) => {
 test('05 - Grant access to a user to a Lab via Edit User Access Successfully', async ({ page, baseURL }) => {
   await page.goto(`${baseURL}/labs`);
   await page.waitForLoadState('networkidle');
-  await page.getByRole('button', { name: `Settings for ${orgName}` }).click();
-  await page.waitForLoadState('networkidle');
+  await openOrgSettings(page, orgName);
   await page.getByRole('row', { name: labManagerName }).locator('button').click();
   await page.getByRole('menuitem', { name: 'Edit User Access' }).click();
   await page.waitForTimeout(2000);
@@ -262,8 +260,7 @@ test('05 - Grant access to a user to a Lab via Edit User Access Successfully', a
 test('06 - Remove user from a Lab via Edit User Access Successfully', async ({ page, baseURL }) => {
   await page.goto(`${baseURL}/labs`);
   await page.waitForLoadState('networkidle');
-  await page.getByRole('button', { name: `Settings for ${orgName}` }).click();
-  await page.waitForLoadState('networkidle');
+  await openOrgSettings(page, orgName);
   await page.getByRole('row', { name: labManagerName }).locator('button').click();
   await page.getByRole('menuitem', { name: 'Edit User Access' }).click();
   await page.waitForTimeout(2000);
