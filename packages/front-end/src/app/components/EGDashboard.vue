@@ -484,10 +484,6 @@
     $router.push({ path, query: { [queryKey]: crypto.randomUUID() } });
   }
 
-  function navigateBack() {
-    $router.push('/labs');
-  }
-
   const TERMINAL_STATUSES = new Set(['FAILED', 'SUCCEEDED', 'CANCELLED', 'COMPLETED', 'DELETED']);
 
   function terminalRunsMissingDuration(runs: LaboratoryRun[]): LaboratoryRun[] {
@@ -677,15 +673,7 @@
     <!-- Header: Title + Search -->
     <div class="mb-2 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
       <div class="min-w-0">
-        <button
-          type="button"
-          class="text-primary focus-visible:outline-primary-500 mb-2 flex items-center gap-1 border-0 bg-transparent p-0 text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
-          @click="navigateBack"
-        >
-          <UIcon name="i-heroicons-arrow-left" class="h-4 w-4" aria-hidden="true" />
-          Back to laboratories
-        </button>
-        <EGText tag="h1" size="md" class="mb-0">Laboratory of {{ labName }}</EGText>
+        <EGText tag="h1" size="md" class="mb-0">{{ labName }}</EGText>
       </div>
       <div class="relative w-full max-w-[320px] sm:shrink-0">
         <label :for="searchInputId" class="sr-only">Search runs, workflows, and results</label>
@@ -958,20 +946,25 @@
 
     <!-- Lab metrics -->
     <section class="mt-10" :aria-labelledby="overviewHeadingId">
-      <div class="flex items-center justify-between">
+      <div class="flex items-center justify-between gap-4">
         <EGText :id="overviewHeadingId" tag="h2" size="sm" class="mb-0">Lab metrics</EGText>
-        <div>
+        <div class="relative inline-block shrink-0">
           <label :for="overviewTimeFilterId" class="sr-only">Overview time period</label>
           <select
             :id="overviewTimeFilterId"
             v-model="overviewTimeFilter"
-            class="text-body focus-visible:outline-primary-500 rounded-lg border border-neutral-100 bg-white px-4 py-2 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+            class="text-body focus-visible:outline-primary-500 w-auto appearance-none rounded-lg border border-neutral-100 bg-white py-2 pl-3 pr-8 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
             :aria-label="`Overview time period, ${overviewTimeFilterLabel}`"
           >
             <option v-for="opt in timeFilterOptions" :key="opt.value" :value="opt.value">
               {{ opt.label }}
             </option>
           </select>
+          <UIcon
+            name="i-heroicons-chevron-down-20-solid"
+            class="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-500"
+            aria-hidden="true"
+          />
         </div>
       </div>
 
