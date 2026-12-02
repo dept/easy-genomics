@@ -29,7 +29,13 @@ export class GithubActionsCICDRelease extends Component {
     this.onPushBranch = options.onPushBranch;
     this.e2e = options.e2e;
 
-    const wf = new github.GithubWorkflow(rootProject.github!, `cicd-release-${this.environment}`);
+    const wf = new github.GithubWorkflow(rootProject.github!, `cicd-release-${this.environment}`, {
+      // Overlapping deploys of the same stack race on CDK's fixed change-set name
+      // (ChangeSetNotFoundException) or hit UPDATE_IN_PROGRESS. Queue instead of
+      // cancelling: a cancelled cdk deploy leaves the stack mid-update.
+      limitConcurrency: true,
+      concurrencyOptions: { group: '${{ github.workflow }}', cancelInProgress: false },
+    });
     const runsOn = ['ubuntu-latest'];
     if (options.manualDispatchOnly) {
       wf.on({ workflowDispatch: {} });
