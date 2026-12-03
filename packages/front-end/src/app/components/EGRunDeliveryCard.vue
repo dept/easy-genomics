@@ -4,7 +4,6 @@
   import { format } from 'date-fns';
 
   const props = defineProps<{
-    labId: string;
     run: LaboratoryRun;
   }>();
 

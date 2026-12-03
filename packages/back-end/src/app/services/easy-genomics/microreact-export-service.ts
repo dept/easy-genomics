@@ -139,7 +139,7 @@ export class MicroreactExportService {
     const treeOutputs = (config.TreeKeyOutputIds ?? []).map((id) => declared.get(id));
     if (treeOutputs.some((output) => !output)) {
       throw new InvalidRequestError(
-        'A Microreact tree key output is no longer declared for this workflow. Choose the trees again on the delivery page.',
+        'A Microreact tree is no longer a selected result for this workflow. Send the run again.',
       );
     }
 

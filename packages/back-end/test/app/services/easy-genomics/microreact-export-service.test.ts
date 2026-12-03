@@ -231,7 +231,7 @@ describe('MicroreactExportService', () => {
       expect(mockCreateProject).not.toHaveBeenCalled();
       expect(mockUpdateRun).toHaveBeenCalledWith(
         expect.objectContaining({
-          MicroreactErrorMessage: expect.stringContaining('tree key output is no longer declared'),
+          MicroreactErrorMessage: expect.stringContaining('tree is no longer a selected result'),
         }),
         [],
       );

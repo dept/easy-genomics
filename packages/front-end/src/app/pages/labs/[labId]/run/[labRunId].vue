@@ -649,7 +649,7 @@
               <EGRunDetailsCard :lab-run="labRun" variant="omics" />
               <EGRunInputData :lab-run="labRun" :lab-id="labId" :lab-name="lab?.Name ?? ''" />
             </div>
-            <EGRunDeliveryCard :lab-id="labId" :run="labRun" />
+            <EGRunDeliveryCard :run="labRun" />
           </div>
         </div>
         <div v-else-if="labRun" class="grid items-start gap-3 lg:grid-cols-3">
@@ -871,7 +871,7 @@
             @mark-more="goToAllFilesMarkMode"
             @rename="goToSelectedResultsTab"
           />
-          <EGRunDeliveryCard v-if="labRun" :lab-id="labId" :run="labRun" />
+          <EGRunDeliveryCard v-if="labRun" :run="labRun" />
         </div>
         <div
           v-else-if="canDeclareKeyOutputs"
