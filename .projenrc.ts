@@ -260,6 +260,14 @@ root.addFields({
   },
 });
 
+// Override pull-request-lint workflow to use `pull_request` instead of `pull_request_target`
+// (GitHub blocks `pull_request_target` by default on public repositories)
+const prLintWorkflow = root.tryFindObjectFile('.github/workflows/pull-request-lint.yml');
+prLintWorkflow?.addOverride('on.pull_request', {
+  types: ['labeled', 'opened', 'synchronize', 'reopened', 'ready_for_review', 'edited'],
+});
+prLintWorkflow?.addDeletionOverride('on.pull_request_target');
+
 // Defines the Easy Genomics 'shared-lib' subproject
 const sharedLib = new typescript.TypeScriptProject({
   parent: root,
