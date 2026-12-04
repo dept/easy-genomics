@@ -42,6 +42,7 @@
   } from '@easy-genomics/shared-lib/src/app/utils/laboratory-run-progress-polling';
   import { fetchLabS3BucketOptions } from '@FE/utils/lab-s3-bucket-options';
   import { createLabFooterMessage } from '@FE/utils/create-lab-footer';
+  import { labSettingsFormValues } from '@FE/utils/lab-settings-form-values';
   import {
     networkingMenuOptions,
     networkingMenuText,
@@ -725,26 +726,10 @@
 
       if (parseResult.success) {
         const labDetails = parseResult.data as Laboratory;
-        const withRetentionDefault = {
-          ...labDetails,
-          // ?? only: RunRetentionMonths 0 (never delete) must not become 6.
-          RunRetentionMonths: labDetails.RunRetentionMonths ?? 6,
-          RunListStatusPollIntervalSeconds:
-            labDetails.RunListStatusPollIntervalSeconds ?? DEFAULT_RUN_LIST_STATUS_POLL_INTERVAL_SECONDS,
-          RunDetailProgressPollIntervalSeconds:
-            labDetails.RunDetailProgressPollIntervalSeconds ?? DEFAULT_RUN_DETAIL_PROGRESS_POLL_INTERVAL_SECONDS,
-          // BYOK: server never echoes back the keys — only Has*LlmApiKey indicators.
-          // Initialize the password inputs to empty so they don't show stale data.
-          HealthOmicsLlmApiKey: '',
-          SeqeraLlmApiKey: '',
-          MicroreactAccessToken: '',
-          // Lab-wide kill switch is no longer exposed in settings; keep it enabled so
-          // personal notification prefs can take effect. Absent/`!== false` already means on.
-          NotificationsEnabled: true,
-        };
-        state.value = { ...state.value, ...withRetentionDefault };
+        const loaded = labSettingsFormValues(state.value, labDetails);
+        state.value = { ...loaded };
         // Store the unedited lab details to support the cancel button in Edit mode
-        uneditedLabDetails.value = { ...withRetentionDefault };
+        uneditedLabDetails.value = { ...loaded };
         // This form keeps its own local copy of the lab rather than reading through
         // the shared store, so a save here would otherwise leave labsStore.labs[labId]
         // holding a stale pre-save record forever — anything elsewhere in the app that
