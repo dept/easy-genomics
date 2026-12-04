@@ -2161,11 +2161,20 @@ export class LaboratoryDataTaggingService extends DynamoDBService {
     }
   }
 
-  private async deleteSequenceSetMapIfExists(laboratoryId: string, tagId: string, setId: string): Promise<void> {
-    await this.deleteItem({
-      TableName: TABLE_NAME,
-      Key: marshall({ LaboratoryId: laboratoryId, Sk: skMapSequenceSet(tagId, setId) }),
-    });
+  /** Returns true only when a map row was removed. A missing row is a no-op so a retry does not decrement twice. */
+  private async deleteSequenceSetMapIfExists(laboratoryId: string, tagId: string, setId: string): Promise<boolean> {
+    try {
+      await this.deleteItem({
+        TableName: TABLE_NAME,
+        Key: marshall({ LaboratoryId: laboratoryId, Sk: skMapSequenceSet(tagId, setId) }),
+        ConditionExpression: 'attribute_exists(#sk)',
+        ExpressionAttributeNames: { '#sk': 'Sk' },
+      });
+      return true;
+    } catch (e: unknown) {
+      if (isConditionalCheckFailed(e)) return false;
+      throw e;
+    }
   }
 
   /**
@@ -2177,8 +2186,8 @@ export class LaboratoryDataTaggingService extends DynamoDBService {
       if (tagId === permanentTagId) continue;
       const row = await this.getTagRow(laboratoryId, tagId);
       if (row?.Kind === 'permanent') continue;
-      await this.deleteSequenceSetMapIfExists(laboratoryId, tagId, sampleId);
-      await this.adjustTagFileCount(laboratoryId, tagId, -1);
+      const deleted = await this.deleteSequenceSetMapIfExists(laboratoryId, tagId, sampleId);
+      if (deleted) await this.adjustTagFileCount(laboratoryId, tagId, -1);
     }
   }
 }

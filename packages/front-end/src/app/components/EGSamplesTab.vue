@@ -313,6 +313,7 @@
   }
 
   function sampleActionItems(sample: LaboratorySample): object[] {
+    if (sample.IsPermanent) return [];
     return [
       [{ label: 'Manage files', click: () => emit('manage-files', sample) }],
       [{ label: 'Delete sample', click: () => emit('delete-samples', [sample]), isHighlighted: true }],
@@ -320,7 +321,7 @@
   }
 
   function deleteSelectedSamples(): void {
-    const selected = props.samples.filter((s) => props.selectedIds.includes(s.SampleId));
+    const selected = props.samples.filter((s) => props.selectedIds.includes(s.SampleId) && !s.IsPermanent);
     if (!selected.length) return;
     emit('delete-samples', selected);
   }
@@ -823,6 +824,7 @@
                   <div class="absolute right-2 top-2 flex items-center gap-1.5" @mousedown.stop @click.stop>
                     <EGPermanentLockIcon v-if="s.IsPermanent" noun="sample" />
                     <EGActionButton
+                      v-if="!s.IsPermanent"
                       compact
                       :menu-label="`Actions for ${s.Name}`"
                       :items="sampleActionItems(s)"
@@ -1012,6 +1014,7 @@
                     <td class="p-3 text-right" @mousedown.stop @click.stop>
                       <div class="flex justify-end">
                         <EGActionButton
+                          v-if="!s.IsPermanent"
                           compact
                           :menu-label="`Actions for ${s.Name}`"
                           :items="sampleActionItems(s)"
@@ -1067,7 +1070,7 @@
             size="sm"
             color="red"
             variant="outline"
-            :disabled="bulkPanelBusy"
+            :disabled="bulkPanelBusy || selectionHasPermanent"
             @click="deleteSelectedSamples"
           >
             Delete
