@@ -2,6 +2,7 @@
   import type { Form } from '#ui/types';
   import { ProfileDetails, ProfileDetailsSchema } from '@FE/types/user';
   import { profileBackLink } from '@FE/utils/profile-back-link';
+  import { profileRunEmailPreferences } from '@FE/utils/profile-run-email-preferences';
 
   const { $api } = useNuxtApp();
   const userStore = useUserStore();
@@ -53,9 +54,11 @@
 
   onMounted(async () => {
     try {
-      const currentUser = await $api.users.getUser();
-      notifyOnOwnRunsEnabled.value = currentUser.NotifyOnOwnRuns === true;
-      notificationEventFilter.value = currentUser.NotificationEventFilter ?? 'all_terminal';
+      const preferences = await profileRunEmailPreferences(userStore.isSuperuser, () => $api.users.getUser());
+      if (preferences) {
+        notifyOnOwnRunsEnabled.value = preferences.notifyOnOwnRuns;
+        notificationEventFilter.value = preferences.eventFilter;
+      }
     } catch (e) {
       console.error('error while loading notification preferences:', e);
       useToastStore().error('Error loading notification preferences');
