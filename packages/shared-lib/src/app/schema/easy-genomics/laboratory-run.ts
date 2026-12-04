@@ -80,6 +80,34 @@ const microreactExportFields = {
   MicroreactRequestedAt: z.string().optional(),
 };
 
+export const RUN_DELIVERIES_LIMIT = 50;
+
+/** One copy of a run's selected results to S3: automatic to the lab results bucket, or sent by someone. */
+export const RunDeliverySchema = z
+  .object({
+    DeliveryId: z.string().min(1),
+    /** True for the run-completion copy to the lab results bucket. */
+    Automatic: z.boolean().optional(),
+    /** Lab destination name for a manual send. */
+    DestinationName: z.string().optional(),
+    /** Folder the files were copied into, `s3://bucket/prefix/run-folder/`. */
+    DestinationUri: z.string(),
+    Status: z.enum(['Queued', 'Succeeded', 'Failed']),
+    RequestedAt: z.string(),
+    RequestedBy: z.string().optional(),
+    CompletedAt: z.string().optional(),
+    FileCount: z.number().int().nonnegative().optional(),
+    ErrorMessage: z.string().optional(),
+  })
+  .strict();
+
+export type RunDelivery = z.infer<typeof RunDeliverySchema>;
+
+const deliveryFields = {
+  /** Newest first, up to RUN_DELIVERIES_LIMIT. */
+  Deliveries: z.array(RunDeliverySchema).max(RUN_DELIVERIES_LIMIT).optional(),
+};
+
 export const LaboratoryRunSchema = z
   .object({
     LaboratoryId: z.string().uuid(),
@@ -200,6 +228,7 @@ export const LaboratoryRunSchema = z
      */
     AnalysisHistory: z.array(AnalysisHistoryEntrySchema).optional(),
     ...microreactExportFields,
+    ...deliveryFields,
     /**
      * Sparse marker present only while the run is non-terminal. Backs the `PollStatus_Index`
      * GSI so the notification poller can query "every active run" in O(1) regardless of total
@@ -283,6 +312,7 @@ export const ReadLaboratoryRunSchema = z
     AnalysisRunCount: z.number().nonnegative().optional(),
     AnalysisHistory: z.array(AnalysisHistoryEntrySchema).optional(),
     ...microreactExportFields,
+    ...deliveryFields,
     ...laboratoryRunCostFields,
     ProgressPercent: z.number().min(0).max(100).optional(),
     TasksTotal: z.number().nonnegative().optional(),

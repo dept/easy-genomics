@@ -31,7 +31,7 @@
  * }
  */
 import { BaseAttributes, RunType } from "../base-entity";
-import { AnalysisHistoryEntry } from "../../schema/easy-genomics/laboratory-run";
+import { AnalysisHistoryEntry, RunDelivery } from "../../schema/easy-genomics/laboratory-run";
 
 export interface LaboratoryRun extends BaseAttributes {
   LaboratoryId: string; // DynamoDB Partition Key (String)
@@ -167,6 +167,9 @@ export interface LaboratoryRun extends BaseAttributes {
   MicroreactProjectUrl?: string;
   MicroreactErrorMessage?: string;
   MicroreactRequestedAt?: string;
+
+  /** S3 copies of this run's selected results, newest first. */
+  Deliveries?: RunDelivery[];
 
   /**
    * Sparse marker present only while the run is non-terminal. Backs the `PollStatus_Index`

@@ -45,34 +45,18 @@ export interface WorkflowKeyOutput {
 /** Cap on Newick trees sent to one Microreact project. */
 export const MICROREACT_TREE_KEY_OUTPUTS_LIMIT = 10;
 
-/**
- * Sends a completed run's key outputs to Microreact as a new private project,
- * using the lab's Microreact access token. `MetadataKeyOutputId` names the
- * CSV/TSV key output whose first column is the sample ID; each tree key output
- * is a Newick file whose leaf labels match that ID.
- */
-export interface WorkflowKeyOutputMicroreactDelivery {
-  Enabled: boolean;
-  MetadataKeyOutputId?: string;
-  TreeKeyOutputIds?: string[];
-}
-
-/**
- * Where to deliver this workflow's key outputs after a run completes successfully:
- * an external `s3://bucket/prefix` copy, a Microreact project, or both.
- */
-export interface WorkflowKeyOutputDelivery {
-  Enabled: boolean;
-  DestinationUri?: string;
-  Microreact?: WorkflowKeyOutputMicroreactDelivery;
-}
-
 export type MicroreactExportStatus = 'Queued' | 'Succeeded' | 'Failed';
 
-export interface RequestRunMicroreactExportResponse {
+export interface RequestRunKeyOutputDeliveryResponse {
   RunId: string;
-  MicroreactStatus: MicroreactExportStatus;
+  /** Set when an S3 copy was queued. */
+  DeliveryId?: string;
+  /** Set when a Microreact project was queued. */
+  MicroreactStatus?: MicroreactExportStatus;
 }
+
+/** Newick extensions treated as Microreact trees when they are among the selected results. */
+export const MICROREACT_TREE_FILE_EXTENSIONS = ['.nwk', '.newick', '.tree', '.treefile'];
 
 export interface WorkflowKeyOutputs extends BaseAttributes {
   LaboratoryId: string;
@@ -82,7 +66,6 @@ export interface WorkflowKeyOutputs extends BaseAttributes {
   /** Last completed run the lab used to pick files for this definition. */
   SourceRunId?: string;
   KeyOutputs: WorkflowKeyOutput[];
-  Delivery?: WorkflowKeyOutputDelivery;
 }
 
 export interface ListWorkflowKeyOutputsResponse {
@@ -92,7 +75,6 @@ export interface ListWorkflowKeyOutputsResponse {
   Platform?: string;
   SourceRunId?: string;
   KeyOutputs: WorkflowKeyOutput[];
-  Delivery?: WorkflowKeyOutputDelivery;
   CreatedAt?: string;
   ModifiedAt?: string;
 }

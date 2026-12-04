@@ -520,7 +520,7 @@ export class EasyGenomicsNestedStack extends NestedStack {
           timeoutSeconds: 900,
           memorySizeMb: 3008,
         },
-        '/easy-genomics/workflow-key-outputs/request-run-microreact-export': {
+        '/easy-genomics/workflow-key-outputs/request-run-key-output-delivery': {
           environment: {
             SQS_KEY_OUTPUT_DELIVERY_QUEUE_URL: this.sqs.sqsQueues.get('key-output-delivery-queue')?.queueUrl || '',
           },
@@ -2992,15 +2992,6 @@ export class EasyGenomicsNestedStack extends NestedStack {
       }),
     ]);
 
-    this.iam.addPolicyStatements('/easy-genomics/workflow-key-outputs/edit-workflow-key-output-delivery', [
-      ...laboratoryReadForWorkflowKeyOutputs,
-      new PolicyStatement({
-        resources: workflowKeyOutputsDynamoResources,
-        actions: ['dynamodb:GetItem', 'dynamodb:PutItem'],
-        effect: Effect.ALLOW,
-      }),
-    ]);
-
     this.iam.addPolicyStatements('/easy-genomics/workflow-key-outputs/request-preview-workflow-key-outputs', [
       ...laboratoryReadForWorkflowKeyOutputs,
       new PolicyStatement({
@@ -3042,8 +3033,8 @@ export class EasyGenomicsNestedStack extends NestedStack {
       laboratoryS3AccessCatalogCheckPolicy,
     ]);
 
-    // Queues a manual Microreact send for the delivery consumer below.
-    this.iam.addPolicyStatements('/easy-genomics/workflow-key-outputs/request-run-microreact-export', [
+    // Queue manual S3 and Microreact sends for the delivery consumer below, recording them on the run.
+    this.iam.addPolicyStatements('/easy-genomics/workflow-key-outputs/request-run-key-output-delivery', [
       ...laboratoryReadForWorkflowKeyOutputs,
       new PolicyStatement({
         resources: [
