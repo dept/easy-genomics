@@ -197,14 +197,7 @@
 
   const dataCollectionsExplorerTab = ref<DataCollectionsTab>('samples');
 
-  const dataCollectionsDescriptions: Record<DataCollectionsTab, string> = {
-    samples: 'Build the Sequence Collections you run workflows from — starting with the samples in your lab.',
-    collections: 'Saved bundles of samples ready to launch a workflow on.',
-    files:
-      "Files sitting in the lab's S3 bucket that didn't come through an import — instrument dumps, manual drops, leftovers. Not grouped into samples yet.",
-  };
-
-  // Section title in the page header; lab name stays in the breadcrumb and header chip.
+  // Section title in the page header; lab/org context stays in the header chip.
   // Dashboard keeps its own heading inside EGDashboard (lab name only).
   const pageTitle = computed(() => {
     const tab = tabItems.value[tabIndex.value];
@@ -215,19 +208,14 @@
   });
 
   const pageDescription = computed(() => {
-    if (activeTabKey.value === 'dataCollections') {
-      return dataCollectionsDescriptions[dataCollectionsExplorerTab.value];
-    }
-    if (activeTabKey.value === 'details') {
-      const name = labName.value || 'this lab';
-      return `These apply to everyone in ${name}, except Notifications, which are just yours.`;
-    }
     const descriptions: Record<string, string> = {
-      runs: 'View your pipeline runs',
+      runs: 'Every run in this lab, with its status and results.',
       seqeraPipelines: 'View your Seqera pipelines',
-      omicsWorkflows: 'View your HealthOmics workflows',
+      omicsWorkflows: 'The workflows this lab can run, and where each comes from.',
+      dataCollections: "Your lab's samples, grouped into collections ready to run.",
       storage: 'What this lab is keeping in its bucket, grouped by run.',
-      users: 'View your lab users',
+      users: 'Who has access to this lab, and what each person can do.',
+      details: 'Lab-wide settings for everyone, plus your own notifications.',
     };
     return descriptions[activeTabKey.value] || '';
   });
@@ -1037,10 +1025,7 @@
       :title="pageTitle"
       :description="pageDescription"
       :description-class="activeTabKey === 'storage' ? 'max-w-xl text-sm' : undefined"
-      :back-action="() => (superuser ? $router.push(`/orgs/${orgId || ''}`) : $router.push('/labs'))"
-      :show-back="true"
-      show-org-breadcrumb
-      show-lab-breadcrumb
+      :show-back="false"
       :is-loading="uiStore.isRequestPending('loadLabData')"
     >
       <EGButton
