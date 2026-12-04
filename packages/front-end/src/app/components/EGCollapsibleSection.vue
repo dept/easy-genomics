@@ -9,6 +9,7 @@
     defineProps<{
       headingId: string;
       title: string;
+      icon?: string;
       description?: string;
       /** Extra detail shown in a hover tooltip next to the description, e.g. why a feature exists. */
       descriptionTooltip?: string;
@@ -62,7 +63,10 @@
         @click="toggleOpen"
       >
         <span class="flex w-full items-center justify-between gap-4" :class="description ? 'pb-1' : ''">
-          <span :id="headingId" class="block text-sm font-medium text-black">{{ title }}</span>
+          <span class="flex items-center gap-3">
+            <UIcon v-if="icon" :name="icon" class="text-muted h-4 w-4 shrink-0" aria-hidden="true" />
+            <span :id="headingId" class="block text-sm font-medium text-black">{{ title }}</span>
+          </span>
           <span class="flex shrink-0 items-center gap-2">
             <span v-if="summary" class="text-muted max-w-[min(100%,20rem)] truncate text-xs" :title="summary">
               {{ summary }}
@@ -83,7 +87,7 @@
             />
           </span>
         </span>
-        <span v-if="description" class="flex items-center gap-1.5">
+        <span v-if="description" class="flex items-center gap-1.5" :class="{ 'pl-7': icon }">
           <span class="text-muted text-xs">{{ description }}</span>
           <UTooltip
             v-if="descriptionTooltip"

@@ -1,39 +1,10 @@
 import { z } from 'zod';
 import {
-  MICROREACT_TREE_KEY_OUTPUTS_LIMIT,
   WORKFLOW_KEY_OUTPUTS_LIMIT,
   WORKFLOW_KEY_OUTPUT_DESCRIPTION_MAX_LENGTH,
   WORKFLOW_KEY_OUTPUT_LABEL_MAX_LENGTH,
   WORKFLOW_KEY_OUTPUT_PATTERN_MAX_LENGTH,
 } from '../../types/easy-genomics/workflow-key-outputs';
-import { isProtectedLabDataDestination, parseKeyOutputDeliveryUri } from '../../utils/workflow-key-output-delivery';
-
-function refineDeliveryDestination(value: { Enabled: boolean; DestinationUri?: string }, ctx: z.RefinementCtx): void {
-  if (value.Enabled && !value.DestinationUri) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      path: ['DestinationUri'],
-      message: 'Enter an s3://bucket/prefix destination',
-    });
-  }
-  if (!value.DestinationUri) return;
-  const destination = parseKeyOutputDeliveryUri(value.DestinationUri);
-  if (!destination) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      path: ['DestinationUri'],
-      message: 'Destination must be an s3://bucket or s3://bucket/prefix URI',
-    });
-    return;
-  }
-  if (isProtectedLabDataDestination(destination.prefix)) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      path: ['DestinationUri'],
-      message: 'Destination cannot be an Easy Genomics laboratory data prefix',
-    });
-  }
-}
 
 const relativePathPattern = /^(?!\/)(?!.*\/\/).+$/;
 const MAX_STARS_PER_SEGMENT = 4;
@@ -70,59 +41,6 @@ export const WorkflowKeyOutputSchema = z
   .strict()
   .superRefine((value, ctx) => refineKeyOutputPattern(value.Pattern, ctx));
 
-const microreactRoleFields = {
-  MetadataKeyOutputId: z.string().uuid().optional(),
-  TreeKeyOutputIds: z.array(z.string().uuid()).max(MICROREACT_TREE_KEY_OUTPUTS_LIMIT).optional(),
-};
-
-function refineMicroreactDelivery(
-  value: { Enabled?: boolean; MetadataKeyOutputId?: string; TreeKeyOutputIds?: string[] },
-  ctx: z.RefinementCtx,
-): void {
-  if (value.Enabled && !value.MetadataKeyOutputId) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      path: ['MetadataKeyOutputId'],
-      message: 'Choose the key output Microreact uses as its metadata table',
-    });
-  }
-  const trees = value.TreeKeyOutputIds ?? [];
-  if (value.MetadataKeyOutputId && trees.includes(value.MetadataKeyOutputId)) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      path: ['TreeKeyOutputIds'],
-      message: 'The metadata key output cannot also be a tree',
-    });
-  }
-  if (new Set(trees).size !== trees.length) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      path: ['TreeKeyOutputIds'],
-      message: 'Each tree key output can be chosen once',
-    });
-  }
-}
-
-export const WorkflowKeyOutputMicroreactDeliverySchema = z
-  .object({ Enabled: z.boolean(), ...microreactRoleFields })
-  .strict()
-  .superRefine(refineMicroreactDelivery);
-
-/** Enabled is optional so adding Microreact to the request is not an OpenAPI breaking change; omitted means false. */
-const EditWorkflowKeyOutputMicroreactDeliverySchema = z
-  .object({ Enabled: z.boolean().optional(), ...microreactRoleFields })
-  .strict()
-  .superRefine(refineMicroreactDelivery);
-
-export const WorkflowKeyOutputDeliverySchema = z
-  .object({
-    Enabled: z.boolean(),
-    DestinationUri: z.string().trim().min(1).max(1024).optional(),
-    Microreact: WorkflowKeyOutputMicroreactDeliverySchema.optional(),
-  })
-  .strict()
-  .superRefine(refineDeliveryDestination);
-
 export const WorkflowKeyOutputsSchema = z
   .object({
     LaboratoryId: z.string().uuid(),
@@ -131,7 +49,6 @@ export const WorkflowKeyOutputsSchema = z
     Platform: z.string().min(1).optional(),
     SourceRunId: z.string().min(1).optional(),
     KeyOutputs: z.array(WorkflowKeyOutputSchema).max(WORKFLOW_KEY_OUTPUTS_LIMIT),
-    Delivery: WorkflowKeyOutputDeliverySchema.optional(),
     CreatedAt: z.string().optional(),
     CreatedBy: z.string().optional(),
     ModifiedAt: z.string().optional(),
@@ -167,25 +84,30 @@ export const EditWorkflowKeyOutputsSchema = z
   .strict();
 export type EditWorkflowKeyOutputs = z.infer<typeof EditWorkflowKeyOutputsSchema>;
 
-export const EditWorkflowKeyOutputDeliverySchema = z
-  .object({
-    LaboratoryId: z.string().uuid(),
-    WorkflowId: z.string().min(1),
-    Enabled: z.boolean(),
-    DestinationUri: z.string().trim().max(1024).optional(),
-    Microreact: EditWorkflowKeyOutputMicroreactDeliverySchema.optional(),
-  })
-  .strict()
-  .superRefine(refineDeliveryDestination);
-export type EditWorkflowKeyOutputDelivery = z.infer<typeof EditWorkflowKeyOutputDeliverySchema>;
-
-export const RequestRunMicroreactExportSchema = z
+/** Sends the selected results of one run to an S3 destination of the lab, a new Microreact project, or both. */
+export const RequestRunKeyOutputDeliverySchema = z
   .object({
     LaboratoryId: z.string().uuid(),
     RunId: z.string().min(1),
+    KeyOutputIds: z.array(z.string().min(1)).min(1).max(WORKFLOW_KEY_OUTPUTS_LIMIT),
+    /** One of the lab's ResultsDestinations URIs. */
+    S3DestinationUri: z.string().trim().min(1).max(1024).optional(),
+    Microreact: z.object({ MetadataKeyOutputId: z.string().min(1) }).strict().optional(),
   })
-  .strict();
-export type RequestRunMicroreactExport = z.infer<typeof RequestRunMicroreactExportSchema>;
+  .strict()
+  .superRefine((value, ctx) => {
+    if (!value.S3DestinationUri && !value.Microreact) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Choose at least one place to send the results' });
+    }
+    if (value.Microreact && !value.KeyOutputIds.includes(value.Microreact.MetadataKeyOutputId)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['Microreact', 'MetadataKeyOutputId'],
+        message: 'The metadata table must be one of the selected results',
+      });
+    }
+  });
+export type RequestRunKeyOutputDelivery = z.infer<typeof RequestRunKeyOutputDeliverySchema>;
 
 export const RequestPreviewWorkflowKeyOutputsSchema = z
   .object({

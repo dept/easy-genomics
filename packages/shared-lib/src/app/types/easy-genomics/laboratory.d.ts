@@ -45,6 +45,12 @@ export interface LaboratoryRunLimits {
   SamplesBlockAbove?: number;
 }
 
+/** A named `s3://bucket[/prefix]` people can pick when they send results from a run. */
+export interface LaboratoryResultsDestination {
+  Name: string;
+  Uri: string;
+}
+
 /**
  * One workflow's own cost amounts within a lab. A missing amount uses the lab's amount for that field.
  */
@@ -171,6 +177,15 @@ export interface Laboratory extends BaseAttributes {
    * `/easy-genomics/organization/{OrganizationId}/laboratory/{LaboratoryId}/microreact-access-token`.
    */
   HasMicroreactAccessToken?: boolean;
+  /** Whether people can send run results to Microreact. Missing means off. */
+  MicroreactEnabled?: boolean;
+
+  /** Whether people can copy run results to S3. Missing means off. */
+  S3DeliveryEnabled?: boolean;
+  /** `s3://bucket[/prefix]` that selected results from every completed run are copied to, one folder per run. */
+  ResultsBucketUri?: string;
+  /** Other S3 destinations people pick from when they send results from a run. */
+  ResultsDestinations?: LaboratoryResultsDestination[];
 
   /**
    * AWS HealthOmics run cache id used for call caching ("resume"). Lazily provisioned on the

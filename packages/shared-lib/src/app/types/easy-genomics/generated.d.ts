@@ -482,10 +482,6 @@ export interface paths {
     /** Update User Request */
     put: operations["updateUserRequest"];
   };
-  "/easy-genomics/workflow-key-outputs/edit-workflow-key-output-delivery": {
-    /** Edit Workflow Key Output Delivery */
-    post: operations["editWorkflowKeyOutputDelivery"];
-  };
   "/easy-genomics/workflow-key-outputs/edit-workflow-key-outputs": {
     /** Edit Workflow Key Outputs */
     post: operations["editWorkflowKeyOutputs"];
@@ -498,9 +494,9 @@ export interface paths {
     /** Request Preview Workflow Key Outputs */
     post: operations["requestPreviewWorkflowKeyOutputs"];
   };
-  "/easy-genomics/workflow-key-outputs/request-run-microreact-export": {
-    /** Request Run Microreact Export */
-    post: operations["requestRunMicroreactExport"];
+  "/easy-genomics/workflow-key-outputs/request-run-key-output-delivery": {
+    /** Request Run Key Output Delivery */
+    post: operations["requestRunKeyOutputDelivery"];
   };
   "/easy-genomics/workflow-key-outputs/request-run-workflow-key-outputs": {
     /** Request Run Workflow Key Outputs */
@@ -1193,9 +1189,21 @@ export interface components {
       HealthOmicsLlmApiKey?: string;
       SeqeraLlmApiKey?: string;
       MicroreactAccessToken?: string;
+      MicroreactEnabled?: boolean;
+      S3DeliveryEnabled?: boolean;
+      ResultsBucketUri?: string;
+      ResultsDestinations?: {
+          Name?: string;
+          Uri?: string;
+        }[];
     };
     /** @enum {string} */
     Status: "Active" | "Inactive";
+    /** @description A named `s3://bucket[/prefix]` people can pick when they send results from a run. */
+    LaboratoryResultsDestination: {
+      Name: string;
+      Uri: string;
+    };
     /** @description Per-run limits set by an organization admin. A missing amount means that check is off. */
     LaboratoryRunLimits: {
       CostWarnAboveUsd?: number;
@@ -1298,6 +1306,14 @@ export interface components {
        * `/easy-genomics/organization/{OrganizationId}/laboratory/{LaboratoryId}/microreact-access-token`.
        */
       HasMicroreactAccessToken?: boolean;
+      /** @description Whether people can send run results to Microreact. Missing means off. */
+      MicroreactEnabled?: boolean;
+      /** @description Whether people can copy run results to S3. Missing means off. */
+      S3DeliveryEnabled?: boolean;
+      /** @description `s3://bucket[/prefix]` that selected results from every completed run are copied to, one folder per run. */
+      ResultsBucketUri?: string;
+      /** @description Other S3 destinations people pick from when they send results from a run. */
+      ResultsDestinations?: components["schemas"]["LaboratoryResultsDestination"][];
       /**
        * @description AWS HealthOmics run cache id used for call caching ("resume"). Lazily provisioned on the
        * first HealthOmics run and reused for all subsequent runs, so a failed run can be retried and
@@ -1345,6 +1361,13 @@ export interface components {
       SeqeraLlmModelId?: string;
       HealthOmicsLogEnrichmentEnabled?: boolean;
       FailureAnalysisEnabled?: boolean;
+      MicroreactEnabled?: boolean;
+      S3DeliveryEnabled?: boolean;
+      ResultsBucketUri?: string;
+      ResultsDestinations?: {
+          Name: string;
+          Uri: string;
+        }[];
       HasNextFlowTowerAccessToken?: boolean;
       HasGitHubAccessToken?: boolean;
       RetentionKeepInputData?: boolean;
@@ -1609,6 +1632,23 @@ export interface components {
       RunCostCaptureFailedAt?: string;
       /** @description Why the last cost capture attempt failed. */
       RunCostCaptureError?: string;
+      /** @description Newest first, up to RUN_DELIVERIES_LIMIT. */
+      Deliveries?: ({
+          /** @enum {string} */
+          Status: "Failed" | "Queued" | "Succeeded";
+          DeliveryId: string;
+          /** @description Folder the files were copied into, `s3://bucket/prefix/run-folder/`. */
+          DestinationUri: string;
+          RequestedAt: string;
+          FileCount?: number;
+          ErrorMessage?: string;
+          RequestedBy?: string;
+          /** @description True for the run-completion copy to the lab results bucket. */
+          Automatic?: boolean;
+          /** @description Lab destination name for a manual send. */
+          DestinationName?: string;
+          CompletedAt?: string;
+        })[];
       /**
        * @description State of the latest Microreact export for this run. Absent means it was never sent.
        * @enum {string}
@@ -1728,6 +1768,23 @@ export interface components {
       RunCostCaptureFailedAt?: string;
       /** @description Why the last cost capture attempt failed. */
       RunCostCaptureError?: string;
+      /** @description Newest first, up to RUN_DELIVERIES_LIMIT. */
+      Deliveries?: ({
+          /** @enum {string} */
+          Status: "Failed" | "Queued" | "Succeeded";
+          DeliveryId: string;
+          /** @description Folder the files were copied into, `s3://bucket/prefix/run-folder/`. */
+          DestinationUri: string;
+          RequestedAt: string;
+          FileCount?: number;
+          ErrorMessage?: string;
+          RequestedBy?: string;
+          /** @description True for the run-completion copy to the lab results bucket. */
+          Automatic?: boolean;
+          /** @description Lab destination name for a manual send. */
+          DestinationName?: string;
+          CompletedAt?: string;
+        })[];
       /**
        * @description State of the latest Microreact export for this run. Absent means it was never sent.
        * @enum {string}
@@ -1886,6 +1943,13 @@ export interface components {
       HealthOmicsLlmApiKey?: string;
       SeqeraLlmApiKey?: string;
       MicroreactAccessToken?: string;
+      MicroreactEnabled?: boolean;
+      S3DeliveryEnabled?: boolean;
+      ResultsBucketUri?: string | "";
+      ResultsDestinations?: {
+          Name?: string;
+          Uri?: string;
+        }[];
     };
     AddBulkLaboratoryUsersRequest: {
       /** Format: uuid */
@@ -2385,76 +2449,6 @@ export interface components {
       /** @enum {string} */
       NotificationEventFilter?: "all_terminal" | "failures_only" | "successes_only";
     };
-    EditWorkflowKeyOutputDeliveryRequest: {
-      /** Format: uuid */
-      LaboratoryId: string;
-      WorkflowId: string;
-      Enabled: boolean;
-      DestinationUri?: string;
-      Microreact?: {
-        Enabled?: boolean;
-        /** Format: uuid */
-        MetadataKeyOutputId?: string;
-        TreeKeyOutputIds?: string[];
-      };
-    };
-    /**
-     * @description One role in the key-outputs definition. `Pattern` is a path glob relative to
-     * the run's File Manager root (`*` matches within a single path segment).
-     */
-    WorkflowKeyOutput: {
-      KeyOutputId: string;
-      Label: string;
-      /** @description Optional short blurb shown under the label on Selected results. */
-      Description?: string;
-      Pattern: string;
-      /** @description Relative path of the file the user ticked when this role was inferred. */
-      ExamplePath?: string;
-    };
-    /**
-     * @description Where to deliver this workflow's key outputs after a run completes successfully:
-     * an external `s3://bucket/prefix` copy, a Microreact project, or both.
-     */
-    WorkflowKeyOutputDelivery: {
-      Enabled: boolean;
-      DestinationUri?: string;
-      /**
-       * @description Sends a completed run's key outputs to Microreact as a new private project,
-       * using the lab's Microreact access token. `MetadataKeyOutputId` names the
-       * CSV/TSV key output whose first column is the sample ID; each tree key output
-       * is a Newick file whose leaf labels match that ID.
-       */
-      Microreact?: components["schemas"]["WorkflowKeyOutputMicroreactDelivery"];
-    };
-    /**
-     * @description Sends a completed run's key outputs to Microreact as a new private project,
-     * using the lab's Microreact access token. `MetadataKeyOutputId` names the
-     * CSV/TSV key output whose first column is the sample ID; each tree key output
-     * is a Newick file whose leaf labels match that ID.
-     */
-    WorkflowKeyOutputMicroreactDelivery: {
-      Enabled: boolean;
-      MetadataKeyOutputId?: string;
-      TreeKeyOutputIds?: string[];
-    };
-    WorkflowKeyOutputs: {
-      LaboratoryId: string;
-      WorkflowId: string;
-      WorkflowName?: string;
-      Platform?: string;
-      /** @description Last completed run the lab used to pick files for this definition. */
-      SourceRunId?: string;
-      KeyOutputs: components["schemas"]["WorkflowKeyOutput"][];
-      /**
-       * @description Where to deliver this workflow's key outputs after a run completes successfully:
-       * an external `s3://bucket/prefix` copy, a Microreact project, or both.
-       */
-      Delivery?: components["schemas"]["WorkflowKeyOutputDelivery"];
-      CreatedAt?: string;
-      CreatedBy?: string;
-      ModifiedAt?: string;
-      ModifiedBy?: string;
-    };
     EditWorkflowKeyOutputsRequest: {
       /** Format: uuid */
       LaboratoryId: string;
@@ -2471,6 +2465,32 @@ export interface components {
           ExamplePath?: string;
         }[];
     };
+    /**
+     * @description One role in the key-outputs definition. `Pattern` is a path glob relative to
+     * the run's File Manager root (`*` matches within a single path segment).
+     */
+    WorkflowKeyOutput: {
+      KeyOutputId: string;
+      Label: string;
+      /** @description Optional short blurb shown under the label on Selected results. */
+      Description?: string;
+      Pattern: string;
+      /** @description Relative path of the file the user ticked when this role was inferred. */
+      ExamplePath?: string;
+    };
+    WorkflowKeyOutputs: {
+      LaboratoryId: string;
+      WorkflowId: string;
+      WorkflowName?: string;
+      Platform?: string;
+      /** @description Last completed run the lab used to pick files for this definition. */
+      SourceRunId?: string;
+      KeyOutputs: components["schemas"]["WorkflowKeyOutput"][];
+      CreatedAt?: string;
+      CreatedBy?: string;
+      ModifiedAt?: string;
+      ModifiedBy?: string;
+    };
     ListWorkflowKeyOutputsResponse: {
       LaboratoryId: string;
       WorkflowId: string;
@@ -2478,11 +2498,6 @@ export interface components {
       Platform?: string;
       SourceRunId?: string;
       KeyOutputs: components["schemas"]["WorkflowKeyOutput"][];
-      /**
-       * @description Where to deliver this workflow's key outputs after a run completes successfully:
-       * an external `s3://bucket/prefix` copy, a Microreact project, or both.
-       */
-      Delivery?: components["schemas"]["WorkflowKeyOutputDelivery"];
       CreatedAt?: string;
       ModifiedAt?: string;
     };
@@ -2514,16 +2529,25 @@ export interface components {
     PreviewWorkflowKeyOutputsResponse: {
       KeyOutputs: components["schemas"]["PreviewWorkflowKeyOutput"][];
     };
-    RequestRunMicroreactExportRequest: {
+    RequestRunKeyOutputDeliveryRequest: {
       /** Format: uuid */
       LaboratoryId: string;
       RunId: string;
+      KeyOutputIds: string[];
+      S3DestinationUri?: string;
+      Microreact?: {
+        MetadataKeyOutputId: string;
+      };
     };
-    /** @enum {string} */
-    MicroreactExportStatus: "Failed" | "Queued" | "Succeeded";
-    RequestRunMicroreactExportResponse: {
+    RequestRunKeyOutputDeliveryResponse: {
       RunId: string;
-      MicroreactStatus: components["schemas"]["MicroreactExportStatus"];
+      /** @description Set when an S3 copy was queued. */
+      DeliveryId?: string;
+      /**
+       * @description Set when a Microreact project was queued.
+       * @enum {string}
+       */
+      MicroreactStatus?: "Failed" | "Queued" | "Succeeded";
     };
     RequestRunWorkflowKeyOutputsRequest: {
       /** Format: uuid */
@@ -6972,27 +6996,6 @@ export interface operations {
       500: components["responses"]["InternalError"];
     };
   };
-  /** Edit Workflow Key Output Delivery */
-  editWorkflowKeyOutputDelivery: {
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["EditWorkflowKeyOutputDeliveryRequest"];
-      };
-    };
-    responses: {
-      /** @description Success */
-      200: {
-        content: {
-          "application/json": components["schemas"]["WorkflowKeyOutputs"];
-        };
-      };
-      400: components["responses"]["BadRequest"];
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      404: components["responses"]["NotFound"];
-      500: components["responses"]["InternalError"];
-    };
-  };
   /** Edit Workflow Key Outputs */
   editWorkflowKeyOutputs: {
     requestBody: {
@@ -7059,18 +7062,18 @@ export interface operations {
       500: components["responses"]["InternalError"];
     };
   };
-  /** Request Run Microreact Export */
-  requestRunMicroreactExport: {
+  /** Request Run Key Output Delivery */
+  requestRunKeyOutputDelivery: {
     requestBody: {
       content: {
-        "application/json": components["schemas"]["RequestRunMicroreactExportRequest"];
+        "application/json": components["schemas"]["RequestRunKeyOutputDeliveryRequest"];
       };
     };
     responses: {
       /** @description Success */
       200: {
         content: {
-          "application/json": components["schemas"]["RequestRunMicroreactExportResponse"];
+          "application/json": components["schemas"]["RequestRunKeyOutputDeliveryResponse"];
         };
       };
       400: components["responses"]["BadRequest"];
