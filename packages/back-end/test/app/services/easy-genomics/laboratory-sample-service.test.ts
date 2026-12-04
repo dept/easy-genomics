@@ -19,8 +19,10 @@ import { Laboratory } from '@easy-genomics/shared-lib/src/app/types/easy-genomic
 import type { LaboratorySample } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/samples';
 import {
   NotFoundError,
+  InvalidRequestError,
   S3BucketAccessDeniedError,
   S3KeyOutOfPrefixError,
+  SampleNotFoundError,
   SequenceCollectionNotFoundError,
   UnauthorizedAccessError,
 } from '@easy-genomics/shared-lib/src/app/utils/HttpError';
@@ -373,6 +375,158 @@ describe('LaboratorySampleService.deleteSequenceCollection', () => {
       'SCSET#sc-1#sample-3',
       'SEQUENCE_COLLECTION#sc-1',
     ]);
+  });
+});
+
+describe('LaboratorySampleService.deleteSample', () => {
+  let svc: LaboratorySampleService;
+  let mockGetItem: jest.Mock;
+  let mockDeleteItem: jest.Mock;
+  let clearMapsSpy: jest.SpyInstance;
+  const deleteCalls: string[] = [];
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    deleteCalls.length = 0;
+    svc = new LaboratorySampleService();
+    mockGetItem = jest.fn();
+    mockDeleteItem = jest.fn().mockImplementation(async (input: { Key?: Record<string, AttributeValue> }) => {
+      const key = input.Key ? unmarshall(input.Key) : {};
+      deleteCalls.push(String(key.Sk));
+    });
+    (svc as unknown as { getItem: typeof mockGetItem }).getItem = mockGetItem;
+    (svc as unknown as { deleteItem: typeof mockDeleteItem }).deleteItem = mockDeleteItem;
+    clearMapsSpy = jest
+      .spyOn(
+        (svc as unknown as { taggingService: { clearMapsForDeletedSample: jest.Mock } }).taggingService,
+        'clearMapsForDeletedSample',
+      )
+      .mockResolvedValue(undefined);
+  });
+
+  it('throws when the sample does not exist', async () => {
+    jest.spyOn(svc, 'getSample').mockResolvedValue(null);
+    await expect(svc.deleteSample(labFixture(), 'user-1', 'missing')).rejects.toThrow(SampleNotFoundError);
+    expect(mockDeleteItem).not.toHaveBeenCalled();
+  });
+
+  it('unlinks files, drops collection membership, clears tag maps, then deletes the sample row', async () => {
+    const sampleId = '11111111-1111-1111-1111-111111111111';
+    const laboratory = labFixture();
+    jest.spyOn(svc, 'getSample').mockResolvedValue({
+      SampleId: sampleId,
+      Name: 'S1',
+      Layout: 'paired_end',
+      FileCount: 2,
+    } as LaboratorySample);
+    jest.spyOn(svc, 'listAllSampleFiles' as never).mockResolvedValue([
+      { Bucket: 'my-bucket', Key: 'org-1/lab-1/a.fastq.gz' },
+      { Bucket: 'my-bucket', Key: 'org-1/lab-1/b.fastq.gz' },
+    ] as never);
+    const removeFilesSpy = jest.spyOn(svc, 'removeFilesFromSample').mockResolvedValue(undefined);
+    jest.spyOn(svc, 'listSequenceCollections').mockResolvedValue({
+      SequenceCollections: [
+        {
+          SequenceCollectionId: 'sc-1',
+          Name: 'C1',
+          Columns: [],
+          SampleCount: 1,
+        },
+      ],
+    } as never);
+    const removeFromCollectionSpy = jest
+      .spyOn(svc, 'removeSamplesFromSequenceCollectionInternal' as never)
+      .mockResolvedValue(undefined as never);
+    mockGetItem.mockResolvedValue({
+      Item: marshall({
+        LaboratoryId: 'lab-1',
+        Sk: `SAMPLE#${sampleId}`,
+        TagIds: ['tag-1', 'tag-2'],
+      }),
+    });
+
+    await svc.deleteSample(laboratory, 'user-1', sampleId);
+
+    expect(removeFilesSpy).toHaveBeenCalledWith(laboratory, 'user-1', 'my-bucket', sampleId, [
+      'org-1/lab-1/a.fastq.gz',
+      'org-1/lab-1/b.fastq.gz',
+    ]);
+    expect(removeFromCollectionSpy).toHaveBeenCalledWith('lab-1', 'sc-1', [sampleId], 'user-1');
+    expect(clearMapsSpy).toHaveBeenCalledWith('lab-1', sampleId, ['tag-1', 'tag-2']);
+    expect(deleteCalls).toEqual([`SAMPLE#${sampleId}`]);
+  });
+
+  it('rejects a permanent sample before unlinking its files', async () => {
+    jest.spyOn(svc, 'getSample').mockResolvedValue({
+      SampleId: 'sample-1',
+      Name: 'Kept',
+      Layout: 'paired_end',
+      FileCount: 1,
+      IsPermanent: true,
+    } as LaboratorySample);
+    const listSpy = jest.spyOn(svc, 'listAllSampleFiles' as never);
+
+    await expect(svc.deleteSample(labFixture(), 'user-1', 'sample-1')).rejects.toThrow(InvalidRequestError);
+    expect(listSpy).not.toHaveBeenCalled();
+    expect(clearMapsSpy).not.toHaveBeenCalled();
+    expect(mockDeleteItem).not.toHaveBeenCalled();
+  });
+
+  it('keeps the sample row when unlinking a file fails', async () => {
+    const sampleId = '11111111-1111-1111-1111-111111111111';
+    jest.spyOn(svc, 'getSample').mockResolvedValue({
+      SampleId: sampleId,
+      Name: 'S1',
+      Layout: 'paired_end',
+      FileCount: 1,
+    } as LaboratorySample);
+    jest.spyOn(svc, 'listAllSampleFiles' as never).mockResolvedValue([
+      { Bucket: 'my-bucket', Key: 'org-1/lab-1/a.fastq.gz' },
+    ] as never);
+    jest.spyOn(svc, 'removeFilesFromSample').mockRejectedValue(new Error('throttle'));
+
+    await expect(svc.deleteSample(labFixture(), 'user-1', sampleId)).rejects.toThrow('throttle');
+    expect(clearMapsSpy).not.toHaveBeenCalled();
+    expect(deleteCalls).not.toContain(`SAMPLE#${sampleId}`);
+  });
+
+  it('keeps the sample row when clearing tag maps fails, so a retry can finish', async () => {
+    const sampleId = '11111111-1111-1111-1111-111111111111';
+    jest.spyOn(svc, 'getSample').mockResolvedValue({
+      SampleId: sampleId,
+      Name: 'S1',
+      Layout: 'paired_end',
+      FileCount: 0,
+    } as LaboratorySample);
+    jest.spyOn(svc, 'listAllSampleFiles' as never).mockResolvedValue([] as never);
+    jest.spyOn(svc, 'listSequenceCollections').mockResolvedValue({ SequenceCollections: [] } as never);
+    mockGetItem.mockResolvedValue({
+      Item: marshall({ LaboratoryId: 'lab-1', Sk: `SAMPLE#${sampleId}`, TagIds: ['tag-1'] }),
+    });
+    clearMapsSpy.mockRejectedValueOnce(new Error('throttle'));
+
+    await expect(svc.deleteSample(labFixture(), 'user-1', sampleId)).rejects.toThrow('throttle');
+    expect(deleteCalls).not.toContain(`SAMPLE#${sampleId}`);
+  });
+});
+
+describe('LaboratorySampleService.removeFilesFromSample', () => {
+  it('rejects a permanent sample before unlinking files', async () => {
+    const svc = new LaboratorySampleService();
+    const deleteItem = jest.fn();
+    (svc as unknown as { deleteItem: typeof deleteItem }).deleteItem = deleteItem;
+    jest.spyOn(svc, 'getSample').mockResolvedValue({
+      SampleId: 'sample-1',
+      Name: 'Kept',
+      Layout: 'paired_end',
+      FileCount: 1,
+      IsPermanent: true,
+    } as LaboratorySample);
+
+    await expect(
+      svc.removeFilesFromSample(labFixture(), 'user-1', 'my-bucket', 'sample-1', ['org-1/lab-1/a.fastq.gz']),
+    ).rejects.toThrow(InvalidRequestError);
+    expect(deleteItem).not.toHaveBeenCalled();
   });
 });
 
