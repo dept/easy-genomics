@@ -5,6 +5,7 @@
   } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/data-collections';
   import type { LaboratorySample } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/samples';
   import { TAG_PRESET_COLORS, DEFAULT_TAG_COLOR } from '@easy-genomics/shared-lib/src/app/constants/data-collections';
+  import EGActionButton from '@FE/components/EGActionButton.vue';
   import EGFileAnalysisHistoryTooltip from '@FE/components/EGFileAnalysisHistoryTooltip.vue';
   import EGSampleTagSidebar from '@FE/components/EGSampleTagSidebar.vue';
   import { useToastStore, useUiStore } from '@FE/stores';
@@ -47,6 +48,8 @@
     'update:tagsFilterTagIds': [ids: string[]];
     import: [];
     'build-collection': [];
+    'manage-files': [sample: LaboratorySample];
+    'delete-samples': [samples: LaboratorySample[]];
     'tags-updated': [];
     'tag-created': [];
     'tag-deleted': [tagId: string];
@@ -307,6 +310,19 @@
 
   function clearSelection(): void {
     emit('update:selectedIds', []);
+  }
+
+  function sampleActionItems(sample: LaboratorySample): object[] {
+    return [
+      [{ label: 'Manage files', click: () => emit('manage-files', sample) }],
+      [{ label: 'Delete sample', click: () => emit('delete-samples', [sample]), isHighlighted: true }],
+    ];
+  }
+
+  function deleteSelectedSamples(): void {
+    const selected = props.samples.filter((s) => props.selectedIds.includes(s.SampleId));
+    if (!selected.length) return;
+    emit('delete-samples', selected);
   }
 
   function onScrollHostMouseDown(e: MouseEvent): void {
@@ -806,6 +822,11 @@
                   </div>
                   <div class="absolute right-2 top-2 flex items-center gap-1.5" @mousedown.stop @click.stop>
                     <EGPermanentLockIcon v-if="s.IsPermanent" noun="sample" />
+                    <EGActionButton
+                      compact
+                      :menu-label="`Actions for ${s.Name}`"
+                      :items="sampleActionItems(s)"
+                    />
                     <UCheckbox
                       :model-value="isSelected(s.SampleId)"
                       :label="`Select sample ${s.Name}`"
@@ -863,12 +884,13 @@
                   <th class="text-muted p-3 text-left text-xs uppercase">Tags</th>
                   <th class="text-muted p-3 text-left text-xs uppercase">Expires</th>
                   <th class="text-muted p-3 text-left text-xs uppercase">Run Status</th>
+                  <th class="p-3" />
                 </tr>
               </thead>
               <tbody>
                 <template v-for="sec in sampleSections" :key="sec.batchId ?? 'unbatched-table'">
                   <tr class="bg-gray-50/95">
-                    <td colspan="6" class="border-t border-gray-100 px-3 py-2.5" scope="colgroup">
+                    <td colspan="7" class="border-t border-gray-100 px-3 py-2.5" scope="colgroup">
                       <div class="flex w-full min-w-0 flex-wrap items-start justify-between gap-x-3 gap-y-2">
                         <span class="text-muted min-w-0 flex-1 text-xs font-normal leading-snug tracking-wide">
                           <span class="inline-flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -987,6 +1009,15 @@
                         />
                       </span>
                     </td>
+                    <td class="p-3 text-right" @mousedown.stop @click.stop>
+                      <div class="flex justify-end">
+                        <EGActionButton
+                          compact
+                          :menu-label="`Actions for ${s.Name}`"
+                          :items="sampleActionItems(s)"
+                        />
+                      </div>
+                    </td>
                   </tr>
                 </template>
               </tbody>
@@ -1031,6 +1062,15 @@
           </UButton>
           <UButton size="sm" :disabled="bulkPanelBusy" @click="emit('build-collection')">
             Build sequence collection
+          </UButton>
+          <UButton
+            size="sm"
+            color="red"
+            variant="outline"
+            :disabled="bulkPanelBusy"
+            @click="deleteSelectedSamples"
+          >
+            Delete
           </UButton>
         </div>
       </div>

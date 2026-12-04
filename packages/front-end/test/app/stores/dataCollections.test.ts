@@ -3,6 +3,8 @@ import useDataCollectionsStore, { FILE_KEYS_CHUNK, UNLINKED_SCAN_TTL_MS } from '
 
 const mockRequestUnlinkedBucketObjects = jest.fn();
 const mockAddFilesToSample = jest.fn();
+const mockRemoveFilesFromSample = jest.fn();
+const mockDeleteSample = jest.fn();
 const mockRequestLaboratoryBucketObjects = jest.fn();
 const mockRequestListFileTags = jest.fn();
 const mockAddTagsToFiles = jest.fn();
@@ -13,6 +15,8 @@ const mockToastError = jest.fn();
     dataCollections: {
       requestUnlinkedBucketObjects: mockRequestUnlinkedBucketObjects,
       addFilesToSample: mockAddFilesToSample,
+      removeFilesFromSample: mockRemoveFilesFromSample,
+      deleteSample: mockDeleteSample,
       requestLaboratoryBucketObjects: mockRequestLaboratoryBucketObjects,
       requestListFileTags: mockRequestListFileTags,
       addTagsToFiles: mockAddTagsToFiles,
@@ -193,6 +197,69 @@ describe('dataCollections store addFilesToSample', () => {
 
     expect(mockToastError).toHaveBeenCalledWith('Sample not found');
     expect(store.unlinkedScan('lab-1')).not.toBeNull();
+  });
+});
+
+describe('dataCollections store removeFilesFromSample and deleteSample', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia());
+    useDataCollectionsStore().reset();
+    mockRemoveFilesFromSample.mockReset();
+    mockDeleteSample.mockReset();
+    mockToastError.mockReset();
+  });
+
+  it('removes files from a sample through the API', async () => {
+    const store = useDataCollectionsStore();
+    mockRemoveFilesFromSample.mockResolvedValueOnce(undefined);
+
+    await expect(
+      store.removeFilesFromSample({
+        labId: 'lab-1',
+        s3Bucket: 'bucket',
+        sampleId: 'sample-1',
+        keys: ['org/lab/a_R1.fq.gz'],
+      }),
+    ).resolves.toBe(true);
+
+    expect(mockRemoveFilesFromSample).toHaveBeenCalledWith({
+      LaboratoryId: 'lab-1',
+      S3Bucket: 'bucket',
+      SampleId: 'sample-1',
+      Keys: ['org/lab/a_R1.fq.gz'],
+    });
+  });
+
+  it('toasts when remove-files fails', async () => {
+    const store = useDataCollectionsStore();
+    mockRemoveFilesFromSample.mockRejectedValueOnce(new Error('Sample not found'));
+
+    await expect(
+      store.removeFilesFromSample({
+        labId: 'lab-1',
+        s3Bucket: 'bucket',
+        sampleId: 'sample-1',
+        keys: ['org/lab/a_R1.fq.gz'],
+      }),
+    ).resolves.toBe(false);
+
+    expect(mockToastError).toHaveBeenCalledWith('Sample not found');
+  });
+
+  it('deletes a sample through the API', async () => {
+    const store = useDataCollectionsStore();
+    mockDeleteSample.mockResolvedValueOnce(undefined);
+
+    await expect(store.deleteSample('lab-1', 'sample-1')).resolves.toBe(true);
+    expect(mockDeleteSample).toHaveBeenCalledWith('lab-1', 'sample-1');
+  });
+
+  it('toasts when delete-sample fails', async () => {
+    const store = useDataCollectionsStore();
+    mockDeleteSample.mockRejectedValueOnce(new Error('Forbidden'));
+
+    await expect(store.deleteSample('lab-1', 'sample-1')).resolves.toBe(false);
+    expect(mockToastError).toHaveBeenCalledWith('Forbidden');
   });
 });
 

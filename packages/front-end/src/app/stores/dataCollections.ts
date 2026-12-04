@@ -145,6 +145,38 @@ const useDataCollectionsStore = defineStore('dataCollectionsStore', {
       }
     },
 
+    async removeFilesFromSample(request: {
+      labId: string;
+      s3Bucket: string;
+      sampleId: string;
+      keys: string[];
+    }): Promise<boolean> {
+      try {
+        const { $api } = useNuxtApp();
+        await $api.dataCollections.removeFilesFromSample({
+          LaboratoryId: request.labId,
+          S3Bucket: request.s3Bucket,
+          SampleId: request.sampleId,
+          Keys: request.keys,
+        });
+        return true;
+      } catch (e: unknown) {
+        useToastStore().error(e instanceof Error && e.message ? e.message : 'Failed to remove files from sample.');
+        return false;
+      }
+    },
+
+    async deleteSample(labId: string, sampleId: string): Promise<boolean> {
+      try {
+        const { $api } = useNuxtApp();
+        await $api.dataCollections.deleteSample(labId, sampleId);
+        return true;
+      } catch (e: unknown) {
+        useToastStore().error(e instanceof Error && e.message ? e.message : 'Failed to delete sample.');
+        return false;
+      }
+    },
+
     /**
      * Load or reuse the unlinked-file scan for a lab. `labId` is captured by the
      * caller so a response is always stored under the lab the request was started for.

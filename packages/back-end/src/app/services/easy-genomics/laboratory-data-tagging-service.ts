@@ -2167,4 +2167,18 @@ export class LaboratoryDataTaggingService extends DynamoDBService {
       Key: marshall({ LaboratoryId: laboratoryId, Sk: skMapSequenceSet(tagId, setId) }),
     });
   }
+
+  /**
+   * Drop MAP rows and tag counts for a sample that is being deleted. Permanent has neither.
+   */
+  public async clearMapsForDeletedSample(laboratoryId: string, sampleId: string, tagIds: string[]): Promise<void> {
+    const permanentTagId = permanentTagIdForLaboratory(laboratoryId);
+    for (const tagId of tagIds) {
+      if (tagId === permanentTagId) continue;
+      const row = await this.getTagRow(laboratoryId, tagId);
+      if (row?.Kind === 'permanent') continue;
+      await this.deleteSequenceSetMapIfExists(laboratoryId, tagId, sampleId);
+      await this.adjustTagFileCount(laboratoryId, tagId, -1);
+    }
+  }
 }

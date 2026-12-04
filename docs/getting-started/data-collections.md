@@ -71,6 +71,15 @@ The left **Tags** rail lets you:
 - **Delete** a tag (trash on hover) — confirm removes the tag and its associations from samples. Samples themselves are
   not deleted.
 
+### Sample actions
+
+Each sample’s row menu offers:
+
+| Action           | What it does                                                                                                                                                                                                 |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Manage files** | List the sample’s linked files and remove selected ones. Unlinked files become subject to Permanent tags, run usage, and the nightly retention sweep again.                                                  |
+| **Delete sample** | Removes the sample, clears its file links, and drops it from every sequence collection that contains it. S3 objects are not deleted immediately; unprotected unlinked files may be removed by the nightly sweep and cannot be recovered (bucket versioning is off). |
+
 ### Bulk actions
 
 With one or more samples selected, the bulk bar offers:
@@ -80,6 +89,7 @@ With one or more samples selected, the bulk bar offers:
 | **Add Tags**                  | Attach existing tags; you can also create a tag inline while adding.        |
 | **Remove Tags**               | Remove tags that appear on the selection.                                   |
 | **Build sequence collection** | Opens the [collection builder](#6-sequence-collections) with those samples. |
+| **Delete**                    | Deletes the selected samples (same confirmation as **Delete sample**).      |
 
 ### Analysis history
 
@@ -265,11 +275,12 @@ Manager depending on your deployment’s policies).
 
 The current Data Collections UI does **not** provide:
 
-- Dedicated **edit** or **delete sample** actions
+- Dedicated **edit sample** (rename / change layout) actions
 - **Rename tag** in the UI (create and delete only)
 - **File-level** tagging or file-tag filters
 - **Reassigning** a sample to a different batch after import
 - Sharing a collection outside the lab
+- Deleting tracked files from the lab **Storage** page (unlink or delete the sample in Data Collections first; then retention rules apply)
 
 ---
 
