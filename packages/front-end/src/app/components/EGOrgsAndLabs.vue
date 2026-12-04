@@ -186,6 +186,8 @@
         <div v-if="canManagePreviewOrg" class="flex flex-wrap gap-2">
           <EGButton
             label="Organization settings"
+            icon="i-heroicons-cog-6-tooth"
+            :icon-right="false"
             :variant="ButtonVariantEnum.enum.secondary"
             :disabled="isSwitching"
             @click="openOrgSettings(previewOrgId)"
@@ -238,6 +240,8 @@
                 <EGButton
                   v-if="lab.showSettings"
                   label="Settings"
+                  icon="i-heroicons-cog-6-tooth"
+                  :icon-right="false"
                   :variant="ButtonVariantEnum.enum.secondary"
                   :size="ButtonSizeEnum.enum.sm"
                   :aria-label="`Settings for ${lab.name}`"
