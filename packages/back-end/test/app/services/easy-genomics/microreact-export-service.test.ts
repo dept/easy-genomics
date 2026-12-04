@@ -2,7 +2,6 @@ import { ParameterNotFound } from '@aws-sdk/client-ssm';
 import { InvalidRequestError } from '@easy-genomics/shared-lib/lib/app/utils/HttpError';
 
 jest.mock('../../../../src/app/services/easy-genomics/laboratory-run-service');
-jest.mock('../../../../src/app/services/easy-genomics/workflow-key-outputs-service');
 jest.mock('../../../../src/app/services/s3-service');
 jest.mock('../../../../src/app/services/ssm-service');
 jest.mock('../../../../src/app/services/sqs-service');
@@ -10,7 +9,6 @@ jest.mock('../../../../src/app/services/microreact-service');
 
 import { LaboratoryRunService } from '../../../../src/app/services/easy-genomics/laboratory-run-service';
 import { MicroreactExportService } from '../../../../src/app/services/easy-genomics/microreact-export-service';
-import { WorkflowKeyOutputsService } from '../../../../src/app/services/easy-genomics/workflow-key-outputs-service';
 import { MicroreactService } from '../../../../src/app/services/microreact-service';
 import { S3Service } from '../../../../src/app/services/s3-service';
 import { SqsService } from '../../../../src/app/services/sqs-service';
@@ -38,7 +36,10 @@ function completedRun(overrides?: Record<string, unknown>): any {
   };
 }
 
-function definition(microreact?: Record<string, unknown>): any {
+const ROLES = { MetadataKeyOutputId: METADATA_ID, TreeKeyOutputIds: [TREE_ID] };
+const STALE_ID = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+
+function definition(): any {
   return {
     LaboratoryId: LAB_ID,
     WorkflowId: 'wf-1',
@@ -46,10 +47,6 @@ function definition(microreact?: Record<string, unknown>): any {
       { KeyOutputId: METADATA_ID, Label: 'Summary', Pattern: 'summary/*.tsv' },
       { KeyOutputId: TREE_ID, Label: 'Tree', Pattern: 'tree/*.nwk' },
     ],
-    Delivery: {
-      Enabled: false,
-      Microreact: microreact ?? { Enabled: true, MetadataKeyOutputId: METADATA_ID, TreeKeyOutputIds: [TREE_ID] },
-    },
   };
 }
 
@@ -60,7 +57,6 @@ function s3Body(text: string) {
 describe('MicroreactExportService', () => {
   let mockGetRun: jest.Mock;
   let mockUpdateRun: jest.Mock;
-  let mockGetDefinition: jest.Mock;
   let mockList: jest.Mock;
   let mockGetObject: jest.Mock;
   let mockGetParameter: jest.Mock;
@@ -72,7 +68,6 @@ describe('MicroreactExportService', () => {
     process.env.SQS_KEY_OUTPUT_DELIVERY_QUEUE_URL = 'https://sqs/deliver.fifo';
     mockGetRun = jest.fn().mockResolvedValue(completedRun());
     mockUpdateRun = jest.fn().mockImplementation(async (run) => run);
-    mockGetDefinition = jest.fn().mockResolvedValue(definition());
     mockList = jest.fn().mockResolvedValue([
       { Key: `${RUN_PREFIX}summary/samples.tsv`, Size: 20 },
       { Key: `${RUN_PREFIX}tree/phylogeny.nwk`, Size: 10 },
@@ -90,7 +85,6 @@ describe('MicroreactExportService', () => {
     (LaboratoryRunService as jest.MockedClass<typeof LaboratoryRunService>).prototype.get = mockGetRun;
     (LaboratoryRunService as jest.MockedClass<typeof LaboratoryRunService>).prototype.updateWithAttributeRemoval =
       mockUpdateRun;
-    (WorkflowKeyOutputsService as jest.MockedClass<typeof WorkflowKeyOutputsService>).prototype.get = mockGetDefinition;
     (S3Service as jest.MockedClass<typeof S3Service>).prototype.listAllObjectsUnderPrefix = mockList;
     (S3Service as jest.MockedClass<typeof S3Service>).prototype.getObject = mockGetObject;
     (SsmService as jest.MockedClass<typeof SsmService>).prototype.getParameter = mockGetParameter;
@@ -100,7 +94,7 @@ describe('MicroreactExportService', () => {
 
   describe('exportRun', () => {
     it('sends the metadata and tree files and records the project URL', async () => {
-      const status = await new MicroreactExportService().exportRun(completedRun(), definition());
+      const status = await new MicroreactExportService().exportRun(completedRun(), definition(), ROLES);
 
       expect(status).toBe('Succeeded');
       expect(mockGetParameter).toHaveBeenCalledWith({
@@ -126,7 +120,7 @@ describe('MicroreactExportService', () => {
         new ParameterNotFound({ message: 'Parameter not found', $metadata: {} } as any),
       );
 
-      const status = await new MicroreactExportService().exportRun(completedRun(), definition());
+      const status = await new MicroreactExportService().exportRun(completedRun(), definition(), ROLES);
 
       expect(status).toBe('Failed');
       expect(mockCreateProject).not.toHaveBeenCalled();
@@ -142,7 +136,7 @@ describe('MicroreactExportService', () => {
     it('records the SSM error when the token lookup fails for another reason', async () => {
       mockGetParameter.mockRejectedValue(new Error('AccessDeniedException'));
 
-      const status = await new MicroreactExportService().exportRun(completedRun(), definition());
+      const status = await new MicroreactExportService().exportRun(completedRun(), definition(), ROLES);
 
       expect(status).toBe('Failed');
       expect(mockCreateProject).not.toHaveBeenCalled();
@@ -158,7 +152,7 @@ describe('MicroreactExportService', () => {
     it('records a failure when no file matches the metadata key output', async () => {
       mockList.mockResolvedValue([{ Key: `${RUN_PREFIX}tree/phylogeny.nwk`, Size: 10 }]);
 
-      await new MicroreactExportService().exportRun(completedRun(), definition());
+      await new MicroreactExportService().exportRun(completedRun(), definition(), ROLES);
 
       expect(mockUpdateRun).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -169,14 +163,12 @@ describe('MicroreactExportService', () => {
     });
 
     it('records a failure when the metadata key output is no longer declared', async () => {
-      const stale = definition({ Enabled: true, MetadataKeyOutputId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc' });
-
-      await new MicroreactExportService().exportRun(completedRun(), stale);
+      await new MicroreactExportService().exportRun(completedRun(), definition(), { MetadataKeyOutputId: STALE_ID });
 
       expect(mockUpdateRun).toHaveBeenCalledWith(
         expect.objectContaining({
           MicroreactErrorMessage:
-            'The Microreact metadata key output is no longer declared for this workflow. Choose it again on the delivery page.',
+            'The Microreact metadata table is no longer a selected result for this workflow. Send the run again.',
         }),
         [],
       );
@@ -185,7 +177,7 @@ describe('MicroreactExportService', () => {
     it('records a failure when the files are too large to embed', async () => {
       mockList.mockResolvedValue([{ Key: `${RUN_PREFIX}summary/samples.tsv`, Size: 11 * 1024 * 1024 }]);
 
-      await new MicroreactExportService().exportRun(completedRun(), definition());
+      await new MicroreactExportService().exportRun(completedRun(), definition(), ROLES);
 
       expect(mockGetObject).not.toHaveBeenCalled();
       expect(mockUpdateRun).toHaveBeenCalledWith(
@@ -200,22 +192,7 @@ describe('MicroreactExportService', () => {
         { Key: `${RUN_PREFIX}tree/phylogeny.nwk`, Size: 9 * 1024 * 1024 },
         { Key: `${RUN_PREFIX}tree/other.nwk`, Size: 9 * 1024 * 1024 },
       ]);
-      mockGetDefinition.mockResolvedValue(
-        definition({
-          Enabled: true,
-          MetadataKeyOutputId: METADATA_ID,
-          TreeKeyOutputIds: [TREE_ID],
-        }),
-      );
-
-      await new MicroreactExportService().exportRun(
-        completedRun(),
-        definition({
-          Enabled: true,
-          MetadataKeyOutputId: METADATA_ID,
-          TreeKeyOutputIds: [TREE_ID],
-        }),
-      );
+      await new MicroreactExportService().exportRun(completedRun(), definition(), ROLES);
 
       expect(mockGetObject).not.toHaveBeenCalled();
       expect(mockCreateProject).not.toHaveBeenCalled();
@@ -232,7 +209,7 @@ describe('MicroreactExportService', () => {
       }));
       mockList.mockResolvedValue([{ Key: `${RUN_PREFIX}summary/samples.tsv`, Size: 20 }, ...treeFiles]);
 
-      await new MicroreactExportService().exportRun(completedRun(), definition());
+      await new MicroreactExportService().exportRun(completedRun(), definition(), ROLES);
 
       expect(mockGetObject).not.toHaveBeenCalled();
       expect(mockCreateProject).not.toHaveBeenCalled();
@@ -245,19 +222,16 @@ describe('MicroreactExportService', () => {
     });
 
     it('records a failure when a tree key output is no longer declared', async () => {
-      const stale = definition({
-        Enabled: true,
+      await new MicroreactExportService().exportRun(completedRun(), definition(), {
         MetadataKeyOutputId: METADATA_ID,
-        TreeKeyOutputIds: ['cccccccc-cccc-4ccc-8ccc-cccccccccccc'],
+        TreeKeyOutputIds: [STALE_ID],
       });
-
-      await new MicroreactExportService().exportRun(completedRun(), stale);
 
       expect(mockGetObject).not.toHaveBeenCalled();
       expect(mockCreateProject).not.toHaveBeenCalled();
       expect(mockUpdateRun).toHaveBeenCalledWith(
         expect.objectContaining({
-          MicroreactErrorMessage: expect.stringContaining('tree key output is no longer declared'),
+          MicroreactErrorMessage: expect.stringContaining('tree is no longer a selected result'),
         }),
         [],
       );
@@ -267,6 +241,7 @@ describe('MicroreactExportService', () => {
       await new MicroreactExportService().exportRun(
         completedRun({ OutputS3Url: 's3://other-bucket/outside/', InputS3Url: undefined }),
         definition(),
+        ROLES,
       );
 
       expect(mockList).not.toHaveBeenCalled();
@@ -283,7 +258,7 @@ describe('MicroreactExportService', () => {
     it('records a failure when an S3 object has an empty Body', async () => {
       mockGetObject.mockResolvedValue({ Body: undefined });
 
-      await new MicroreactExportService().exportRun(completedRun(), definition());
+      await new MicroreactExportService().exportRun(completedRun(), definition(), ROLES);
 
       expect(mockCreateProject).not.toHaveBeenCalled();
       expect(mockUpdateRun).toHaveBeenCalledWith(
@@ -295,7 +270,7 @@ describe('MicroreactExportService', () => {
     it('records the Microreact API error', async () => {
       mockCreateProject.mockRejectedValue(new InvalidRequestError('Microreact returned HTTP 400: bad schema'));
 
-      await new MicroreactExportService().exportRun(completedRun(), definition());
+      await new MicroreactExportService().exportRun(completedRun(), definition(), ROLES);
 
       expect(mockUpdateRun).toHaveBeenCalledWith(
         expect.objectContaining({ MicroreactErrorMessage: 'Microreact returned HTTP 400: bad schema' }),
@@ -308,7 +283,7 @@ describe('MicroreactExportService', () => {
     const request = { LaboratoryId: LAB_ID, RunId: 'run-1' };
 
     it('marks the run queued, then enqueues a Microreact-only delivery', async () => {
-      const response = await new MicroreactExportService().requestExport(request);
+      const response = await new MicroreactExportService().requestExport(request, ROLES);
 
       expect(response).toEqual({ RunId: 'run-1', MicroreactStatus: 'Queued' });
       expect(mockUpdateRun).toHaveBeenCalledWith(expect.objectContaining({ MicroreactStatus: 'Queued' }), [
@@ -316,7 +291,12 @@ describe('MicroreactExportService', () => {
       ]);
       const message = mockSendMessage.mock.calls[0][0];
       expect(message.QueueUrl).toBe('https://sqs/deliver.fifo');
-      expect(JSON.parse(message.MessageBody)).toEqual({ LaboratoryId: LAB_ID, RunId: 'run-1', Target: 'Microreact' });
+      expect(JSON.parse(message.MessageBody)).toEqual({
+        LaboratoryId: LAB_ID,
+        RunId: 'run-1',
+        Target: 'Microreact',
+        Microreact: ROLES,
+      });
       expect(message.MessageGroupId).toBe(`deliver-key-outputs-${LAB_ID}`);
       expect(mockUpdateRun.mock.invocationCallOrder[0]).toBeLessThan(mockSendMessage.mock.invocationCallOrder[0]);
     });
@@ -324,23 +304,15 @@ describe('MicroreactExportService', () => {
     it('rejects a run that has not completed', async () => {
       mockGetRun.mockResolvedValue(completedRun({ Status: 'RUNNING' }));
 
-      await expect(new MicroreactExportService().requestExport(request)).rejects.toThrow(
+      await expect(new MicroreactExportService().requestExport(request, ROLES)).rejects.toThrow(
         'Only completed HealthOmics runs can be sent to Microreact',
-      );
-    });
-
-    it('rejects a workflow without a Microreact metadata key output', async () => {
-      mockGetDefinition.mockResolvedValue(definition({ Enabled: false }));
-
-      await expect(new MicroreactExportService().requestExport(request)).rejects.toThrow(
-        'Choose a Microreact metadata key output on the delivery page first',
       );
     });
 
     it('marks the run failed when the message cannot be enqueued', async () => {
       mockSendMessage.mockRejectedValue(new Error('throttled'));
 
-      await expect(new MicroreactExportService().requestExport(request)).rejects.toThrow('throttled');
+      await expect(new MicroreactExportService().requestExport(request, ROLES)).rejects.toThrow('throttled');
       expect(mockUpdateRun).toHaveBeenLastCalledWith(
         expect.objectContaining({ MicroreactStatus: 'Failed', MicroreactErrorMessage: 'Could not queue the export' }),
         [],

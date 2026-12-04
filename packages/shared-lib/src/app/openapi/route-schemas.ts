@@ -86,10 +86,9 @@ import {
   ConfirmUserForgotPasswordRequestSchema,
 } from '../schema/easy-genomics/user-password';
 import {
-  EditWorkflowKeyOutputDeliverySchema,
   EditWorkflowKeyOutputsSchema,
   RequestPreviewWorkflowKeyOutputsSchema,
-  RequestRunMicroreactExportSchema,
+  RequestRunKeyOutputDeliverySchema,
   RequestRunWorkflowKeyOutputsSchema,
 } from '../schema/easy-genomics/workflow-key-outputs';
 import {
@@ -585,10 +584,6 @@ export const ROUTE_SCHEMAS: Record<string, RouteSchema> = {
     request: EditWorkflowKeyOutputsSchema,
     response: 'WorkflowKeyOutputs',
   },
-  'POST /easy-genomics/workflow-key-outputs/edit-workflow-key-output-delivery': {
-    request: EditWorkflowKeyOutputDeliverySchema,
-    response: 'WorkflowKeyOutputs',
-  },
   'GET /easy-genomics/workflow-key-outputs/list-workflow-key-outputs': {
     response: 'ListWorkflowKeyOutputsResponse',
     query: [
@@ -604,9 +599,9 @@ export const ROUTE_SCHEMAS: Record<string, RouteSchema> = {
     request: RequestRunWorkflowKeyOutputsSchema,
     response: 'RunWorkflowKeyOutputsResponse',
   },
-  'POST /easy-genomics/workflow-key-outputs/request-run-microreact-export': {
-    request: RequestRunMicroreactExportSchema,
-    response: 'RequestRunMicroreactExportResponse',
+  'POST /easy-genomics/workflow-key-outputs/request-run-key-output-delivery': {
+    request: RequestRunKeyOutputDeliverySchema,
+    response: 'RequestRunKeyOutputDeliveryResponse',
   },
 
   // ── aws-healthomics/run/ ─────────────────────────────────────────────────────

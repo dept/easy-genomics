@@ -18,6 +18,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { LaboratoryDataTaggingService } from '@BE/services/easy-genomics/laboratory-data-tagging-service';
 import { LaboratoryRunService } from '@BE/services/easy-genomics/laboratory-run-service';
 import { LaboratoryService } from '@BE/services/easy-genomics/laboratory-service';
+import type { KeyOutputDeliveryMessage } from '@BE/services/easy-genomics/microreact-export-service';
 import { WorkflowKeyOutputsService } from '@BE/services/easy-genomics/workflow-key-outputs-service';
 import { createOmicsServiceForLab } from '@BE/services/omics-lab-factory';
 import { SqsService } from '@BE/services/sqs-service';
@@ -131,9 +132,9 @@ async function compensateFailedNotification(run: LaboratoryRun): Promise<void> {
 }
 
 /**
- * Best-effort, and only when this workflow opted in. A send failure must not
- * block the completion email. Already-terminal backfill does not call this,
- * so older completed runs are not copied when delivery is turned on.
+ * Copies the workflow's selected results to the lab results bucket, when the lab has Copy to S3 on and a
+ * bucket set. Best-effort: a send failure must not block the completion email. Already-terminal backfill
+ * does not call this, so older completed runs are not copied when the bucket is set.
  */
 async function enqueueKeyOutputDelivery(run: LaboratoryRun): Promise<void> {
   if (!shouldEnqueueKeyOutputDelivery(run)) return;
@@ -143,11 +144,22 @@ async function enqueueKeyOutputDelivery(run: LaboratoryRun): Promise<void> {
     return;
   }
   try {
+    const laboratory: Laboratory = await laboratoryService.queryByLaboratoryId(run.LaboratoryId);
+    if (!laboratory.S3DeliveryEnabled || !laboratory.ResultsBucketUri) return;
     const definition = await workflowKeyOutputsService.get(run.LaboratoryId, run.WorkflowExternalId!);
-    if (!definition?.Delivery?.Enabled && !definition?.Delivery?.Microreact?.Enabled) return;
+    if (!definition?.KeyOutputs.length) return;
+    const message: KeyOutputDeliveryMessage = {
+      LaboratoryId: run.LaboratoryId,
+      RunId: run.RunId,
+      Target: 'S3',
+      Automatic: true,
+      DeliveryId: `auto-${run.RunId}`,
+      DestinationUri: laboratory.ResultsBucketUri,
+      RequestedAt: new Date().toISOString(),
+    };
     await sqsService.sendMessage({
       QueueUrl: queueUrl,
-      MessageBody: JSON.stringify({ LaboratoryId: run.LaboratoryId, RunId: run.RunId }),
+      MessageBody: JSON.stringify(message),
       MessageGroupId: `deliver-key-outputs-${run.LaboratoryId}`,
       MessageDeduplicationId: `deliver-key-outputs-${run.RunId}`,
     });
