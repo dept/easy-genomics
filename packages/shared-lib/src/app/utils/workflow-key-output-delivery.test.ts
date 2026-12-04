@@ -1,5 +1,5 @@
 import { isProtectedLabDataDestination, parseKeyOutputDeliveryUri } from './workflow-key-output-delivery';
-import { EditWorkflowKeyOutputDeliverySchema } from '../schema/easy-genomics/workflow-key-outputs';
+import { LaboratoryResultsS3UriSchema } from '../schema/easy-genomics/laboratory';
 
 describe('parseKeyOutputDeliveryUri', () => {
   it('accepts a bucket and prefix', () => {
@@ -39,28 +39,21 @@ describe('isProtectedLabDataDestination', () => {
   });
 });
 
-describe('EditWorkflowKeyOutputDeliverySchema', () => {
-  const base = {
-    LaboratoryId: 'b1e0f6a4-1f2b-4a6d-9f1c-1a2b3c4d5e6f',
-    WorkflowId: 'wf-1',
-    Enabled: true,
-  };
-
+describe('LaboratoryResultsS3UriSchema', () => {
   it('rejects a non-s3 URI and an empty-bucket URI', () => {
-    expect(EditWorkflowKeyOutputDeliverySchema.safeParse({ ...base, DestinationUri: 'https://bucket/prefix' }).success).toBe(
-      false,
-    );
-    expect(EditWorkflowKeyOutputDeliverySchema.safeParse({ ...base, DestinationUri: 's3:///incoming' }).success).toBe(
-      false,
-    );
+    expect(LaboratoryResultsS3UriSchema.safeParse('https://bucket/prefix').success).toBe(false);
+    expect(LaboratoryResultsS3UriSchema.safeParse('s3:///incoming').success).toBe(false);
   });
 
   it('rejects a laboratory data prefix', () => {
     expect(
-      EditWorkflowKeyOutputDeliverySchema.safeParse({
-        ...base,
-        DestinationUri: 's3://lab-bucket/b1e0f6a4-1f2b-4a6d-9f1c-1a2b3c4d5e6f/c2f1e7b5-2e3c-5b7e-0a2d-2b3c4d5e6f70/out',
-      }).success,
+      LaboratoryResultsS3UriSchema.safeParse(
+        's3://lab-bucket/b1e0f6a4-1f2b-4a6d-9f1c-1a2b3c4d5e6f/c2f1e7b5-2e3c-5b7e-0a2d-2b3c4d5e6f70/out',
+      ).success,
     ).toBe(false);
+  });
+
+  it('accepts an external bucket and prefix', () => {
+    expect(LaboratoryResultsS3UriSchema.safeParse('s3://wslh-results/viralrecon/').success).toBe(true);
   });
 });

@@ -50,7 +50,6 @@
   const seqeraPipelinesStore = useSeqeraPipelinesStore();
   const omicsWorkflowsStore = useOmicsWorkflowsStore();
   const favouriteWorkflowsStore = useFavouriteWorkflowsStore();
-  const keyOutputsStore = useWorkflowKeyOutputsStore();
   const runsTableRefreshKey = ref(0);
 
   const { stringSortCompare } = useSort();
@@ -205,14 +204,14 @@
       "Files sitting in the lab's S3 bucket that didn't come through an import — instrument dumps, manual drops, leftovers. Not grouped into samples yet.",
   };
 
+  // Section title in the page header; lab name stays in the breadcrumb and header chip.
+  // Dashboard keeps its own heading inside EGDashboard (lab name only).
   const pageTitle = computed(() => {
-    if (activeTabKey.value === 'details') {
-      return 'Lab settings';
+    const tab = tabItems.value[tabIndex.value];
+    if (!tab || tab.key === 'dashboard') {
+      return labName.value;
     }
-    if (activeTabKey.value === 'storage') {
-      return 'Storage';
-    }
-    return labName.value;
+    return tab.label;
   });
 
   const pageDescription = computed(() => {
@@ -568,29 +567,17 @@
     });
   }
 
-  const canManageWorkflowIntegrations = computed(() => userStore.isOrgAdmin());
-
   const omicsWorkflowsTableColumns = [
     { key: 'favourite', label: '' },
     { key: 'Name', label: 'Name' },
     { key: 'description', label: 'Description' },
     { key: 'source', label: 'Source' },
-    { key: 'integrations', label: 'Integrations' },
     { key: 'actions', label: '' },
   ];
 
   function omicsWorkflowsActionItems(workflow: LabOmicsWorkflow) {
     const items: object[][] = [];
     const primaryItems: object[] = [];
-
-    if (canManageWorkflowIntegrations.value) {
-      primaryItems.push({
-        label: 'Integrations',
-        description: 'Copy to S3, send to Microreact',
-        icon: 'i-heroicons-link',
-        click: () => viewDeliverKeyOutputs(workflow),
-      });
-    }
 
     primaryItems.push({
       label: 'Selected results',
@@ -617,16 +604,6 @@
     }
 
     return items;
-  }
-
-  /** Active delivery integrations for the workflows table (S3 today; Microreact when configured). */
-  function workflowIntegrationLabels(workflow: LabOmicsWorkflow): string[] {
-    const definition = keyOutputsStore.definitionFor(props.labId, workflow.id ?? '');
-    const labels: string[] = [];
-    if (definition?.Delivery?.Enabled) {
-      labels.push('S3');
-    }
-    return labels;
   }
 
   function viewSetKeyOutputs(workflow: LabOmicsWorkflow): void {
@@ -678,14 +655,6 @@
     };
 
     await favouriteWorkflowsStore.toggleFavourite(favourite);
-  }
-
-  function viewDeliverKeyOutputs(workflow: LabOmicsWorkflow): void {
-    if (!workflow.id) return;
-    $router.push({
-      path: `/labs/${props.labId}/deliver-key-outputs/${encodeURIComponent(workflow.id)}`,
-      query: workflow.name ? { workflowName: workflow.name } : {},
-    });
   }
 
   function viewRunOmicsWorkflow(workflow: LabOmicsWorkflow) {
@@ -850,11 +819,6 @@
     useUiStore().setRequestPending('getOmicsWorkflows');
     try {
       await omicsWorkflowsStore.loadWorkflowsForLab(props.labId);
-      const workflowIds = omicsWorkflowsStore
-        .workflowsForLab(props.labId)
-        .map((workflow) => workflow.id)
-        .filter((id): id is string => Boolean(id));
-      void keyOutputsStore.loadMany(props.labId, workflowIds);
     } catch (error) {
       console.error('Error retrieving pipelines', error);
     } finally {
@@ -1333,6 +1297,7 @@
   >
     <h2 class="sr-only">HealthOmics workflows</h2>
     <EGTable
+      :row-click-action="viewRunOmicsWorkflow"
       :table-data="omicsWorkflows"
       :columns="omicsWorkflowsTableColumns"
       :is-loading="useUiStore().anyRequestPending(['loadLabData', 'getOmicsWorkflows'])"
@@ -1382,20 +1347,6 @@
         >
           {{ workflow?.source === 'SHARED' ? 'Shared' : 'Private' }}
         </UBadge>
-      </template>
-
-      <template #integrations-data="{ row: workflow }">
-        <div v-if="workflowIntegrationLabels(workflow).length > 0" class="flex flex-wrap gap-1.5">
-          <span
-            v-for="label in workflowIntegrationLabels(workflow)"
-            :key="label"
-            class="bg-alert-success-muted text-alert-success-text inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium"
-          >
-            <span class="bg-alert-success h-1.5 w-1.5 shrink-0 rounded-full" aria-hidden="true" />
-            {{ label }}
-          </span>
-        </div>
-        <span v-else class="text-muted text-sm">None</span>
       </template>
 
       <template #actions-data="{ row: workflow }">

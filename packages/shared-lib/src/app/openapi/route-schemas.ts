@@ -44,7 +44,10 @@ import {
   RequestRunExportPreviewSchema,
 } from '../schema/easy-genomics/laboratory-run/request-run-export-job';
 import { EstimateRunCostRequestSchema } from '../schema/easy-genomics/laboratory-run-cost';
-import { UpdateLaboratoryRunLimitsSchema } from '../schema/easy-genomics/laboratory-run-limits';
+import {
+  UpdateLaboratoryRunLimitsSchema,
+  UpdateLaboratoryWorkflowRunLimitsSchema,
+} from '../schema/easy-genomics/laboratory-run-limits';
 import { BatchUpdateLaboratoryS3AccessRequestSchema } from '../schema/easy-genomics/laboratory-s3-access';
 import {
   EditLaboratoryStorageProtectionSchema,
@@ -83,10 +86,9 @@ import {
   ConfirmUserForgotPasswordRequestSchema,
 } from '../schema/easy-genomics/user-password';
 import {
-  EditWorkflowKeyOutputDeliverySchema,
   EditWorkflowKeyOutputsSchema,
   RequestPreviewWorkflowKeyOutputsSchema,
-  RequestRunMicroreactExportSchema,
+  RequestRunKeyOutputDeliverySchema,
   RequestRunWorkflowKeyOutputsSchema,
 } from '../schema/easy-genomics/workflow-key-outputs';
 import {
@@ -237,6 +239,31 @@ export const ROUTE_SCHEMAS: Record<string, RouteSchema> = {
   'PUT /easy-genomics/usage/update-laboratory-run-limits/{id}': {
     request: UpdateLaboratoryRunLimitsSchema,
     response: 'Laboratory',
+  },
+  'PUT /easy-genomics/usage/update-laboratory-workflow-run-limits/{id}': {
+    request: UpdateLaboratoryWorkflowRunLimitsSchema,
+    response: 'Laboratory',
+  },
+  'GET /easy-genomics/usage/list-laboratory-workflow-run-limits': {
+    response: 'LaboratoryWorkflowCostRow',
+    query: [{ name: 'laboratoryId', required: true, description: 'Laboratory UUID' }],
+  },
+  'GET /easy-genomics/usage/list-run-costs': {
+    response: 'RunCostsReport',
+    query: [
+      { name: 'organizationId', required: true, description: 'Organization UUID' },
+      { name: 'period', required: true, description: 'month, 30d, 60d or 90d; rolling periods end today (UTC)' },
+      { name: 'month', required: false, description: 'YYYY-MM; required when period is month' },
+    ],
+  },
+  'GET /easy-genomics/usage/list-run-limit-events': {
+    response: 'RunLimitEventsResponse',
+    query: [
+      { name: 'organizationId', required: true, description: 'Organization UUID' },
+      { name: 'period', required: true, description: 'month, 30d, 60d or 90d; rolling periods end today (UTC)' },
+      { name: 'month', required: false, description: 'YYYY-MM; required when period is month' },
+      { name: 'kind', required: true, description: 'warned or blocked' },
+    ],
   },
   'DELETE /easy-genomics/laboratory/delete-laboratory/{id}': {},
   'GET /easy-genomics/laboratory/list-laboratories': {
@@ -557,10 +584,6 @@ export const ROUTE_SCHEMAS: Record<string, RouteSchema> = {
     request: EditWorkflowKeyOutputsSchema,
     response: 'WorkflowKeyOutputs',
   },
-  'POST /easy-genomics/workflow-key-outputs/edit-workflow-key-output-delivery': {
-    request: EditWorkflowKeyOutputDeliverySchema,
-    response: 'WorkflowKeyOutputs',
-  },
   'GET /easy-genomics/workflow-key-outputs/list-workflow-key-outputs': {
     response: 'ListWorkflowKeyOutputsResponse',
     query: [
@@ -576,9 +599,9 @@ export const ROUTE_SCHEMAS: Record<string, RouteSchema> = {
     request: RequestRunWorkflowKeyOutputsSchema,
     response: 'RunWorkflowKeyOutputsResponse',
   },
-  'POST /easy-genomics/workflow-key-outputs/request-run-microreact-export': {
-    request: RequestRunMicroreactExportSchema,
-    response: 'RequestRunMicroreactExportResponse',
+  'POST /easy-genomics/workflow-key-outputs/request-run-key-output-delivery': {
+    request: RequestRunKeyOutputDeliverySchema,
+    response: 'RequestRunKeyOutputDeliveryResponse',
   },
 
   // ── aws-healthomics/run/ ─────────────────────────────────────────────────────

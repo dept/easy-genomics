@@ -70,7 +70,6 @@
     if (!workflowId) return null;
     return keyOutputsStore.definitionFor(labId, workflowId);
   });
-  const keyOutputDelivery = computed(() => keyOutputsDefinition.value?.Delivery ?? null);
   /** Flat list used by the file browser for output tags and the "Output files only" filter. */
   const outputFileTags = computed(() => {
     const matches = runKeyOutputs.value?.KeyOutputs ?? [];
@@ -650,13 +649,7 @@
               <EGRunDetailsCard :lab-run="labRun" variant="omics" />
               <EGRunInputData :lab-run="labRun" :lab-id="labId" :lab-name="lab?.Name ?? ''" />
             </div>
-            <EGRunDeliveryCard
-              :lab-id="labId"
-              :run="labRun"
-              :delivery="keyOutputDelivery"
-              :workflow-id="labRun.WorkflowExternalId"
-              @open-selected-results="goToSelectedResultsTab"
-            />
+            <EGRunDeliveryCard :run="labRun" />
           </div>
         </div>
         <div v-else-if="labRun" class="grid items-start gap-3 lg:grid-cols-3">
@@ -842,8 +835,6 @@
               :matches="runKeyOutputs"
               :workflow-name="labRun.WorkflowName"
               :can-edit="canDeclareKeyOutputs"
-              :delivery="keyOutputDelivery"
-              :run="labRun"
               @edit="isDeclaringKeyOutputs = true"
             />
             <div v-else-if="canDeclareKeyOutputs && !hasKeyOutputs" class="flex justify-end">
@@ -868,16 +859,20 @@
 
       <!-- Selected results (HealthOmics) -->
       <div v-if="item.key === 'selectedResults'" class="space-y-4">
-        <EGSelectedResultsPanel
-          v-if="showKeyOutputsPanel && runKeyOutputs"
-          :lab-id="labId"
-          :matches="runKeyOutputs"
-          :workflow-name="labRun?.WorkflowName"
-          :workflow-id="labRun?.WorkflowExternalId"
-          :can-edit="canDeclareKeyOutputs"
-          @mark-more="goToAllFilesMarkMode"
-          @rename="goToSelectedResultsTab"
-        />
+        <div v-if="showKeyOutputsPanel && runKeyOutputs" class="grid items-start gap-3 lg:grid-cols-3">
+          <EGSelectedResultsPanel
+            class="lg:col-span-2"
+            :lab-id="labId"
+            :matches="runKeyOutputs"
+            :workflow-name="labRun?.WorkflowName"
+            :workflow-id="labRun?.WorkflowExternalId"
+            :can-edit="canDeclareKeyOutputs"
+            :run="labRun"
+            @mark-more="goToAllFilesMarkMode"
+            @rename="goToSelectedResultsTab"
+          />
+          <EGRunDeliveryCard v-if="labRun" :run="labRun" />
+        </div>
         <div
           v-else-if="canDeclareKeyOutputs"
           class="stroke-light rounded-2xl border border-dashed bg-white p-8 text-center"
