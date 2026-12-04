@@ -2602,6 +2602,7 @@ export class EasyGenomicsNestedStack extends NestedStack {
       '/easy-genomics/data-collections/add-samples-to-sequence-collection',
       '/easy-genomics/data-collections/update-sequence-collection-schema',
       '/easy-genomics/data-collections/edit-sequence-collection',
+      '/easy-genomics/data-collections/delete-sample',
       '/easy-genomics/data-collections/delete-sequence-collection',
       '/easy-genomics/data-collections/add-tags-to-samples',
       '/easy-genomics/data-collections/edit-sample-batch',
