@@ -33,3 +33,8 @@ export async function openLab(page: Page, labName: string): Promise<void> {
   await page.waitForURL(/\/labs\/[^/?#]+/);
   await page.waitForLoadState('networkidle');
 }
+
+/** Opens the run wizard from a HealthOmics workflow row. The HealthOmics Workflows tab must already be open. */
+export async function openHealthOmicsRunWizard(page: Page, workflowName: string): Promise<void> {
+  await page.getByRole('row', { name: workflowName }).getByRole('button', { name: 'Run workflow' }).click();
+}
