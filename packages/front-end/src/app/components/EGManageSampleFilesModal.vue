@@ -1,5 +1,4 @@
 <script setup lang="ts">
-  import type { Laboratory } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/laboratory';
   import type { LaboratorySample } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/samples';
   import EGDialog from '@FE/components/EGDialog.vue';
   import { useDataCollectionsStore, useToastStore, useUiStore } from '@FE/stores';
@@ -8,7 +7,6 @@
   const props = defineProps<{
     modelValue: boolean;
     labId: string;
-    lab: Laboratory | null;
     sample: LaboratorySample | null;
   }>();
 
@@ -17,7 +15,6 @@
     saved: [];
   }>();
 
-  const { $api } = useNuxtApp();
   const dataCollectionsStore = useDataCollectionsStore();
   const toast = useToastStore();
   const uiStore = useUiStore();
@@ -28,7 +25,7 @@
   const isRemoveDialogOpen = ref(false);
 
   const busy = computed(() => uiStore.isRequestPending('dataCollectionsMutate') || loading.value);
-  const canRemove = computed(() => !!props.lab?.S3Bucket && selectedKeys.value.length > 0 && !busy.value);
+  const canRemove = computed(() => selectedKeys.value.length > 0 && !busy.value);
 
   const removePrimaryMessage = computed(() => {
     const n = selectedKeys.value.length;
@@ -36,7 +33,7 @@
   });
 
   const removeSecondaryMessage =
-    'This unlinks the files from the sample. Files that no longer belong to any sample may be deleted by the nightly retention sweep and cannot be recovered (bucket versioning is off). Permanent tags and run usage still protect files under those rules.';
+    'This unlinks the files from the sample. Files that no longer belong to any sample may be deleted by the nightly retention sweep and cannot be recovered (bucket versioning is off). A file stays only when that file itself has the Permanent tag or a run is still using it.';
 
   watch(
     () => props.modelValue,
@@ -74,21 +71,9 @@
     if (!props.sample) return;
     loading.value = true;
     try {
-      const all: Array<{ Bucket: string; Key: string }> = [];
-      let cursor: string | undefined;
-      do {
-        const page = await $api.dataCollections.listSampleFiles(props.labId, props.sample.SampleId, {
-          limit: 500,
-          cursor,
-        });
-        all.push(...(page.Files || []));
-        cursor = page.NextCursor;
-      } while (cursor);
-      files.value = all;
+      const listed = await dataCollectionsStore.listSampleFiles(props.labId, props.sample.SampleId);
+      files.value = listed ?? [];
       selectedKeys.value = [];
-    } catch (e: unknown) {
-      toast.error(e instanceof Error && e.message ? e.message : 'Failed to list sample files.');
-      files.value = [];
     } finally {
       loading.value = false;
     }
@@ -101,19 +86,32 @@
 
   async function confirmRemove(): Promise<void> {
     const sample = props.sample;
-    const s3Bucket = props.lab?.S3Bucket;
-    if (!sample || !s3Bucket || !selectedKeys.value.length) return;
+    if (!sample || !selectedKeys.value.length) return;
+
+    const selected = new Set(selectedKeys.value);
+    const keysByBucket = new Map<string, string[]>();
+    for (const file of files.value) {
+      if (!selected.has(file.Key) || !file.Bucket) continue;
+      const keys = keysByBucket.get(file.Bucket) ?? [];
+      keys.push(file.Key);
+      keysByBucket.set(file.Bucket, keys);
+    }
 
     uiStore.setRequestPending('dataCollectionsMutate');
+    let removed = 0;
     try {
-      const removed = await dataCollectionsStore.removeFilesFromSample({
-        labId: props.labId,
-        s3Bucket,
-        sampleId: sample.SampleId,
-        keys: selectedKeys.value,
-      });
-      if (!removed) return;
-      toast.success(`Removed ${selectedKeys.value.length} file(s) from ${sample.Name}.`);
+      for (const [s3Bucket, keys] of keysByBucket) {
+        const ok = await dataCollectionsStore.removeFilesFromSample({
+          labId: props.labId,
+          s3Bucket,
+          sampleId: sample.SampleId,
+          keys,
+        });
+        if (!ok) break;
+        removed += keys.length;
+      }
+      if (removed === 0) return;
+      toast.success(`Removed ${removed} file(s) from ${sample.Name}.`);
       isRemoveDialogOpen.value = false;
       emit('saved');
       await loadFiles();

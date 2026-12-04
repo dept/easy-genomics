@@ -39,9 +39,11 @@ draft release note for operators.
 - **Sample-linked files survive the nightly retention sweep, and labs can free that storage from Data Collections
   (EGV-405 follow-up).** The sweep keeps every file a sample still links to, which stopped accidental data loss but left
   no product path to drop sample data. From the Samples tab, lab users can **Manage files** (remove selected files from
-  a sample) or **Delete sample** (also available for a multi-select). Both actions use the same lab role checks as other
-  Data Collections APIs. Deleting a sample clears its links on every file and removes it from sequence collections that
-  contain it. Once a file belongs to no sample, Permanent tags, run usage, and the nightly sweep apply again.
+  a sample) or **Delete sample** (also available for a multi-select of samples that are not marked Permanent). Both
+  actions use the same lab role checks as other Data Collections APIs. A Permanent sample cannot be deleted and its
+  files cannot be removed until **Keep permanently** is turned off — the sweep only keeps those files while the sample
+  link exists. Deleting a sample clears its links on every file and removes it from sequence collections that contain
+  it. Once a file belongs to no sample, that file's own Permanent tag, run usage, and the nightly sweep apply again.
   Confirmations warn that unlinked files may be deleted by the sweep and cannot be recovered (bucket versioning is
   off). The Storage page still refuses to delete app-tracked files; free them via this Data Collections flow first.
 

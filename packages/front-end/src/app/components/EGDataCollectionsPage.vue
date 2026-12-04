@@ -378,7 +378,8 @@
   const deleteSamplesSecondaryMessage =
     'This removes the sample and its links from every file and from any sequence collection that contains it. ' +
     'Files that no longer belong to any sample may be deleted by the nightly retention sweep and cannot be recovered ' +
-    '(bucket versioning is off). Permanent tags and run usage still protect files under those rules. S3 objects are not deleted immediately.';
+    '(bucket versioning is off). A file stays only when that file itself has the Permanent tag or a run is still using it. ' +
+    'S3 objects are not deleted immediately.';
 
   const deleteSamplesBusy = computed(() => uiStore.isRequestPending('dataCollectionsMutate'));
 
@@ -606,7 +607,6 @@
     <EGManageSampleFilesModal
       v-model="isManageSampleFilesOpen"
       :lab-id="labId"
-      :lab="lab"
       :sample="sampleForManageFiles"
       @saved="onSampleFilesChanged"
       @update:model-value="(open) => !open && closeManageSampleFiles()"

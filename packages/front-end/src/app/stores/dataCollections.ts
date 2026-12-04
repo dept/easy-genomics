@@ -123,6 +123,17 @@ const useDataCollectionsStore = defineStore('dataCollectionsStore', {
       this.unlinkedScanGeneration[labId] = (this.unlinkedScanGeneration[labId] ?? 0) + 1;
     },
 
+    /** Freed files show on the Files tab immediately. Keys already in the scan are left as they are. */
+    addFilesToUnlinkedScan(labId: string, keys: string[]): void {
+      const scan = this.unlinkedScans[labId];
+      if (!scan) return;
+      const existing = new Set(scan.files.map((file) => file.Key ?? ''));
+      const added = keys.filter((key) => key && !existing.has(key)).map((Key) => ({ Key }));
+      if (!added.length) return;
+      this.unlinkedScans[labId] = { ...scan, files: [...scan.files, ...added] };
+      this.unlinkedScanGeneration[labId] = (this.unlinkedScanGeneration[labId] ?? 0) + 1;
+    },
+
     async addFilesToSample(request: {
       labId: string;
       s3Bucket: string;
@@ -145,6 +156,26 @@ const useDataCollectionsStore = defineStore('dataCollectionsStore', {
       }
     },
 
+    async listSampleFiles(
+      labId: string,
+      sampleId: string,
+    ): Promise<Array<{ Bucket: string; Key: string }> | null> {
+      try {
+        const { $api } = useNuxtApp();
+        const all: Array<{ Bucket: string; Key: string }> = [];
+        let cursor: string | undefined;
+        do {
+          const page = await $api.dataCollections.listSampleFiles(labId, sampleId, { limit: 500, cursor });
+          all.push(...(page.Files || []));
+          cursor = page.NextCursor;
+        } while (cursor);
+        return all;
+      } catch (e: unknown) {
+        useToastStore().error(e instanceof Error && e.message ? e.message : 'Failed to list sample files.');
+        return null;
+      }
+    },
+
     async removeFilesFromSample(request: {
       labId: string;
       s3Bucket: string;
@@ -159,6 +190,7 @@ const useDataCollectionsStore = defineStore('dataCollectionsStore', {
           SampleId: request.sampleId,
           Keys: request.keys,
         });
+        this.addFilesToUnlinkedScan(request.labId, request.keys);
         return true;
       } catch (e: unknown) {
         useToastStore().error(e instanceof Error && e.message ? e.message : 'Failed to remove files from sample.');
@@ -170,6 +202,8 @@ const useDataCollectionsStore = defineStore('dataCollectionsStore', {
       try {
         const { $api } = useNuxtApp();
         await $api.dataCollections.deleteSample(labId, sampleId);
+        // The client does not have the freed keys, so drop the scan and let the Files tab reload them.
+        this.clearUnlinkedScan(labId);
         return true;
       } catch (e: unknown) {
         useToastStore().error(e instanceof Error && e.message ? e.message : 'Failed to delete sample.');

@@ -340,6 +340,9 @@ export class LaboratorySampleService extends DynamoDBService {
     const laboratoryId = laboratory.LaboratoryId;
     const existing = await this.getSample(laboratoryId, setId);
     if (!existing) throw new SampleNotFoundError(setId);
+    if (existing.IsPermanent) {
+      throw new InvalidRequestError('Remove the Permanent flag before removing files from this sample.');
+    }
 
     let removed = 0;
     for (const key of keys) {
@@ -370,6 +373,9 @@ export class LaboratorySampleService extends DynamoDBService {
     const laboratoryId = laboratory.LaboratoryId;
     const existing = await this.getSample(laboratoryId, sampleId);
     if (!existing) throw new SampleNotFoundError(sampleId);
+    if (existing.IsPermanent) {
+      throw new InvalidRequestError('Remove the Permanent flag before deleting this sample.');
+    }
 
     const files = await this.listAllSampleFiles(laboratoryId, sampleId);
     const keysByBucket = new Map<string, string[]>();

@@ -77,8 +77,8 @@ Each sample’s row menu offers:
 
 | Action           | What it does                                                                                                                                                                                                 |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Manage files** | List the sample’s linked files and remove selected ones. Unlinked files become subject to Permanent tags, run usage, and the nightly retention sweep again.                                                  |
-| **Delete sample** | Removes the sample, clears its file links, and drops it from every sequence collection that contains it. S3 objects are not deleted immediately; unprotected unlinked files may be removed by the nightly sweep and cannot be recovered (bucket versioning is off). |
+| **Manage files** | List the sample’s linked files and remove selected ones, using each file’s own bucket. Unlinked files become subject to that file’s Permanent tag, run usage, and the nightly retention sweep again. Hidden while the sample is marked Permanent. |
+| **Delete sample** | Removes the sample, clears its file links, and drops it from every sequence collection that contains it. S3 objects are not deleted immediately; unprotected unlinked files may be removed by the nightly sweep and cannot be recovered (bucket versioning is off). Hidden while the sample is marked Permanent. Turn off **Keep permanently** first. |
 
 ### Bulk actions
 
@@ -89,7 +89,7 @@ With one or more samples selected, the bulk bar offers:
 | **Add Tags**                  | Attach existing tags; you can also create a tag inline while adding.        |
 | **Remove Tags**               | Remove tags that appear on the selection.                                   |
 | **Build sequence collection** | Opens the [collection builder](#6-sequence-collections) with those samples. |
-| **Delete**                    | Deletes the selected samples (same confirmation as **Delete sample**).      |
+| **Delete**                    | Deletes the selected samples (same confirmation as **Delete sample**). Disabled while any selected sample is Permanent. |
 
 ### Analysis history
 
