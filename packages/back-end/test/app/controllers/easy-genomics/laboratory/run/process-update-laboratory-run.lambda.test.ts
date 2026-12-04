@@ -1309,8 +1309,9 @@ describe('process-update-laboratory-run.lambda', () => {
     );
   });
 
-  it('enqueues key-output delivery after notification when delivery is enabled', async () => {
-    mockGetKeyOutputs.mockResolvedValue({ Delivery: { Enabled: true, DestinationUri: 's3://results-bucket/in/' } });
+  it('enqueues the copy to the lab results bucket after notification', async () => {
+    mockQueryByLaboratoryId.mockResolvedValue({ S3DeliveryEnabled: true, ResultsBucketUri: 's3://results-bucket/in/' });
+    mockGetKeyOutputs.mockResolvedValue({ KeyOutputs: [{ KeyOutputId: 'k-1', Label: 'Lineage', Pattern: 'a.csv' }] });
     mockQueryByRunId.mockResolvedValue({
       RunId: 'run-1',
       LaboratoryId: 'lab-1',
@@ -1344,13 +1345,22 @@ describe('process-update-laboratory-run.lambda', () => {
         MessageDeduplicationId: 'deliver-key-outputs-run-1',
       }),
     );
+    expect(JSON.parse(mockPublish.mock.calls.at(-1)[0].MessageBody)).toEqual(
+      expect.objectContaining({
+        Target: 'S3',
+        Automatic: true,
+        DeliveryId: 'auto-run-1',
+        DestinationUri: 's3://results-bucket/in/',
+      }),
+    );
     expect(mockMarkTerminalNotified).toHaveBeenCalled();
     expect(mockMarkTerminalNotified.mock.invocationCallOrder[0]).toBeLessThan(mockPublish.mock.invocationCallOrder[0]);
   });
 
-  it('enqueues key-output delivery when only Microreact is enabled', async () => {
+  it('does not enqueue anything when Copy to S3 is off for the lab', async () => {
+    mockQueryByLaboratoryId.mockResolvedValue({ S3DeliveryEnabled: false, ResultsBucketUri: 's3://results-bucket/in/' });
     mockGetKeyOutputs.mockResolvedValue({
-      Delivery: { Enabled: false, Microreact: { Enabled: true, MetadataKeyOutputId: 'meta-1' } },
+      KeyOutputs: [{ KeyOutputId: 'meta-1', Label: 'Lineage', Pattern: 'a.csv' }],
     });
     mockQueryByRunId.mockResolvedValue({
       RunId: 'run-1',
@@ -1378,12 +1388,13 @@ describe('process-update-laboratory-run.lambda', () => {
 
     await expect(processStatusCheckEvent('UPDATE', { RunId: 'run-1' } as any)).resolves.toBe(true);
 
-    expect(mockPublish).toHaveBeenCalledWith(
+    expect(mockPublish).not.toHaveBeenCalledWith(
       expect.objectContaining({ MessageDeduplicationId: 'deliver-key-outputs-run-1' }),
     );
   });
 
-  it('does not enqueue key-output delivery when the workflow has not opted in', async () => {
+  it('does not enqueue key-output delivery when the workflow has no selected results', async () => {
+    mockQueryByLaboratoryId.mockResolvedValue({ S3DeliveryEnabled: true, ResultsBucketUri: 's3://results-bucket/in/' });
     mockQueryByRunId.mockResolvedValue({
       RunId: 'run-1',
       LaboratoryId: 'lab-1',
@@ -1453,7 +1464,8 @@ describe('process-update-laboratory-run.lambda', () => {
   });
 
   it('still stamps notification when key-output delivery enqueue throws', async () => {
-    mockGetKeyOutputs.mockResolvedValue({ Delivery: { Enabled: true, DestinationUri: 's3://results-bucket/in/' } });
+    mockQueryByLaboratoryId.mockResolvedValue({ S3DeliveryEnabled: true, ResultsBucketUri: 's3://results-bucket/in/' });
+    mockGetKeyOutputs.mockResolvedValue({ KeyOutputs: [{ KeyOutputId: 'k-1', Label: 'Lineage', Pattern: 'a.csv' }] });
     mockQueryByRunId.mockResolvedValue({
       RunId: 'run-1',
       LaboratoryId: 'lab-1',

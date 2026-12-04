@@ -12,11 +12,7 @@ import { APIGatewayProxyResult, APIGatewayProxyWithCognitoAuthorizerEvent, Handl
 import { v4 as uuidv4 } from 'uuid';
 import { LaboratoryService } from '@BE/services/easy-genomics/laboratory-service';
 import { WorkflowKeyOutputsService } from '@BE/services/easy-genomics/workflow-key-outputs-service';
-import {
-  authorizeLaboratoryKeyOutputsAccess,
-  authorizeLaboratoryManagerKeyOutputsAccess,
-  scrubDeliveryForKeyOutputs,
-} from '@BE/utils/workflow-key-output-utils';
+import { authorizeLaboratoryKeyOutputsAccess } from '@BE/utils/workflow-key-output-utils';
 
 const laboratoryService = new LaboratoryService();
 const workflowKeyOutputsService = new WorkflowKeyOutputsService();
@@ -41,16 +37,10 @@ export const handler: Handler = async (
       throw new InvalidRequestError();
     }
 
+    await authorizeLaboratoryKeyOutputsAccess(event, laboratoryService, request.LaboratoryId);
     const existing = await workflowKeyOutputsService.get(request.LaboratoryId, request.WorkflowId);
-    // S3 delivery stays editable by technicians. Microreact automatic sending does not.
-    if (existing?.Delivery?.Microreact?.Enabled) {
-      await authorizeLaboratoryManagerKeyOutputsAccess(event, laboratoryService, request.LaboratoryId);
-    } else {
-      await authorizeLaboratoryKeyOutputsAccess(event, laboratoryService, request.LaboratoryId);
-    }
     const now = new Date().toISOString();
-    // Reuse the saved ID when Pattern is unchanged so Microreact roles survive a re-save
-    // that omitted KeyOutputId (older editors).
+    // Reuse the saved ID when Pattern is unchanged so a re-save that omitted KeyOutputId (older editors) keeps it.
     const existingIdByPattern = new Map(
       (existing?.KeyOutputs ?? []).map((output) => [output.Pattern, output.KeyOutputId]),
     );
@@ -73,7 +63,6 @@ export const handler: Handler = async (
       Platform: request.Platform,
       SourceRunId: request.SourceRunId,
       KeyOutputs: keyOutputs,
-      Delivery: scrubDeliveryForKeyOutputs(existing?.Delivery, keyOutputs),
       CreatedAt: existing?.CreatedAt ?? now,
       CreatedBy: existing?.CreatedBy ?? currentUserId,
       ModifiedAt: now,

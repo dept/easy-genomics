@@ -29,6 +29,7 @@
   import {
     CreateLaboratory,
     CreateLaboratorySchema,
+    LaboratoryResultsS3UriSchema,
     ReadLaboratorySchema,
     UpdateLaboratory,
     UpdateLaboratorySchema,
@@ -41,6 +42,7 @@
   } from '@easy-genomics/shared-lib/src/app/utils/laboratory-run-progress-polling';
   import { fetchLabS3BucketOptions } from '@FE/utils/lab-s3-bucket-options';
   import { createLabFooterMessage } from '@FE/utils/create-lab-footer';
+  import { labSettingsFormValues } from '@FE/utils/lab-settings-form-values';
   import {
     networkingMenuOptions,
     networkingMenuText,
@@ -92,8 +94,6 @@
   const isCreateMode = computed<boolean>(() => formMode.value === LabDetailsFormModeEnum.enum.Create);
   const sectionLayout = computed(() => (isCreateMode.value ? 'grid' : 'collapsible'));
 
-  // Create mode only. The lab record has no Microreact flag, so the switch just decides whether a token is sent.
-  const isMicroreactEnabled = ref(false);
   const hasTriedToCreate = ref(false);
   const createValidationErrors = ref<FormError[]>([]);
 
@@ -108,6 +108,10 @@
     NextFlowTowerAccessToken: '',
     GitHubAccessToken: '',
     MicroreactAccessToken: '',
+    MicroreactEnabled: false,
+    S3DeliveryEnabled: false,
+    ResultsBucketUri: '',
+    ResultsDestinations: [],
     NextFlowTowerWorkspaceId: '',
     NextFlowTowerApiBaseUrl: orgsStore.orgs[userStore.currentOrgId || '']?.NextFlowTowerApiBaseUrl || '',
     AwsHealthOmicsEnabled: false,
@@ -167,6 +171,13 @@
   });
   const statusRefreshOpen = ref(true);
   const hasUnsavedChanges = ref(false);
+
+  type ConnectionRow = 's3' | 'microreact';
+  const openConnection = ref<ConnectionRow | null>(null);
+  function setConnectionOpen(row: ConnectionRow, open: boolean) {
+    openConnection.value = open ? row : null;
+  }
+  const SENT_ON_REQUEST = 'Sent from run results when someone chooses to';
 
   function expandAllSections() {
     sectionOpen.general = true;
@@ -281,12 +292,6 @@
     state.value.MicroreactAccessToken = '';
     validate(state.value);
   }
-
-  watch(isMicroreactEnabled, (enabled) => {
-    if (!enabled) {
-      state.value.MicroreactAccessToken = '';
-    }
-  });
 
   const createFooterMessage = computed<string | null>(() => {
     if (!hasTriedToCreate.value) return null;
@@ -547,6 +552,10 @@
     SeqeraLlmApiKey: 'AI failure analysis (Seqera) – API key',
     NotificationsEnabled: 'Notifications – Enabled',
     MicroreactAccessToken: 'Connections – Microreact access token',
+    MicroreactEnabled: 'Connections – Microreact',
+    S3DeliveryEnabled: 'Connections – Copy to S3',
+    ResultsBucketUri: 'Connections – Lab results bucket',
+    ResultsDestinations: 'Connections – Other destinations',
   };
 
   /**
@@ -717,26 +726,10 @@
 
       if (parseResult.success) {
         const labDetails = parseResult.data as Laboratory;
-        const withRetentionDefault = {
-          ...labDetails,
-          // ?? only: RunRetentionMonths 0 (never delete) must not become 6.
-          RunRetentionMonths: labDetails.RunRetentionMonths ?? 6,
-          RunListStatusPollIntervalSeconds:
-            labDetails.RunListStatusPollIntervalSeconds ?? DEFAULT_RUN_LIST_STATUS_POLL_INTERVAL_SECONDS,
-          RunDetailProgressPollIntervalSeconds:
-            labDetails.RunDetailProgressPollIntervalSeconds ?? DEFAULT_RUN_DETAIL_PROGRESS_POLL_INTERVAL_SECONDS,
-          // BYOK: server never echoes back the keys — only Has*LlmApiKey indicators.
-          // Initialize the password inputs to empty so they don't show stale data.
-          HealthOmicsLlmApiKey: '',
-          SeqeraLlmApiKey: '',
-          MicroreactAccessToken: '',
-          // Lab-wide kill switch is no longer exposed in settings; keep it enabled so
-          // personal notification prefs can take effect. Absent/`!== false` already means on.
-          NotificationsEnabled: true,
-        };
-        state.value = { ...state.value, ...withRetentionDefault };
+        const loaded = labSettingsFormValues(state.value, labDetails);
+        state.value = { ...loaded };
         // Store the unedited lab details to support the cancel button in Edit mode
-        uneditedLabDetails.value = { ...withRetentionDefault };
+        uneditedLabDetails.value = { ...loaded };
         // This form keeps its own local copy of the lab rather than reading through
         // the shared store, so a save here would otherwise leave labsStore.labs[labId]
         // holding a stale pre-save record forever — anything elsewhere in the app that
@@ -901,6 +894,8 @@
       ...state.value,
       OrganizationId: useUserStore().currentOrgId,
       Status: 'Active',
+      // Create has nothing to clear, so an empty field is omitted rather than sent as ''.
+      ResultsBucketUri: state.value.ResultsBucketUri?.trim() || undefined,
     });
 
     const parseResult = CreateLaboratorySchema.safeParse(lab);
@@ -1088,6 +1083,10 @@
       }
     }
 
+    if (state.ResultsBucketUri?.trim()) {
+      maybeAddFieldValidationErrors(errors, LaboratoryResultsS3UriSchema, 'ResultsBucketUri', state.ResultsBucketUri);
+    }
+
     if (notifyOnLabRunsEnabled.value && additionalEmailsError.value) {
       errors.push({ path: 'NotifyOnLabRunsAdditionalEmailsInput', message: additionalEmailsError.value });
     }
@@ -1149,6 +1148,10 @@
     'AwsHealthOmicsNetworkingMode',
     'AwsHealthOmicsVpcConfigurationName',
     'NotificationsEnabled',
+    'MicroreactEnabled',
+    'S3DeliveryEnabled',
+    'ResultsBucketUri',
+    'ResultsDestinations',
   ] as const;
 
   type LabEditCompareKey = (typeof LAB_DETAILS_EDIT_COMPARE_KEYS)[number];
@@ -1171,7 +1174,8 @@
       key === 'SeqeraLlmApiKey' ||
       key === 'HealthOmicsLlmModelId' ||
       key === 'SeqeraLlmModelId' ||
-      key === 'AwsHealthOmicsVpcConfigurationName'
+      key === 'AwsHealthOmicsVpcConfigurationName' ||
+      key === 'ResultsBucketUri'
     ) {
       const norm = (v: unknown) => (v === undefined || v === null || v === '' ? '' : v);
       return norm(a) !== norm(b);
@@ -1187,6 +1191,12 @@
       // lab into Edit mode doesn't show a false dirty state.
       const norm = (v: unknown) => (v === undefined || v === null || v === '' ? 'RESTRICTED' : v);
       return norm(a) !== norm(b);
+    }
+    if (key === 'MicroreactEnabled' || key === 'S3DeliveryEnabled') {
+      return Boolean(a) !== Boolean(b);
+    }
+    if (key === 'ResultsDestinations') {
+      return JSON.stringify(a ?? []) !== JSON.stringify(b ?? []);
     }
     return a !== b;
   }
@@ -1540,8 +1550,8 @@
         title="Connections"
         :description="
           isCreateMode
-            ? 'Services this lab runs on or sends results to. Credentials are stored against the lab.'
-            : 'Services this lab runs on or sends results to'
+            ? 'Services this lab runs on or sends results to. Credentials are stored against the lab. What gets sent is picked on each run.'
+            : 'Services this lab runs on or sends results to. What gets sent is picked on each run'
         "
         v-model:open="sectionOpen.connections"
       >
@@ -1860,118 +1870,129 @@
             </div>
           </section>
 
-          <div
-            v-if="isEditing"
-            :class="
-              isCreateMode ? 'border-stroke-light mt-3 rounded-xl border p-4' : 'mt-4 border-t border-gray-200 pt-4'
-            "
-          >
-            <div class="flex items-start justify-between gap-3">
-              <div class="flex min-w-0 items-start gap-3">
-                <div
-                  class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-neutral-100"
-                  aria-hidden="true"
-                >
-                  <img src="@/assets/images/microreact-logo.svg" alt="" class="h-6 w-6" width="24" height="24" />
-                </div>
-                <div v-if="isCreateMode" class="min-w-0">
-                  <p class="text-sm font-medium text-black">Microreact</p>
-                  <p class="text-muted mt-0.5 text-xs">Send selected results from runs to Microreact projects.</p>
-                </div>
-                <div v-else class="min-w-0">
-                  <p class="text-sm font-medium text-black">Microreact (optional)</p>
-                  <p class="text-muted mt-0.5 text-xs">
-                    Projects sent from runs are created in this token&apos;s account. Find it in Microreact under
-                    Account settings, API access token.
-                  </p>
-                </div>
-              </div>
-              <UToggle
-                v-if="isCreateMode"
-                v-model="isMicroreactEnabled"
-                class="mt-0.5 shrink-0"
-                aria-label="Send results to Microreact"
-                :disabled="isSubmittingFormData"
-              />
-              <div v-else-if="!showMicroreactTokenInput" class="flex shrink-0 items-center gap-2">
-                <UBadge
-                  v-if="!shouldClearMicroreactAccessToken"
-                  size="sm"
-                  class="bg-alert-success-muted text-alert-success-text rounded-xl border-0 ring-0"
-                >
-                  Token saved
-                </UBadge>
-                <span v-else class="text-muted text-sm">Will remove on save</span>
-                <EGButton
-                  v-if="!shouldClearMicroreactAccessToken"
-                  :size="ButtonSizeEnum.enum.sm"
-                  :variant="ButtonVariantEnum.enum.secondary"
-                  u-button-type="button"
-                  label="Replace token"
-                  :disabled="isSubmittingFormData"
-                  @click="startReplacingMicroreactAccessToken"
-                />
-                <EGButton
-                  v-if="!shouldClearMicroreactAccessToken"
-                  :size="ButtonSizeEnum.enum.sm"
-                  :variant="ButtonVariantEnum.enum.secondary"
-                  u-button-type="button"
-                  label="Remove token"
-                  :disabled="isSubmittingFormData"
-                  @click="clearMicroreactAccessToken"
-                />
-              </div>
-            </div>
-            <EGFormGroup
-              v-if="isCreateMode && isMicroreactEnabled"
-              class="border-stroke-light !mb-0 mt-4 border-t pt-4"
-              label="API access token"
-              name="MicroreactAccessToken"
-              eager-validation
+          <template v-if="isEditing">
+            <h3
+              class="text-muted border-y border-gray-200 bg-neutral-50 px-4 py-2 text-xs font-medium uppercase tracking-wide"
             >
-              <EGPasswordInput
-                v-model="state.MicroreactAccessToken"
-                :password="true"
-                placeholder="Paste token"
-                :autocomplete="AutoCompleteOptionsEnum.enum.NewPassword"
-                :disabled="isSubmittingFormData"
-              />
-              <p class="text-muted mt-1 text-xs">
-                In Microreact, go to Account settings, then API access token. Projects are created in this token’s
-                account.
-              </p>
-            </EGFormGroup>
-            <EGFormGroup
-              v-else-if="!isCreateMode && showMicroreactTokenInput"
-              class="mt-3"
-              name="MicroreactAccessToken"
-              eager-validation
-            >
-              <div class="flex items-end gap-2">
-                <div class="min-w-0 flex-1">
-                  <EGPasswordInput
-                    v-model="state.MicroreactAccessToken"
-                    :select-on-focus="true"
-                    :password="true"
-                    placeholder="API access token"
-                    :show-toggle-password-button="isEditingMicroreactAccessToken"
-                    :autocomplete="AutoCompleteOptionsEnum.enum.Off"
-                    eager-validation
-                    :disabled="!isEditing || isSubmittingFormData"
+              Sends results to
+            </h3>
+            <div class="divide-y divide-gray-200">
+              <EGConnectionRow
+                title="Copy to S3"
+                icon="i-lucide-database"
+                :subtitle="state.S3DeliveryEnabled ? SENT_ON_REQUEST : ''"
+                :open="openConnection === 's3'"
+                @update:open="setConnectionOpen('s3', $event)"
+              >
+                <template #actions>
+                  <UToggle
+                    v-model="state.S3DeliveryEnabled"
+                    :disabled="isSubmittingFormData"
+                    aria-label="Allow copying run results to S3"
                   />
+                </template>
+                <EGFormGroup label="Lab results bucket" name="ResultsBucketUri" class="!mb-4 [&_label]:font-medium">
+                  <EGInput
+                    v-model="state.ResultsBucketUri"
+                    compact
+                    class="font-mono"
+                    placeholder="s3://bucket/prefix/"
+                    :disabled="isSubmittingFormData"
+                  />
+                  <p class="text-muted mt-1 text-xs">
+                    Selected results from every completed run are copied here automatically, each run in its own folder.
+                  </p>
+                </EGFormGroup>
+                <EGLabResultsDestinations v-model="state.ResultsDestinations" :disabled="isSubmittingFormData" />
+              </EGConnectionRow>
+
+              <EGConnectionRow
+                title="Microreact"
+                icon="i-lucide-share-2"
+                :subtitle="
+                  state.MicroreactEnabled
+                    ? `${SENT_ON_REQUEST}${hasSavedMicroreactAccessToken ? '' : ' · Not set up'}`
+                    : ''
+                "
+                :open="openConnection === 'microreact'"
+                @update:open="setConnectionOpen('microreact', $event)"
+              >
+                <template #actions>
+                  <UToggle
+                    v-model="state.MicroreactEnabled"
+                    :disabled="isSubmittingFormData"
+                    aria-label="Allow sending run results to Microreact"
+                  />
+                </template>
+                <p class="text-sm font-medium text-black">API access token</p>
+                <div v-if="!showMicroreactTokenInput" class="mt-2 flex items-center justify-between gap-3">
+                  <span class="text-sm text-black">
+                    {{ shouldClearMicroreactAccessToken ? 'Will remove on save' : 'Token saved' }}
+                  </span>
+                  <div v-if="!shouldClearMicroreactAccessToken" class="flex shrink-0 items-center gap-2">
+                    <EGButton
+                      :size="ButtonSizeEnum.enum.sm"
+                      :variant="ButtonVariantEnum.enum.secondary"
+                      u-button-type="button"
+                      label="Remove token"
+                      :disabled="isSubmittingFormData"
+                      @click="clearMicroreactAccessToken"
+                    />
+                    <EGButton
+                      :size="ButtonSizeEnum.enum.sm"
+                      :variant="ButtonVariantEnum.enum.secondary"
+                      u-button-type="button"
+                      label="Replace token"
+                      :disabled="isSubmittingFormData"
+                      @click="startReplacingMicroreactAccessToken"
+                    />
+                  </div>
                 </div>
-                <EGButton
-                  v-if="formMode === LabDetailsFormModeEnum.enum.Edit"
-                  class="mb-0.5 shrink-0"
-                  :size="ButtonSizeEnum.enum.sm"
-                  :variant="ButtonVariantEnum.enum.secondary"
-                  u-button-type="submit"
-                  label="Save token"
-                  :disabled="!state.MicroreactAccessToken?.trim() || tokenSaveBlocked"
-                />
-              </div>
-            </EGFormGroup>
-          </div>
+                <EGFormGroup
+                  v-if="showMicroreactTokenInput"
+                  class="!mb-0 mt-2"
+                  name="MicroreactAccessToken"
+                  eager-validation
+                >
+                  <div class="flex items-end gap-2">
+                    <div class="min-w-0 flex-1">
+                      <EGPasswordInput
+                        v-if="formMode === LabDetailsFormModeEnum.enum.Create"
+                        v-model="state.MicroreactAccessToken"
+                        :password="true"
+                        :autocomplete="AutoCompleteOptionsEnum.enum.NewPassword"
+                        :disabled="isSubmittingFormData"
+                      />
+                      <EGPasswordInput
+                        v-else
+                        v-model="state.MicroreactAccessToken"
+                        :select-on-focus="true"
+                        :password="true"
+                        placeholder="API access token"
+                        :show-toggle-password-button="isEditingMicroreactAccessToken"
+                        :autocomplete="AutoCompleteOptionsEnum.enum.Off"
+                        eager-validation
+                        :disabled="isSubmittingFormData"
+                      />
+                    </div>
+                    <EGButton
+                      v-if="formMode === LabDetailsFormModeEnum.enum.Edit"
+                      class="mb-0.5 shrink-0"
+                      :size="ButtonSizeEnum.enum.sm"
+                      :variant="ButtonVariantEnum.enum.secondary"
+                      u-button-type="submit"
+                      label="Save token"
+                      :disabled="!state.MicroreactAccessToken?.trim() || tokenSaveBlocked"
+                    />
+                  </div>
+                </EGFormGroup>
+                <p class="text-muted mt-2 text-xs">Find it in Microreact under Account settings, API access token.</p>
+                <p class="text-muted mt-3 text-xs">
+                  The project and metadata table are picked each time someone sends results from a run.
+                </p>
+              </EGConnectionRow>
+            </div>
+          </template>
         </template>
       </EGLabFormSection>
 

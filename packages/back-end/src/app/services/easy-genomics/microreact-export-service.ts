@@ -1,17 +1,14 @@
 import { ParameterNotFound } from '@aws-sdk/client-ssm';
 import { InvalidRequestError } from '@easy-genomics/shared-lib/lib/app/utils/HttpError';
-import { RequestRunMicroreactExport } from '@easy-genomics/shared-lib/src/app/schema/easy-genomics/workflow-key-outputs';
 import { LaboratoryRun } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/laboratory-run';
 import {
   MICROREACT_TREE_KEY_OUTPUTS_LIMIT,
   MicroreactExportStatus,
-  RequestRunMicroreactExportResponse,
   WorkflowKeyOutput,
   WorkflowKeyOutputs,
 } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/workflow-key-outputs';
 import { isCompletedHealthOmicsWorkflowRun } from '@easy-genomics/shared-lib/src/app/utils/workflow-key-output-delivery';
 import { LaboratoryRunService } from '@BE/services/easy-genomics/laboratory-run-service';
-import { WorkflowKeyOutputsService } from '@BE/services/easy-genomics/workflow-key-outputs-service';
 import { MicroreactService } from '@BE/services/microreact-service';
 import { S3Service } from '@BE/services/s3-service';
 import { SqsService } from '@BE/services/sqs-service';
@@ -24,11 +21,26 @@ import { runKeyOutputsRoot } from '@BE/utils/workflow-key-output-utils';
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const MAX_TOTAL_BYTES = 25 * 1024 * 1024;
 
-export type MicroreactDeliveryMessage = {
+/** Picked from the selected results when someone sends a run. */
+export type MicroreactRoles = { MetadataKeyOutputId: string; TreeKeyOutputIds?: string[] };
+
+/** Body of a key-output-delivery-queue message. Messages without a Target predate per-run sends and are skipped. */
+export type KeyOutputDeliveryMessage = {
   LaboratoryId: string;
   RunId: string;
-  /** Set by a manual send. Absent on the automatic run-completion delivery. */
-  Target?: 'Microreact';
+  Target?: 'Microreact' | 'S3';
+  /** Microreact: roles picked from the selected results. */
+  Microreact?: MicroreactRoles;
+  /** S3: the destination root; files land in the run's own folder under it. */
+  DestinationUri?: string;
+  DestinationName?: string;
+  DeliveryId?: string;
+  /** S3: the run-completion copy to the lab results bucket. */
+  Automatic?: boolean;
+  /** S3: only these key outputs. Absent copies every declared one. */
+  KeyOutputIds?: string[];
+  RequestedAt?: string;
+  RequestedBy?: string;
 };
 
 function failureMessage(err: unknown): string {
@@ -46,21 +58,19 @@ function fileName(relativePath: string): string {
  */
 export class MicroreactExportService {
   private readonly laboratoryRunService = new LaboratoryRunService();
-  private readonly workflowKeyOutputsService = new WorkflowKeyOutputsService();
   private readonly microreactService = new MicroreactService();
   private readonly s3Service = new S3Service();
   private readonly sqsService = new SqsService();
   private readonly ssmService = new SsmService();
 
   /** Queues a manual send. It always creates a new project, even when one already exists. */
-  public requestExport = async (request: RequestRunMicroreactExport): Promise<RequestRunMicroreactExportResponse> => {
+  public requestExport = async (
+    request: { LaboratoryId: string; RunId: string },
+    roles: MicroreactRoles,
+  ): Promise<{ RunId: string; MicroreactStatus: MicroreactExportStatus }> => {
     const run = await this.laboratoryRunService.get(request.LaboratoryId, request.RunId);
     if (!isCompletedHealthOmicsWorkflowRun(run)) {
       throw new InvalidRequestError('Only completed HealthOmics runs can be sent to Microreact');
-    }
-    const definition = await this.workflowKeyOutputsService.get(run.LaboratoryId, run.WorkflowExternalId!);
-    if (!definition?.Delivery?.Microreact?.MetadataKeyOutputId) {
-      throw new InvalidRequestError('Choose a Microreact metadata key output on the delivery page first');
     }
     const queueUrl = process.env.SQS_KEY_OUTPUT_DELIVERY_QUEUE_URL;
     if (!queueUrl) {
@@ -73,10 +83,11 @@ export class MicroreactExportService {
       { ...run, MicroreactStatus: 'Queued', MicroreactRequestedAt: requestedAt },
       ['MicroreactErrorMessage'],
     );
-    const message: MicroreactDeliveryMessage = {
+    const message: KeyOutputDeliveryMessage = {
       LaboratoryId: run.LaboratoryId,
       RunId: run.RunId,
       Target: 'Microreact',
+      Microreact: roles,
     };
     try {
       await this.sqsService.sendMessage({
@@ -99,9 +110,10 @@ export class MicroreactExportService {
   public exportRun = async (
     run: LaboratoryRun,
     definition: WorkflowKeyOutputs | undefined,
+    roles: MicroreactRoles,
   ): Promise<MicroreactExportStatus> => {
     try {
-      const projectUrl = await this.createProject(run, definition);
+      const projectUrl = await this.createProject(run, definition, roles);
       await this.recordStatus(run, 'Succeeded', { MicroreactProjectUrl: projectUrl });
       console.info(`Sent key outputs for RunId=${run.RunId} to Microreact: ${projectUrl}`);
       return 'Succeeded';
@@ -112,19 +124,22 @@ export class MicroreactExportService {
     }
   };
 
-  private createProject = async (run: LaboratoryRun, definition: WorkflowKeyOutputs | undefined): Promise<string> => {
-    const config = definition?.Delivery?.Microreact;
+  private createProject = async (
+    run: LaboratoryRun,
+    definition: WorkflowKeyOutputs | undefined,
+    config: MicroreactRoles,
+  ): Promise<string> => {
     const declared = new Map((definition?.KeyOutputs ?? []).map((output) => [output.KeyOutputId, output]));
-    const metadataOutput = config?.MetadataKeyOutputId ? declared.get(config.MetadataKeyOutputId) : undefined;
+    const metadataOutput = declared.get(config.MetadataKeyOutputId);
     if (!metadataOutput) {
       throw new InvalidRequestError(
-        'The Microreact metadata key output is no longer declared for this workflow. Choose it again on the delivery page.',
+        'The Microreact metadata table is no longer a selected result for this workflow. Send the run again.',
       );
     }
-    const treeOutputs = (config?.TreeKeyOutputIds ?? []).map((id) => declared.get(id));
+    const treeOutputs = (config.TreeKeyOutputIds ?? []).map((id) => declared.get(id));
     if (treeOutputs.some((output) => !output)) {
       throw new InvalidRequestError(
-        'A Microreact tree key output is no longer declared for this workflow. Choose the trees again on the delivery page.',
+        'A Microreact tree is no longer a selected result for this workflow. Send the run again.',
       );
     }
 

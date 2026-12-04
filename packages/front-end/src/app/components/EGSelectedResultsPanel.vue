@@ -1,4 +1,5 @@
 <script setup lang="ts">
+  import type { LaboratoryRun } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/laboratory-run';
   import type {
     RunWorkflowKeyOutput,
     RunWorkflowKeyOutputsResponse,
@@ -12,6 +13,7 @@
     workflowName?: string | null;
     workflowId?: string | null;
     canEdit?: boolean;
+    run?: LaboratoryRun | null;
   }>();
 
   const emit = defineEmits<{
@@ -23,7 +25,6 @@
   const {
     downloadingKey,
     isFolderZipInProgress,
-    uniqueMatchedKeys,
     isExpanded,
     toggleExpanded,
     fileName,
@@ -40,9 +41,34 @@
     () => props.matches,
   );
 
-  const downloadAllLabel = computed(() => {
-    const sizeLabel = formatFileSize(props.matches.MatchedSizeBytes);
-    return sizeLabel ? `Download all · ${sizeLabel}` : 'Download all';
+  const selectedIds = ref<string[]>([]);
+  const isSendOpen = ref(false);
+  const selectableRoles = computed(() => props.matches.KeyOutputs.filter((role) => role.Matches.length > 0));
+  const selectedRoles = computed(() =>
+    selectableRoles.value.filter((role) => selectedIds.value.includes(role.KeyOutputId)),
+  );
+  const allSelected = computed(
+    () => selectableRoles.value.length > 0 && selectedRoles.value.length === selectableRoles.value.length,
+  );
+
+  // Drop ticks for results that no longer match after a refresh.
+  watch(selectableRoles, (roles) => {
+    selectedIds.value = selectedIds.value.filter((id) => roles.some((role) => role.KeyOutputId === id));
+  });
+
+  function toggleAll(): void {
+    selectedIds.value = allSelected.value ? [] : selectableRoles.value.map((role) => role.KeyOutputId);
+  }
+
+  function toggleSelected(role: RunWorkflowKeyOutput): void {
+    selectedIds.value = selectedIds.value.includes(role.KeyOutputId)
+      ? selectedIds.value.filter((id) => id !== role.KeyOutputId)
+      : [...selectedIds.value, role.KeyOutputId];
+  }
+
+  const downloadSelectedLabel = computed(() => {
+    const sizeLabel = formatFileSize(selectedRoles.value.reduce((total, role) => total + role.MatchSizeBytes, 0));
+    return sizeLabel ? `Download · ${sizeLabel}` : 'Download';
   });
 
   function countLabel(role: RunWorkflowKeyOutput): string {
@@ -68,11 +94,16 @@
     downloadRoleShared(role, 'selected-results');
   }
 
-  function zipAll(): void {
+  function downloadSelected(): void {
+    if (selectedRoles.value.length === 1) {
+      downloadRole(selectedRoles.value[0]);
+      return;
+    }
     zipAllShared(
       'selected-results',
       'all-selected-results',
-      'Too many matching files to zip all selected results. Download a single result or individual files.',
+      'Too many matching files to zip these results. Tick fewer results or download them one at a time.',
+      selectedRoles.value,
     );
   }
 
@@ -115,26 +146,63 @@
           label="Mark more in All files"
           @click="emit('markMore')"
         />
-        <EGButton
-          v-if="uniqueMatchedKeys.length > 0"
-          :size="ButtonSizeEnum.enum.sm"
-          :variant="ButtonVariantEnum.enum.primary"
-          icon="i-heroicons-arrow-down-tray"
-          :icon-right="false"
-          :label="downloadAllLabel"
-          :loading="downloadingKey === 'all-selected-results'"
-          :disabled="isFolderZipInProgress && downloadingKey !== 'all-selected-results'"
-          @click="zipAll"
-        />
       </div>
     </header>
 
     <div class="stroke-light overflow-hidden rounded-2xl border border-solid bg-white">
+      <div class="border-stroke-light flex flex-wrap items-center justify-between gap-3 border-b px-5 py-3">
+        <label class="flex cursor-pointer items-center gap-3 text-sm font-medium text-black">
+          <input
+            type="checkbox"
+            class="text-primary focus:ring-primary h-4 w-4 rounded border-gray-300 focus:ring-2"
+            :checked="allSelected"
+            :indeterminate="selectedRoles.length > 0 && !allSelected"
+            :disabled="selectableRoles.length === 0"
+            aria-label="Select all results"
+            @change="toggleAll"
+          />
+          {{ selectedRoles.length }} of {{ matches.KeyOutputs.length }} selected
+        </label>
+        <div class="flex flex-wrap items-center gap-2">
+          <EGButton
+            :size="ButtonSizeEnum.enum.sm"
+            :variant="ButtonVariantEnum.enum.secondary"
+            icon="i-heroicons-arrow-down-tray"
+            :icon-right="false"
+            :label="downloadSelectedLabel"
+            :loading="downloadingKey === 'all-selected-results'"
+            :disabled="
+              selectedRoles.length === 0 || (isFolderZipInProgress && downloadingKey !== 'all-selected-results')
+            "
+            @click="downloadSelected"
+          />
+          <EGButton
+            v-if="run"
+            :size="ButtonSizeEnum.enum.sm"
+            :variant="ButtonVariantEnum.enum.primary"
+            icon="i-heroicons-paper-airplane"
+            :icon-right="false"
+            label="Send to…"
+            :disabled="selectedRoles.length === 0"
+            @click="isSendOpen = true"
+          />
+        </div>
+      </div>
       <table class="w-full border-collapse text-left" aria-label="Selected results">
         <tbody>
           <template v-for="role in matches.KeyOutputs" :key="role.KeyOutputId">
             <tr class="border-stroke-light border-b last:border-b-0">
-              <td class="w-full px-5 py-5 align-middle">
+              <td class="w-0 py-5 pl-5 align-middle">
+                <input
+                  type="checkbox"
+                  class="text-primary focus:ring-primary h-4 w-4 rounded border-gray-300 focus:ring-2"
+                  :checked="selectedIds.includes(role.KeyOutputId)"
+                  :disabled="role.Matches.length === 0"
+                  :aria-label="`Select ${role.Label}`"
+                  @change="toggleSelected(role)"
+                />
+              </td>
+              <td class="w-full px-4 py-5 align-middle">
                 <div class="flex min-w-0 items-center gap-4">
                   <div
                     class="bg-primary-muted text-primary flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
@@ -220,8 +288,8 @@
             </tr>
 
             <tr v-if="isExpanded(role.KeyOutputId) && canExpand(role)">
-              <td colspan="4" class="bg-background-light-grey/40 px-5 py-3">
-                <ul class="ml-14 list-none space-y-2" role="list">
+              <td colspan="5" class="bg-background-light-grey/40 px-5 py-3">
+                <ul class="ml-[5.25rem] list-none space-y-2" role="list">
                   <li
                     v-for="file in role.Matches"
                     :key="file.Key"
@@ -270,5 +338,7 @@
         </tbody>
       </table>
     </div>
+
+    <EGSendResultsModal v-if="run" v-model="isSendOpen" :lab-id="labId" :run="run" :results="selectedRoles" />
   </div>
 </template>
