@@ -7,6 +7,7 @@ export class GithubActionsCICDRelease extends Component {
   private readonly pnpmVersion: string;
   private readonly e2e: boolean;
   private readonly onPushBranch?: string;
+  private readonly onPullRequestHeadBranchPrefix?: string;
 
   constructor(
     rootProject: typescript.TypeScriptProject,
@@ -14,6 +15,18 @@ export class GithubActionsCICDRelease extends Component {
       environment: string;
       pnpmVersion: string;
       onPushBranch?: string;
+      /**
+       * When set, the workflow runs on pull_request (opened / synchronize / reopened)
+       * for head branches whose name starts with this prefix (e.g. 'hotfix/').
+       * Mutually exclusive with onPushBranch and manualDispatchOnly.
+       */
+      onPullRequestHeadBranchPrefix?: string;
+      /**
+       * When set with onPullRequestHeadBranchPrefix, also require the PR base branch
+       * to match (e.g. 'main'). Uses the pull_request.branches filter plus a job-level
+       * check so non-matching bases never start deploy jobs.
+       */
+      onPullRequestBaseBranch?: string;
       e2e: boolean;
       /**
        * When true, the workflow gets no push trigger and can only be started manually from
@@ -27,6 +40,7 @@ export class GithubActionsCICDRelease extends Component {
     this.environment = options.environment;
     this.pnpmVersion = options.pnpmVersion;
     this.onPushBranch = options.onPushBranch;
+    this.onPullRequestHeadBranchPrefix = options.onPullRequestHeadBranchPrefix;
     this.e2e = options.e2e;
 
     const wf = new github.GithubWorkflow(rootProject.github!, `cicd-release-${this.environment}`, {
@@ -39,11 +53,32 @@ export class GithubActionsCICDRelease extends Component {
     const runsOn = ['ubuntu-latest'];
     if (options.manualDispatchOnly) {
       wf.on({ workflowDispatch: {} });
+    } else if (this.onPullRequestHeadBranchPrefix) {
+      wf.on({
+        pullRequest: {
+          types: ['opened', 'synchronize', 'reopened'],
+          // pull_request.branches filters the base branch (merge target).
+          ...(options.onPullRequestBaseBranch
+            ? { branches: [options.onPullRequestBaseBranch] }
+            : {}),
+        },
+      });
     } else if (this.onPushBranch) {
       wf.on({ push: { branches: [this.onPushBranch] } });
     } else {
       wf.on({ push: { branches: ['main'] } });
     }
+
+    // GitHub's pull_request.branches filter matches the base branch, not the head.
+    // Filter head-branch prefix (and base, defensively) at the job level.
+    const jobIfParts: string[] = [];
+    if (this.onPullRequestHeadBranchPrefix) {
+      jobIfParts.push(`startsWith(github.head_ref, '${this.onPullRequestHeadBranchPrefix}')`);
+    }
+    if (options.onPullRequestBaseBranch) {
+      jobIfParts.push(`github.base_ref == '${options.onPullRequestBaseBranch}'`);
+    }
+    const headBranchIf = jobIfParts.length > 0 ? jobIfParts.join(' && ') : undefined;
 
     const jobs: Record<string, github.workflows.Job> = {
       ['build-deploy-back-end']: {
@@ -51,6 +86,7 @@ export class GithubActionsCICDRelease extends Component {
         runsOn,
         environment: this.environment,
         env: this.loadEnv(),
+        ...(headBranchIf ? { if: headBranchIf } : {}),
         permissions: {
           idToken: github.workflows.JobPermission.WRITE,
           contents: github.workflows.JobPermission.WRITE,
@@ -71,6 +107,7 @@ export class GithubActionsCICDRelease extends Component {
         runsOn,
         environment: this.environment,
         env: this.loadEnv(),
+        ...(headBranchIf ? { if: headBranchIf } : {}),
         permissions: {
           idToken: github.workflows.JobPermission.WRITE,
           contents: github.workflows.JobPermission.WRITE,
@@ -96,6 +133,7 @@ export class GithubActionsCICDRelease extends Component {
         runsOn: ['ubuntu-24.04'],
         environment: this.environment,
         env: this.loadEnv(),
+        ...(headBranchIf ? { if: headBranchIf } : {}),
         permissions: {
           idToken: github.workflows.JobPermission.WRITE,
           contents: github.workflows.JobPermission.WRITE,

@@ -739,6 +739,17 @@ new GithubActionsCICDRelease(root, {
   e2e: false,
   manualDispatchOnly: true,
 });
+// Hotfix release pipeline — deploys PR head branches named hotfix/* to the shared
+// hotfix pre-prod environment (same AWS account as quality). Create a GitHub Environment
+// named `hotfix` with the secrets/vars listed in the PR / setup notes; OIDC trust must
+// allow subject `repo:<owner>/<repo>:environment:hotfix`.
+new GithubActionsCICDRelease(root, {
+  environment: 'hotfix',
+  pnpmVersion: pnpmVersion,
+  onPullRequestHeadBranchPrefix: 'hotfix/',
+  onPullRequestBaseBranch: 'main',
+  e2e: false,
+});
 new GithubActionsApiDiffCheck(root, { pnpmVersion });
 new GithubDependabot(root, { targetBranch: 'development' });
 new ApacheLicense(root, licenseOptions);
