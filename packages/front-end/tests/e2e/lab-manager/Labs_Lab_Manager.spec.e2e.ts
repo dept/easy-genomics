@@ -1,7 +1,7 @@
 import { test, expect } from 'playwright/test';
 import { randomUUID } from 'node:crypto';
 import { envConfig } from '../../../config/env-config';
-import { openLab } from '../helpers/labs';
+import { openHealthOmicsRunWizard, openLab } from '../helpers/labs';
 
 const labName = 'Playwright test lab';
 const labNameUpdated = 'Automated Lab - Updated';
@@ -393,8 +393,7 @@ test('11 - Launch HealthOmics Run Successfully', async ({ page, baseURL }) => {
       const uuid = randomUUID();
       const omicsRunName = `EG_OMICS_Run-${uuid}`;
 
-      await page.getByRole('row', { name: omicsWorkflow }).locator('button').click();
-      await page.getByRole('menuitem', { name: 'Run' }).click();
+      await openHealthOmicsRunWizard(page, omicsWorkflow);
       await page.waitForLoadState('networkidle');
 
       // STEP 01
@@ -600,8 +599,7 @@ test('14 - Launch HealthOmics Run without a file successfully', async ({ page, b
     if (hasSeqPipeline) {
       const uuid = randomUUID();
       const omicsRunName2 = `EG_OMICS_Run-${uuid}`;
-      await page.getByRole('row', { name: omicsWorkflow }).locator('button').click();
-      await page.getByRole('menuitem', { name: 'Run' }).click();
+      await openHealthOmicsRunWizard(page, omicsWorkflow);
       await page.waitForLoadState('networkidle');
 
       // STEP 01

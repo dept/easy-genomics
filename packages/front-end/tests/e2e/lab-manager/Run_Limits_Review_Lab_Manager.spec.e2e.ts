@@ -9,19 +9,28 @@
  * The lab is shared with Labs_Lab_Manager.spec.e2e.ts, so afterAll clears every limit it set.
  */
 import { randomUUID } from 'node:crypto';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
 import { test, expect, type Browser, type Page } from 'playwright/test';
 import type { LaboratoryRunLimits } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/laboratory';
 import { envConfig } from '../../../config/env-config';
-import { openLab as openLabFromList } from '../helpers/labs';
+import { openHealthOmicsRunWizard, openLab as openLabFromList } from '../helpers/labs';
 
 const labName = 'Automated Lab - Updated';
 const omicsWorkflow = 'k-florek/workshop-main';
-// One paired sample (R1 + R2) and one single-end sample: 2 samples.
-const sampleFiles = [
-  './tests/e2e/fixtures/NA1287820K_R1_001.fastq.gz',
-  './tests/e2e/fixtures/NA1287820K_R2_001.fastq.gz',
-  './tests/e2e/fixtures/EasyG_File.fastq.gz',
-];
+
+/** Two paired samples (R1 + R2 each). */
+function pairedSampleFiles(): string[] {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'eg-e2e-'));
+  return ['LIMITS_A', 'LIMITS_B'].flatMap((sampleId) =>
+    ['R1', 'R2'].map((read) => {
+      const samplePath = path.join(directory, `${sampleId}_${read}_001.fastq.gz`);
+      fs.copyFileSync(`./tests/e2e/fixtures/NA1287820K_${read}_001.fastq.gz`, samplePath);
+      return samplePath;
+    }),
+  );
+}
 
 let laboratoryId: string | undefined;
 let orgAdminIdToken: string | undefined;
@@ -78,8 +87,7 @@ async function goToReviewStep(page: Page): Promise<string> {
   const runName = `EG_OMICS_Limits-${randomUUID()}`;
   await page.getByRole('tab', { name: 'HealthOmics Workflows' }).click();
   await page.waitForLoadState('networkidle');
-  await page.getByRole('row', { name: omicsWorkflow }).locator('button').click();
-  await page.getByRole('menuitem', { name: 'Run' }).click();
+  await openHealthOmicsRunWizard(page, omicsWorkflow);
   await page.waitForLoadState('networkidle');
 
   // STEP 01
@@ -90,7 +98,7 @@ async function goToReviewStep(page: Page): Promise<string> {
   const fileChooserPromise = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: 'Choose Files' }).click();
   const fileChooser = await fileChooserPromise;
-  await fileChooser.setFiles(sampleFiles);
+  await fileChooser.setFiles(pairedSampleFiles());
   await page.getByRole('button', { name: 'Upload Files' }).click();
   await expect(page.getByRole('button', { name: 'Download sample sheet' })).toBeEnabled({ timeout: 60 * 1000 });
   await page.getByRole('button', { name: 'Next step' }).click();
