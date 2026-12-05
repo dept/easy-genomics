@@ -186,6 +186,24 @@ describe('edit-workflow-key-output-delivery Lambda', () => {
     expect(mockSave).not.toHaveBeenCalled();
   });
 
+  it('rejects the account-scoped org-email-assets bucket', async () => {
+    process.env.NAME_PREFIX = 'eg-test';
+    process.env.ACCOUNT_ID = '123456789012';
+    const result = await handler(
+      createMockEvent({
+        LaboratoryId: LAB_ID,
+        WorkflowId: WORKFLOW_ID,
+        Enabled: true,
+        DestinationUri: 's3://123456789012-eg-test-org-email-assets-bucket/inbox',
+      }),
+      createMockContext(),
+      () => {},
+    );
+
+    expect(result.statusCode).toEqual(400);
+    expect(mockSave).not.toHaveBeenCalled();
+  });
+
   it('saves the Microreact roles alongside the S3 setting', async () => {
     const microreact = { Enabled: true, MetadataKeyOutputId: KEY_OUTPUT.KeyOutputId };
     const result = await handler(
