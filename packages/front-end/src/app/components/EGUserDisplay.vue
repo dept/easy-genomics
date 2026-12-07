@@ -19,10 +19,12 @@
   );
 
   const avatarColour = computed<string>(() => (props.inactive ? 'bg-primary-muted text-primary-dark' : ''));
+
+  const hasText = computed<boolean>(() => !!(props.name || props.organization || props.email));
 </script>
 
 <template>
-  <div class="flex flex-row items-center gap-3">
+  <div class="flex flex-row items-center" :class="{ 'gap-3': hasText }">
     <div
       v-if="initials"
       class="bg-primary flex h-8 w-8 items-center justify-center rounded-full text-xs text-white"
@@ -32,7 +34,7 @@
       {{ initials }}
     </div>
 
-    <div class="flex grow flex-col items-start gap-1">
+    <div v-if="hasText" class="flex grow flex-col items-start gap-1">
       <div v-if="name" class="text-left font-medium">{{ name }}</div>
       <div v-if="organization" class="text-muted text-left">{{ organization }}</div>
       <div v-if="email" class="text-muted text-xs font-normal">{{ email }}</div>

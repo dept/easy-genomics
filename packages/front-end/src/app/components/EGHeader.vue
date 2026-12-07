@@ -216,7 +216,7 @@
               :to="labsPath"
               :aria-current="$route.path === labsPath ? 'page' : undefined"
               :aria-label="chipAriaLabel"
-              class="bg-primary-muted text-primary-dark focus-visible:outline-primary-500 flex h-11 min-w-0 max-w-[14rem] flex-col justify-center rounded-xl px-3 leading-tight focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 md:max-w-[22rem] md:px-4"
+              class="bg-primary-muted text-primary-dark hover:bg-primaryCol-200 focus-visible:outline-primary-500 flex h-11 min-w-0 max-w-[14rem] flex-col justify-center rounded-xl px-3 leading-tight transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 md:max-w-[22rem] md:px-4"
             >
               <span v-if="chip.orgLine" class="truncate text-xs opacity-80">{{ chip.orgLine }}</span>
               <span class="truncate text-sm font-semibold">{{ chip.mainLine }}</span>
@@ -238,7 +238,7 @@
             <button
               ref="accountMenuTrigger"
               type="button"
-              class="focus-visible:outline-primary-500 rounded-lg p-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+              class="account-avatar-trigger focus-visible:outline-none"
               aria-label="Account menu"
               :aria-expanded="acctDropdownIsOpen"
               aria-haspopup="true"
@@ -345,5 +345,34 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+
+  .account-avatar-trigger {
+    position: relative;
+    display: inline-flex;
+    border-radius: 9999px;
+    padding: 0;
+
+    // Purple ring grows in from a smaller scale so hover reads as the border appearing.
+    &::after {
+      content: '';
+      position: absolute;
+      inset: -5px;
+      border-radius: 9999px;
+      border: 2px solid #5524e0; // primary
+      opacity: 0;
+      transform: scale(0.85);
+      transition:
+        opacity 150ms ease,
+        transform 150ms ease;
+      pointer-events: none;
+    }
+
+    &:hover::after,
+    &:focus-visible::after,
+    &[aria-expanded='true']::after {
+      opacity: 1;
+      transform: scale(1);
+    }
   }
 </style>
