@@ -570,6 +570,25 @@ describe('EasyGenomicsNestedStack environment wiring', () => {
     );
   });
 
+  it('grants delete-sample DynamoDB access on the laboratory data tagging table', () => {
+    const app = new App();
+    const parentStack = new Stack(app, 'parent-stack');
+    new EasyGenomicsNestedStack(parentStack, 'easy-genomics-test-stack', createProps());
+
+    const iamConstructMock = IamConstruct as unknown as jest.Mock;
+    const iamInstance = iamConstructMock.mock.results[0].value;
+
+    expect(iamInstance.addPolicyStatements).toHaveBeenCalledWith(
+      '/easy-genomics/data-collections/delete-sample',
+      expect.arrayContaining([
+        expect.objectContaining({
+          actions: expect.arrayContaining(['dynamodb:DeleteItem', 'dynamodb:GetItem', 'dynamodb:Query']),
+          resources: expect.arrayContaining([expect.stringContaining('laboratory-data-tagging-table')]),
+        }),
+      ]),
+    );
+  });
+
   // The review step records its blocks: a Get skips a block already recorded, then the event Put and the
   // day's count Update are one transaction.
   it.each([

@@ -94,6 +94,10 @@ export interface paths {
     /** Create Tag */
     post: operations["createTag"];
   };
+  "/easy-genomics/data-collections/delete-sample/{id}": {
+    /** Delete Sample */
+    delete: operations["deleteSample"];
+  };
   "/easy-genomics/data-collections/delete-sequence-collection/{id}": {
     /** Delete Sequence Collection */
     delete: operations["deleteSequenceCollection"];
@@ -4870,6 +4874,31 @@ export interface operations {
       200: {
         content: {
           "application/json": components["schemas"]["LaboratoryDataTag"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      500: components["responses"]["InternalError"];
+    };
+  };
+  /** Delete Sample */
+  deleteSample: {
+    parameters: {
+      query: {
+        /** @description Laboratory that owns the sample */
+        laboratoryId: string;
+      };
+      path: {
+        id: string;
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        content: {
+          "application/json": unknown;
         };
       };
       400: components["responses"]["BadRequest"];
