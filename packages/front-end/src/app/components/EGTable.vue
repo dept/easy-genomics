@@ -112,6 +112,16 @@
       :columns="columns"
       v-model:sort="sort"
       sort-mode="manual"
+      sort-asc-icon="i-heroicons-chevron-up-20-solid"
+      sort-desc-icon="i-heroicons-chevron-down-20-solid"
+      :sort-button="{
+        icon: 'i-heroicons-chevron-up-down-20-solid',
+        trailing: true,
+        square: false,
+        color: 'gray',
+        variant: 'ghost',
+        class: '-m-1.5',
+      }"
       :loading="isLoading"
       :loading-state="{ icon: '', label: '' }"
       v-model="selected"
@@ -171,8 +181,30 @@
     table-layout: fixed;
 
     thead {
+      th {
+        white-space: nowrap;
+      }
+
       button {
-        color: black;
+        color: #111111;
+        justify-content: flex-start;
+        column-gap: 0.25rem;
+        width: auto;
+        white-space: nowrap;
+        font-weight: 600;
+        background-color: transparent;
+      }
+
+      /* Inactive sort icon stays light grey, next to the label. Active sort is one dark arrow. */
+      button > :last-child {
+        color: #c2c2c2;
+        width: 0.875rem !important;
+        height: 0.875rem !important;
+      }
+
+      th[aria-sort='ascending'] button > :last-child,
+      th[aria-sort='descending'] button > :last-child {
+        color: #111111;
       }
 
       tr {
