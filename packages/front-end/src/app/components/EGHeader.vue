@@ -216,10 +216,13 @@
               :to="labsPath"
               :aria-current="$route.path === labsPath ? 'page' : undefined"
               :aria-label="chipAriaLabel"
-              class="bg-primary-muted text-primary-dark hover:bg-primaryCol-200 focus-visible:outline-primary-500 flex h-11 min-w-0 max-w-[14rem] flex-col justify-center rounded-xl px-3 leading-tight transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 md:max-w-[22rem] md:px-4"
+              class="bg-primary-muted text-primary-dark hover:bg-primaryCol-300 focus-visible:outline-primary-500 flex h-11 min-w-0 max-w-[14rem] items-center gap-2 rounded-xl px-3 leading-tight transition-colors duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 md:max-w-[22rem] md:px-4"
             >
-              <span v-if="chip.orgLine" class="truncate text-xs opacity-80">{{ chip.orgLine }}</span>
-              <span class="truncate text-sm font-semibold">{{ chip.mainLine }}</span>
+              <span class="flex min-w-0 flex-col justify-center">
+                <span v-if="chip.orgLine" class="truncate text-xs opacity-80">{{ chip.orgLine }}</span>
+                <span class="truncate text-sm font-semibold">{{ chip.mainLine }}</span>
+              </span>
+              <UIcon name="i-heroicons-chevron-down" class="h-4 w-4 shrink-0" aria-hidden="true" />
             </NuxtLink>
             <ULink
               v-else
@@ -235,19 +238,25 @@
           </nav>
 
           <div ref="accountMenuRoot" class="relative shrink-0" @focusout="onAccountMenuFocusOut">
-            <button
-              ref="accountMenuTrigger"
-              type="button"
-              class="account-avatar-trigger focus-visible:outline-none"
-              aria-label="Account menu"
-              :aria-expanded="acctDropdownIsOpen"
-              aria-haspopup="true"
-              :aria-controls="accountMenuPanelId"
-              @click="toggleAccountMenu"
-              @keydown="onTriggerKeydown"
+            <UTooltip
+              :text="userStore.currentUserDisplayName"
+              :popper="{ placement: 'bottom-end' }"
+              :ui="{ base: 'h-auto whitespace-nowrap' }"
             >
-              <EGUserDisplay :initials="userStore.currentUserInitials" aria-hidden="true" />
-            </button>
+              <button
+                ref="accountMenuTrigger"
+                type="button"
+                class="account-avatar-trigger focus-visible:outline-none"
+                aria-label="Account menu"
+                :aria-expanded="acctDropdownIsOpen"
+                aria-haspopup="true"
+                :aria-controls="accountMenuPanelId"
+                @click="toggleAccountMenu"
+                @keydown="onTriggerKeydown"
+              >
+                <EGUserDisplay :initials="userStore.currentUserInitials" aria-hidden="true" />
+              </button>
+            </UTooltip>
 
             <div
               v-if="acctDropdownIsOpen"
@@ -279,7 +288,6 @@
                   aria-hidden="true"
                 />
                 Your profile
-                <UIcon name="i-heroicons-chevron-right" class="text-muted ml-auto h-4 w-4" aria-hidden="true" />
               </button>
 
               <button
@@ -293,7 +301,6 @@
                   aria-hidden="true"
                 />
                 {{ orgsAndLabsRow.label }}
-                <UIcon name="i-heroicons-chevron-right" class="text-muted ml-auto h-4 w-4" aria-hidden="true" />
               </button>
 
               <div class="border-stroke-light my-2 border-t" />
