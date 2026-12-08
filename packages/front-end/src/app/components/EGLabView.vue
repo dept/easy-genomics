@@ -30,6 +30,7 @@
   import { TableSort } from './EGTable.vue';
   import { ensureLabInActiveOrg } from '@FE/utils/ensure-lab-in-active-org';
   import { isLaboratoryRunOwnedByUser } from '@FE/utils/laboratory-run-ownership';
+  import { pipelineRunsIncludeVersion } from '@FE/utils/pipeline-runs-table';
   import { canDeletePrivateOmicsWorkflow } from '@FE/utils/omics-workflow-ownership';
 
   const props = defineProps<{
@@ -301,17 +302,6 @@
    */
   const locallyCancelledRunIds = ref<Set<string>>(new Set());
 
-  const runsTableColumns = [
-    { key: 'RunName', label: 'Run Name', sortable: true },
-    { key: 'WorkflowName', label: 'Workflow name', sortable: true },
-    { key: 'CreatedAt', label: 'Created At', sortable: true },
-    { key: 'lastUpdated', label: 'Last Updated', sortable: true },
-    { key: 'Status', label: 'Status', sortable: true, class: 'w-32', rowClass: 'w-32' },
-    { key: 'WorkflowVersionName', label: 'Workflow version', sortable: true },
-    { key: 'Owner', label: 'Owner', sortable: true },
-    { key: 'actions', label: 'Actions' },
-  ];
-
   const runsTableSort = ref<TableSort>({ column: 'CreatedAt', direction: 'desc' });
 
   const runsTableFilterMyRunsOnly = ref<boolean>(false);
@@ -375,6 +365,20 @@
         ? { ...run, Status: 'CANCELLED' }
         : run,
     );
+  });
+
+  const runsTableColumns = computed(() => {
+    const showVersion = pipelineRunsIncludeVersion(filteredRunsTableItems.value);
+    return [
+      { key: 'RunName', label: 'Run Name', sortable: true },
+      { key: 'WorkflowName', label: 'Workflow', sortable: true },
+      { key: 'CreatedAt', label: 'Created At', sortable: true },
+      { key: 'lastUpdated', label: 'Last updated', sortable: true },
+      { key: 'Status', label: 'Status', sortable: true, class: 'w-32', rowClass: 'w-32' },
+      ...(showVersion ? [{ key: 'WorkflowVersionName', label: 'Version', sortable: true }] : []),
+      { key: 'Owner', label: 'Owner', sortable: true },
+      { key: 'actions', label: 'Actions' },
+    ];
   });
 
   // fetch the runs any time any of the inputs change; apply "My runs only" client-side
@@ -1213,7 +1217,9 @@
       </template>
 
       <template #Owner-data="{ row: run }">
-        <div class="text-body text-sm font-medium">{{ run.Owner }}</div>
+        <div class="text-body max-w-full truncate text-sm font-medium" :title="run.Owner || undefined">
+          {{ run.Owner }}
+        </div>
       </template>
 
       <template #actions-data="{ row }">
