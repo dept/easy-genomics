@@ -1,6 +1,6 @@
 <script setup lang="ts">
   import { LaboratoryRun } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/laboratory-run';
-  import { getTime } from '@FE/utils/date-time';
+  import { formatCompactDateTime } from '@FE/utils/date-time';
 
   const props = defineProps<{
     run: LaboratoryRun;
@@ -98,7 +98,7 @@
         </div>
         <div class="min-w-[92px]">
           <dt class="text-muted mb-0.5 text-xs">Started</dt>
-          <dd class="text-body m-0 text-sm font-medium">{{ getTime(run.CreatedAt) || '—' }}</dd>
+          <dd class="text-body m-0 text-sm font-medium">{{ formatCompactDateTime(run.CreatedAt) || '—' }}</dd>
         </div>
         <div class="min-w-[92px]">
           <dt class="text-muted mb-0.5 text-xs">Owner</dt>

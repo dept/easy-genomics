@@ -913,12 +913,15 @@
         </template>
 
         <template #CreatedAt-data="{ row: run }">
-          <div class="text-body text-sm font-medium">{{ getDate(run.CreatedAt) }}</div>
-          <div class="text-muted text-xs">{{ getTime(run.CreatedAt) }}</div>
+          <div class="text-body text-sm font-medium" :title="formatCompactDateTime(run.CreatedAt) || undefined">
+            {{ formatRelativeDateTime(run.CreatedAt) }}
+          </div>
         </template>
 
         <template #lastUpdated-data="{ row: run }">
-          <div class="text-body text-sm font-medium">{{ formatRelativeDateTime(run.lastUpdated) }}</div>
+          <div class="text-body text-sm font-medium" :title="formatCompactDateTime(run.lastUpdated) || undefined">
+            {{ formatRelativeDateTime(run.lastUpdated) }}
+          </div>
         </template>
 
         <template #Status-data="{ row: run }">

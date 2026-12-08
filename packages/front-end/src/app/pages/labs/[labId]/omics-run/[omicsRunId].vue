@@ -1,5 +1,5 @@
 <script setup lang="ts">
-  import { getDate, getTime } from '@FE/utils/date-time';
+  import { formatCompactDateTime } from '@FE/utils/date-time';
   import { useRunStore } from '@FE/stores';
   import { RunListItem as OmicsRun } from '@aws-sdk/client-omics';
 
@@ -33,21 +33,11 @@
 
   usePageTitle(() => (omicsRun.value?.name ? omicsRun.value.name : 'HealthOmics run'));
 
-  const createdDateTime = computed(() => {
-    const createdDate = getDate(omicsRun.value?.creationTime as unknown as string);
-    const createdTime = getTime(omicsRun.value?.creationTime as unknown as string);
-    return createdDate && createdTime ? `${createdTime} ⋅ ${createdDate}` : '—';
-  });
-  const startedDateTime = computed(() => {
-    const startedDate = getDate(omicsRun.value?.startTime as unknown as string);
-    const startedTime = getTime(omicsRun.value?.startTime as unknown as string);
-    return startedDate && startedTime ? `${startedTime} ⋅ ${startedDate}` : '—';
-  });
-  const stoppedDateTime = computed(() => {
-    const stoppedDate = getDate(omicsRun.value?.stopTime as unknown as string);
-    const stoppedTime = getTime(omicsRun.value?.stopTime as unknown as string);
-    return stoppedDate && stoppedTime ? `${stoppedTime} ⋅ ${stoppedDate}` : '—';
-  });
+  const createdDateTime = computed(
+    () => formatCompactDateTime(omicsRun.value?.creationTime as unknown as string) ?? '—',
+  );
+  const startedDateTime = computed(() => formatCompactDateTime(omicsRun.value?.startTime as unknown as string) ?? '—');
+  const stoppedDateTime = computed(() => formatCompactDateTime(omicsRun.value?.stopTime as unknown as string) ?? '—');
 
   onMounted(() => {
     const queryTab = $route.query.tab as string;
