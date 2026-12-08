@@ -31,6 +31,13 @@ export default function useUser() {
     return '???';
   }
 
+  /** The name line already is the email, so a second email line would repeat it. */
+  function emailRepeatsName(name: string | null | undefined, email: string | null | undefined): boolean {
+    const shownName = name?.trim().toLowerCase();
+    const shownEmail = email?.trim().toLowerCase();
+    return !!shownName && !!shownEmail && shownName === shownEmail;
+  }
+
   /**
    * Returns the display initials of a user
    */
@@ -193,6 +200,7 @@ export default function useUser() {
 
   return {
     displayName,
+    emailRepeatsName,
     initials,
     labsCount,
     invite,
