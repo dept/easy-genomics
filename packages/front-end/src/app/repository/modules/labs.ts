@@ -366,6 +366,20 @@ class LabsModule extends HttpFactory {
     return res;
   }
 
+  /** Every lab membership in an organization, used to count users per lab. */
+  async listLabUsersByOrgId(orgId: string): Promise<LaboratoryUser[]> {
+    const res = await this.call<LaboratoryUser[]>(
+      'GET',
+      `/laboratory/user/list-laboratory-users?organizationId=${encodeURIComponent(orgId)}`,
+    );
+
+    if (!res) {
+      throw new Error('Failed to retrieve Laboratory users');
+    }
+
+    return res;
+  }
+
   /**
    * Update the calling user's own notification preference for a Laboratory.
    * Self-service only: the backend resolves the caller's UserId from their auth token,

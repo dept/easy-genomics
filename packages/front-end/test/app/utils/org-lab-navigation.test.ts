@@ -5,6 +5,8 @@ import {
   buildLabPickerRows,
   buildOrgPickerRows,
   contextChipText,
+  countActiveUsersByLab,
+  countGrantedWorkflowsForLab,
   labRowsState,
   orgsYouCanOpen,
 } from '../../../src/app/utils/org-lab-navigation';
@@ -95,6 +97,43 @@ describe('buildLabPickerRows', () => {
     });
 
     expect(rows[0]).toMatchObject({ actionLabel: 'Select lab', isCurrent: false, showSettings: false });
+  });
+});
+
+describe('countActiveUsersByLab', () => {
+  it('counts active memberships and ignores inactive ones', () => {
+    expect(
+      countActiveUsersByLab([
+        { LaboratoryId: 'l1', Status: 'Active' },
+        { LaboratoryId: 'l1', Status: 'Inactive' },
+        { LaboratoryId: 'l2', Status: 'Active' },
+      ]),
+    ).toEqual({ l1: 1, l2: 1 });
+  });
+});
+
+describe('countGrantedWorkflowsForLab', () => {
+  const catalog = [
+    { platform: 'HealthOmics', workflowId: 'w1' },
+    { platform: 'Seqera', workflowId: 'p1' },
+  ];
+
+  it('counts explicit allows when new workflows are off', () => {
+    expect(
+      countGrantedWorkflowsForLab({ LaboratoryId: 'l1' }, catalog, [
+        { LaboratoryId: 'l1', WorkflowKey: 'HEALTH_OMICS#w1', Effect: 'ALLOW' },
+        { LaboratoryId: 'l2', WorkflowKey: 'SEQERA#p1', Effect: 'ALLOW' },
+      ]),
+    ).toBe(1);
+  });
+
+  it('counts the catalog minus denies when new workflows are on', () => {
+    expect(
+      countGrantedWorkflowsForLab({ LaboratoryId: 'l1', EnableNewWorkflowsByDefault: true }, catalog, [
+        { LaboratoryId: 'l1', WorkflowKey: 'SEQERA#p1', Effect: 'DENY' },
+        { LaboratoryId: 'l1', WorkflowKey: 'not-a-key' },
+      ]),
+    ).toBe(1);
   });
 });
 

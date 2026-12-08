@@ -1,6 +1,7 @@
 import type { Laboratory } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/laboratory';
 import type { Organization } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/organization';
 import type { OrganizationAccess } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/user';
+import { parseWorkflowAccessSortKey } from '@easy-genomics/shared-lib/src/app/utils/laboratory-workflow-access-key';
 
 export type OrgPickerRow = {
   orgId: string;
@@ -74,6 +75,47 @@ export function buildLabPickerRows(
         showSettings: opts.canOpenSettings,
       };
     });
+}
+
+/** Active memberships per lab. Inactive rows are people who no longer have access. */
+export function countActiveUsersByLab(users: { LaboratoryId: string; Status: string }[]): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const user of users) {
+    if (user.Status !== 'Active') continue;
+    counts[user.LaboratoryId] = (counts[user.LaboratoryId] ?? 0) + 1;
+  }
+  return counts;
+}
+
+/**
+ * Workflows this lab can run, matching the org workflow-access page:
+ * default-on labs get the catalog minus DENY rows; other labs get explicit ALLOW rows.
+ */
+export function countGrantedWorkflowsForLab(
+  lab: { LaboratoryId: string; EnableNewWorkflowsByDefault?: boolean },
+  catalog: { platform: string; workflowId: string }[],
+  assignments: { LaboratoryId: string; WorkflowKey: string; Effect?: string }[],
+): number {
+  const allow = new Set<string>();
+  const deny = new Set<string>();
+  for (const assignment of assignments) {
+    if (assignment.LaboratoryId !== lab.LaboratoryId) continue;
+    const parsed = parseWorkflowAccessSortKey(assignment.WorkflowKey);
+    if (!parsed) continue;
+    const key = `${parsed.platform}::${parsed.workflowId}`;
+    if (assignment.Effect === 'DENY') deny.add(key);
+    else allow.add(key);
+  }
+
+  const defaultOn = lab.EnableNewWorkflowsByDefault === true;
+  let count = 0;
+  for (const row of catalog) {
+    const platform = row.platform === 'HealthOmics' ? 'HEALTH_OMICS' : row.platform === 'Seqera' ? 'SEQERA' : null;
+    if (!platform) continue;
+    const key = `${platform}::${row.workflowId}`;
+    if (defaultOn ? !deny.has(key) : allow.has(key)) count++;
+  }
+  return count;
 }
 
 export function labRowsState(opts: { isLoading: boolean; hasFailed: boolean; labCount: number }): LabRowsState {
