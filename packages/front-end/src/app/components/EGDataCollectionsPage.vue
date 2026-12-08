@@ -474,7 +474,7 @@
           v-model:active-tab="activeTab"
           class="shrink-0"
           :collection-count="sequenceCollections.length"
-          :sample-count="samples.length"
+          :sample-count="loading && samples.length === 0 ? null : samples.length"
           :file-count="fileCount"
         />
 

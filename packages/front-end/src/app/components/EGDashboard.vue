@@ -402,6 +402,13 @@
     });
   }
 
+  function viewWorkflows() {
+    $router.push({
+      path: `/labs/${props.labId}`,
+      query: { ...$route.query, tab: 'HealthOmics Workflows' },
+    });
+  }
+
   const recentRunsTableColumns = [
     { key: 'RunName', label: 'Run Name', sortable: true },
     { key: 'WorkflowName', label: 'Workflow', sortable: true },
@@ -822,7 +829,17 @@
         <p class="text-muted text-sm">Quick launch your most used workflows.</p>
       </div>
 
+      <p v-if="!uiStore.isRequestPending('loadDashboardData') && displayedFavouriteWorkflows.length === 0" class="text-sm">
+        <button
+          type="button"
+          class="text-primary hover:text-primary-dark focus-visible:outline-primary-500 font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+          @click="viewWorkflows"
+        >
+          Star a workflow to pin it here
+        </button>
+      </p>
       <EGTable
+        v-else
         narrow-run-and-favourite-columns
         :table-data="displayedFavouriteWorkflows"
         :columns="favouriteWorkflowsTableColumns"
@@ -861,9 +878,6 @@
           </button>
         </template>
 
-        <template #empty-state>
-          <div class="text-muted flex h-24 items-center justify-center font-normal">No favorite workflows yet</div>
-        </template>
       </EGTable>
     </section>
 

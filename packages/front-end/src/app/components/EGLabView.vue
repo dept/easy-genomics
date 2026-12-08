@@ -57,6 +57,15 @@
   const labUsers = ref<LabUser[]>([]);
   const seqeraPipelines = computed<SeqeraPipeline[]>(() => seqeraPipelinesStore.pipelinesForLab(props.labId));
   const omicsWorkflows = computed<LabOmicsWorkflow[]>(() => omicsWorkflowsStore.workflowsForLab(props.labId));
+  const workflowsSearchQuery = ref('');
+  const filteredOmicsWorkflows = computed<LabOmicsWorkflow[]>(() => {
+    const query = workflowsSearchQuery.value.trim().toLowerCase();
+    if (!query) return omicsWorkflows.value;
+    return omicsWorkflows.value.filter((workflow) => {
+      const source = workflow.source === 'SHARED' ? 'shared' : 'private';
+      return `${workflow.name ?? ''} ${workflow.description ?? ''} ${source}`.toLowerCase().includes(query);
+    });
+  });
   const canAddUsers = computed<boolean>(() => userStore.canAddLabUsers(props.labId));
   const canCreateOmicsWorkflows = computed<boolean>(() => userStore.canEditLabUsers(props.labId));
   const workflowToDelete = ref<LabOmicsWorkflow | null>(null);
@@ -846,6 +855,10 @@
     runsSearchQuery.value = newVal;
   }
 
+  function updateWorkflowsSearchQuery(newVal: string) {
+    workflowsSearchQuery.value = newVal;
+  }
+
   async function handleUserAddedToLab() {
     await getLabUsers();
   }
@@ -1284,9 +1297,18 @@
     class="omics-workflows-table"
   >
     <h2 class="sr-only">HealthOmics workflows</h2>
+    <div class="mb-6">
+      <EGSearchInput
+        label="Search workflows"
+        placeholder="Search workflows"
+        :disabled="useUiStore().anyRequestPending(['loadLabData', 'getOmicsWorkflows'])"
+        class="w-full max-w-[408px]"
+        @input-event="updateWorkflowsSearchQuery"
+      />
+    </div>
     <EGTable
       :row-click-action="viewRunOmicsWorkflow"
-      :table-data="omicsWorkflows"
+      :table-data="filteredOmicsWorkflows"
       :columns="omicsWorkflowsTableColumns"
       :is-loading="useUiStore().anyRequestPending(['loadLabData', 'getOmicsWorkflows'])"
       :show-pagination="!useUiStore().anyRequestPending(['loadLabData', 'getOmicsWorkflows'])"
@@ -1359,7 +1381,11 @@
 
       <template #empty-state>
         <div class="text-muted flex h-24 items-center justify-center font-normal">
-          There are no Workflows assigned to this Lab
+          {{
+            workflowsSearchQuery.trim()
+              ? 'No workflows match your search'
+              : 'There are no Workflows assigned to this Lab'
+          }}
         </div>
       </template>
     </EGTable>
