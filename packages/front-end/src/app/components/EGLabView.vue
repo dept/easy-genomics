@@ -27,6 +27,7 @@
   import { FavouriteWorkflow } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/user';
   import EGDataCollectionsPage from '@FE/components/EGDataCollectionsPage.vue';
   import type { DataCollectionsTab } from '@FE/components/EGDataCollectionsTabBar.vue';
+  import { labSectionNavItems } from '@FE/utils/lab-section-nav';
   import { TableSort } from './EGTable.vue';
   import { ensureLabInActiveOrg } from '@FE/utils/ensure-lab-in-active-org';
   import { isLaboratoryRunOwnedByUser } from '@FE/utils/laboratory-run-ownership';
@@ -162,39 +163,16 @@
 
   // Page Tabs
 
-  const tabItems = computed<{ key: string; label: string; icon: string; dividerBefore?: boolean }[]>(() => {
-    const dashboardTab = { key: 'dashboard', label: 'Dashboard', icon: 'i-heroicons-squares-2x2' };
-    const runsTab = { key: 'runs', label: 'Pipeline Runs', icon: 'i-heroicons-clock' };
-    const seqeraPipelinesTab = { key: 'seqeraPipelines', label: 'Seqera Pipelines', icon: 'i-heroicons-command-line' };
-    const omicsWorkflowsTab = { key: 'omicsWorkflows', label: 'HealthOmics Workflows', icon: 'i-heroicons-beaker' };
-    const dataCollectionsTab = {
-      key: 'dataCollections',
-      label: 'Data Collections',
-      icon: 'i-heroicons-rectangle-stack',
-    };
-    const storageTab = { key: 'storage', label: 'Storage', icon: 'i-heroicons-circle-stack' };
-    const usersTab = { key: 'users', label: 'Users', icon: 'i-heroicons-users' };
-    const detailsTab = { key: 'details', label: 'Settings', icon: 'i-heroicons-cog-6-tooth' };
-
-    const seqeraAvailable = lab.value?.NextFlowTowerEnabled && !missingPAT.value;
-    const omicsAvailable = lab.value?.AwsHealthOmicsEnabled;
-
-    const items = [];
-
-    if (!props.superuser) {
-      items.push(dashboardTab);
-      if (seqeraAvailable || omicsAvailable) items.push(runsTab);
-      if (seqeraAvailable) items.push(seqeraPipelinesTab);
-      if (omicsAvailable) items.push(omicsWorkflowsTab);
-    }
-    items.push(dataCollectionsTab);
-    items.push({ ...usersTab, dividerBefore: items.length > 0 });
-    // Lab managers, org admins, and system admins (superuser lab view from Manage).
-    if (props.superuser || userStore.canEditLabUsers(props.labId)) items.push(storageTab);
-    if (!userStore.isSuperuser && userStore.canEditLabDetails()) items.push(detailsTab);
-
-    return items;
-  });
+  const tabItems = computed(() =>
+    labSectionNavItems({
+      isSuperuser: props.superuser,
+      seqeraAvailable: Boolean(lab.value?.NextFlowTowerEnabled && !missingPAT.value),
+      omicsAvailable: Boolean(lab.value?.AwsHealthOmicsEnabled),
+      // Lab managers, org admins, and system admins (superuser lab view from Manage).
+      showStorage: props.superuser || userStore.canEditLabUsers(props.labId),
+      showSettings: !userStore.isSuperuser && userStore.canEditLabDetails(),
+    }),
+  );
 
   usePageTitle(() => {
     const base = labName.value ? labName.value : 'Lab';

@@ -332,6 +332,9 @@
 
 <style scoped lang="scss">
   header {
+    position: sticky;
+    top: 0;
+    z-index: 40;
     background-color: white;
     width: 100%;
     height: var(--header-height);
