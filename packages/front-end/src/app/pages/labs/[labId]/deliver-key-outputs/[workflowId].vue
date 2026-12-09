@@ -16,7 +16,6 @@
   const uiStore = useUiStore();
   const userStore = useUserStore();
   const keyOutputsStore = useWorkflowKeyOutputsStore();
-  const { labTab } = useLabBreadcrumbs(labId);
 
   if (!userStore.canViewLab(labId)) {
     $router.push('/labs');
@@ -28,8 +27,6 @@
   const pageReady = ref(false);
 
   onBeforeMount(async () => {
-    uiStore.setSidebarVisible(true);
-
     try {
       uiStore.setRequestPending('loadLabData');
       try {
@@ -62,10 +59,6 @@
     }
   });
 
-  onBeforeUnmount(() => {
-    uiStore.setSidebarVisible(false);
-  });
-
   const lab = computed(() => labsStore.labs[labId] ?? null);
   const labName = computed<string>(() => lab.value?.Name || '');
   const workflow = computed(() => omicsWorkflowsStore.workflows[workflowId]);
@@ -85,48 +78,7 @@
       }),
   );
 
-  const sidebarItems = computed(() => {
-    const dashboardTab = { key: 'dashboard', label: 'Dashboard', icon: 'i-heroicons-squares-2x2' };
-    const runsTab = { key: 'runs', label: 'Pipeline Runs', icon: 'i-heroicons-clock' };
-    const seqeraPipelinesTab = { key: 'seqeraPipelines', label: 'Seqera Pipelines', icon: 'i-heroicons-command-line' };
-    const omicsWorkflowsTab = { key: 'omicsWorkflows', label: 'HealthOmics Workflows', icon: 'i-heroicons-beaker' };
-    const dataCollectionsTab = {
-      key: 'dataCollections',
-      label: 'Data Collections',
-      icon: 'i-heroicons-rectangle-stack',
-    };
-    const usersTab = { key: 'users', label: 'Users', icon: 'i-heroicons-users' };
-    const detailsTab = { key: 'details', label: 'Settings', icon: 'i-heroicons-cog-6-tooth' };
-
-    const seqeraAvailable = Boolean(lab.value?.NextFlowTowerEnabled);
-    const omicsAvailable = Boolean(lab.value?.AwsHealthOmicsEnabled);
-    const items = [];
-
-    if (!userStore.isSuperuser) {
-      items.push(dashboardTab);
-      if (seqeraAvailable || omicsAvailable) items.push(runsTab);
-      if (seqeraAvailable) items.push(seqeraPipelinesTab);
-      if (omicsAvailable) items.push(omicsWorkflowsTab);
-    }
-    items.push(dataCollectionsTab);
-    items.push({ ...usersTab, dividerBefore: items.length > 0 });
-    if (!userStore.isSuperuser && userStore.canEditLabDetails()) items.push(detailsTab);
-
-    return items;
-  });
-
-  const sidebarIndex = computed(() => {
-    const index = sidebarItems.value.findIndex((item) => item.key === 'omicsWorkflows');
-    return index >= 0 ? index : 0;
-  });
-
   usePageTitle(() => `${workflowTitle.value} — ${labName.value || 'Lab'}`);
-
-  function handleSidebarChange(index: number) {
-    const item = sidebarItems.value[index];
-    if (!item) return;
-    $router.push(labTab(item.label));
-  }
 
   function runWorkflow() {
     $router.push({
@@ -154,20 +106,11 @@
 </script>
 
 <template>
-  <EGSidebarNav
-    v-if="lab"
-    aria-label="Lab sections"
-    :items="sidebarItems"
-    :model-value="sidebarIndex"
-    @update:model-value="handleSidebarChange"
-  />
+  <EGLabSidebar :lab-id="labId" active-key="omicsWorkflows" />
 
   <EGPageHeader
     :title="workflowTitle"
     :show-back="false"
-    show-org-breadcrumb
-    show-lab-breadcrumb
-    :breadcrumbs="[{ label: 'HealthOmics Workflows', to: labTab('HealthOmics Workflows') }, workflowTitle]"
     :is-loading="isLoading && !workflowTitle"
   >
     <template #titleSuffix>

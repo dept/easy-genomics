@@ -653,3 +653,26 @@ Not run in this change. To verify on a lab with Data Collections:
 - [ ] **Confirmation** — the dialog says unlinked files may be deleted by the nightly sweep and cannot be recovered. It
       does not say a sample Permanent flag still protects the files.
 
+---
+
+## Sticky lab sidebar (EGV-431)
+
+Nested lab pages keep the lab section sidebar. Arrow keys move between those links without leaving the page. Enter,
+Space, or a click navigates. The content gutter follows the route, including an organization page and an admin lab page.
+
+### Automated checks
+
+- `packages/front-end/test/app/utils/lab-section-nav.test.ts` covers the admin lab route, `/labs/create/` with a trailing
+  slash, an organization page, and a lab with only one platform enabled.
+
+### Manual steps
+
+Checked on 9 Dec 2026 on localhost, signed in as the QA admin, Post migration sample Lab, run `quick_run5`.
+
+- [x] **Sidebar, no Back** — the run page shows the lab sections. No Back control.
+- [x] **Arrow keys stay** — Down from Pipeline Runs moved focus to HealthOmics Workflows. The run page stayed open and no
+      dialog appeared. Pipeline Runs stayed the selected section.
+- [x] **Enter navigates** — Enter on HealthOmics Workflows opened that lab section.
+- [x] **Click navigates** — from the run page, clicking Pipeline Runs opened that lab section.
+- [x] **Lab page arrows** — on the lab page, Down still switches the section. Up, Home, End, and Space were not pressed.
+

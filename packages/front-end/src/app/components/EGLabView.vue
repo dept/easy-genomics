@@ -135,7 +135,6 @@
 
   onMounted(async () => {
     setTabIndex();
-    uiStore.setSidebarVisible(true);
 
     if (intervalId) {
       clearTimeout(intervalId);
@@ -157,44 +156,11 @@
     if (intervalId) {
       clearTimeout(intervalId);
     }
-    uiStore.setSidebarVisible(false);
   });
 
   // Page Tabs
 
-  const tabItems = computed<{ key: string; label: string; icon: string; dividerBefore?: boolean }[]>(() => {
-    const dashboardTab = { key: 'dashboard', label: 'Dashboard', icon: 'i-heroicons-squares-2x2' };
-    const runsTab = { key: 'runs', label: 'Pipeline Runs', icon: 'i-heroicons-clock' };
-    const seqeraPipelinesTab = { key: 'seqeraPipelines', label: 'Seqera Pipelines', icon: 'i-heroicons-command-line' };
-    const omicsWorkflowsTab = { key: 'omicsWorkflows', label: 'HealthOmics Workflows', icon: 'i-heroicons-beaker' };
-    const dataCollectionsTab = {
-      key: 'dataCollections',
-      label: 'Data Collections',
-      icon: 'i-heroicons-rectangle-stack',
-    };
-    const storageTab = { key: 'storage', label: 'Storage', icon: 'i-heroicons-circle-stack' };
-    const usersTab = { key: 'users', label: 'Users', icon: 'i-heroicons-users' };
-    const detailsTab = { key: 'details', label: 'Settings', icon: 'i-heroicons-cog-6-tooth' };
-
-    const seqeraAvailable = lab.value?.NextFlowTowerEnabled && !missingPAT.value;
-    const omicsAvailable = lab.value?.AwsHealthOmicsEnabled;
-
-    const items = [];
-
-    if (!props.superuser) {
-      items.push(dashboardTab);
-      if (seqeraAvailable || omicsAvailable) items.push(runsTab);
-      if (seqeraAvailable) items.push(seqeraPipelinesTab);
-      if (omicsAvailable) items.push(omicsWorkflowsTab);
-    }
-    items.push(dataCollectionsTab);
-    items.push({ ...usersTab, dividerBefore: items.length > 0 });
-    // Lab managers, org admins, and system admins (superuser lab view from Manage).
-    if (props.superuser || userStore.canEditLabUsers(props.labId)) items.push(storageTab);
-    if (!userStore.isSuperuser && userStore.canEditLabDetails()) items.push(detailsTab);
-
-    return items;
-  });
+  const { items: tabItems } = useLabSectionNav(() => props.labId);
 
   usePageTitle(() => {
     const base = labName.value ? labName.value : 'Lab';

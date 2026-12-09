@@ -64,7 +64,6 @@ interface UiStoreState {
   pendingRequests: Set<string>;
   previousPageRoute: string;
   remountAppKey: number;
-  hasSidebar: boolean;
   sidebarCollapsed: boolean;
   /** True while an intentional logout is in progress; suppresses auth/lab error toasts. */
   isLoggingOut: boolean;
@@ -74,7 +73,6 @@ const initialState = (): UiStoreState => ({
   pendingRequests: new Set<string>(),
   previousPageRoute: '',
   remountAppKey: 0,
-  hasSidebar: false,
   sidebarCollapsed: false,
   isLoggingOut: false,
 });
@@ -119,10 +117,6 @@ const useUiStore = defineStore('uiStore', {
 
     incrementRemountAppKey() {
       this.remountAppKey++;
-    },
-
-    setSidebarVisible(visible: boolean) {
-      this.hasSidebar = visible;
     },
 
     toggleSidebarCollapsed() {
