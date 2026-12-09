@@ -19,11 +19,18 @@
       calloutDescription?: string;
       /** Icon shown inside the callout badge. */
       calloutIcon?: string;
+      /**
+       * Arrow keys, Home, and End only move focus. Enter, Space, and click select.
+       * Use this when selecting an item navigates away, so a keyboard user can move
+       * between sections without leaving the page.
+       */
+      manualActivation?: boolean;
     }>(),
     {
       ariaLabel: 'Section navigation',
       variant: 'light',
       calloutIcon: 'i-heroicons-building-office-2',
+      manualActivation: false,
     },
   );
 
@@ -38,6 +45,20 @@
   // Holds a reference to each tab button so keyboard navigation can move focus
   // between them (required by the ARIA tabs pattern / roving tabindex).
   const tabRefs = ref<(HTMLButtonElement | null)[]>([]);
+  // Roving tabindex while arrows have moved focus but not selected a section.
+  const focusedIndex = ref<number | null>(null);
+
+  watch(
+    () => props.modelValue,
+    () => {
+      focusedIndex.value = null;
+    },
+  );
+
+  function tabStop(index: number) {
+    const current = props.manualActivation ? (focusedIndex.value ?? props.modelValue) : props.modelValue;
+    return current === index ? 0 : -1;
+  }
 
   function setTabRef(el: Element | null, index: number) {
     tabRefs.value[index] = (el as HTMLButtonElement) ?? null;
@@ -71,6 +92,7 @@
   }
 
   function onTabClick(index: number) {
+    focusedIndex.value = null;
     select(index);
     focusPanel(index);
   }
@@ -79,8 +101,9 @@
     uiStore.toggleSidebarCollapsed();
   }
 
-  // WAI-ARIA tabs with automatic activation: arrow keys move between tabs (wrapping),
-  // Home/End jump to first/last. Click moves focus into the matching panel without scrolling.
+  // Automatic activation selects as focus moves. Manual activation only moves focus;
+  // Enter, Space, and click select. Home/End jump to first/last. Click moves focus
+  // into the matching panel without scrolling.
   function onKeydown(event: KeyboardEvent, index: number) {
     const lastIndex = props.items.length - 1;
     if (lastIndex < 0) return;
@@ -107,6 +130,11 @@
     }
 
     event.preventDefault();
+    if (props.manualActivation) {
+      focusedIndex.value = nextIndex;
+      focusTab(nextIndex);
+      return;
+    }
     if (nextIndex !== props.modelValue) {
       select(nextIndex);
     }
@@ -167,7 +195,7 @@
             :id="tabId(item.key)"
             :aria-controls="panelId(item.key)"
             :aria-selected="modelValue === index"
-            :tabindex="modelValue === index ? 0 : -1"
+            :tabindex="tabStop(index)"
             @click="onTabClick(index)"
             @keydown="onKeydown($event, index)"
             class="focus-visible:outline-primary-500 flex w-full items-center justify-center rounded-lg px-2 py-2.5 font-serif text-sm transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
@@ -185,7 +213,7 @@
           :id="tabId(item.key)"
           :aria-controls="panelId(item.key)"
           :aria-selected="modelValue === index"
-          :tabindex="modelValue === index ? 0 : -1"
+          :tabindex="tabStop(index)"
           @click="onTabClick(index)"
           @keydown="onKeydown($event, index)"
           class="focus-visible:outline-primary-500 flex w-full items-center gap-3 rounded-lg px-2 py-2.5 text-left font-serif text-sm transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"

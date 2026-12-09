@@ -49,9 +49,20 @@ export function labSectionNavItems(opts: {
   return items;
 }
 
+function pathnameOf(path: string): string {
+  return path.replace(/\/+$/, '') || '/';
+}
+
 /** True for a lab workspace route, including nested run and workflow pages. */
 export function isLabWorkspacePath(path: string): boolean {
-  const pathname = path.split('?')[0] ?? '';
+  const pathname = pathnameOf(path);
   if (/\/labs\/create$/.test(pathname)) return false;
   return /\/labs\/[^/]+/.test(pathname);
+}
+
+/** True for an organization page that renders the org sidebar. Lab pages under an org are not included. */
+export function isOrgWorkspacePath(path: string): boolean {
+  const pathname = pathnameOf(path);
+  if (pathname === '/admin/orgs/create') return false;
+  return /^\/orgs\/[^/]+$/.test(pathname) || /^\/admin\/orgs\/[^/]+$/.test(pathname);
 }

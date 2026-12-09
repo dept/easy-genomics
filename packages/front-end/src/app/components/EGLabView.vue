@@ -27,7 +27,6 @@
   import { FavouriteWorkflow } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/user';
   import EGDataCollectionsPage from '@FE/components/EGDataCollectionsPage.vue';
   import type { DataCollectionsTab } from '@FE/components/EGDataCollectionsTabBar.vue';
-  import { labSectionNavItems } from '@FE/utils/lab-section-nav';
   import { TableSort } from './EGTable.vue';
   import { ensureLabInActiveOrg } from '@FE/utils/ensure-lab-in-active-org';
   import { isLaboratoryRunOwnedByUser } from '@FE/utils/laboratory-run-ownership';
@@ -136,7 +135,6 @@
 
   onMounted(async () => {
     setTabIndex();
-    uiStore.setSidebarVisible(true);
 
     if (intervalId) {
       clearTimeout(intervalId);
@@ -158,21 +156,11 @@
     if (intervalId) {
       clearTimeout(intervalId);
     }
-    uiStore.setSidebarVisible(false);
   });
 
   // Page Tabs
 
-  const tabItems = computed(() =>
-    labSectionNavItems({
-      isSuperuser: props.superuser,
-      seqeraAvailable: Boolean(lab.value?.NextFlowTowerEnabled && !missingPAT.value),
-      omicsAvailable: Boolean(lab.value?.AwsHealthOmicsEnabled),
-      // Lab managers, org admins, and system admins (superuser lab view from Manage).
-      showStorage: props.superuser || userStore.canEditLabUsers(props.labId),
-      showSettings: !userStore.isSuperuser && userStore.canEditLabDetails(),
-    }),
-  );
+  const { items: tabItems } = useLabSectionNav(() => props.labId);
 
   usePageTitle(() => {
     const base = labName.value ? labName.value : 'Lab';
