@@ -246,11 +246,17 @@ export class EasyGenomicsNestedStack extends NestedStack {
 
     // Constructed ahead of `setupIamPolicies()` (rather than alongside `this.ses` below) because
     // that method's IAM policy statement reads `this.orgEmailAssetsBucket.bucket.bucketArn`.
+    // S3 bucket names are global across every AWS account, so the account ID keeps two deployments
+    // that share a namePrefix (same envType and envName) from claiming the same name.
+    const orgEmailAssetsBucketName = `${this.props.env.account!}-${this.props.namePrefix}-org-email-assets-bucket`;
+    if (orgEmailAssetsBucketName.length > 63) {
+      throw new Error(`S3 Bucket Name: "${orgEmailAssetsBucketName}" is too long`);
+    }
     this.orgEmailAssetsBucket = new OrgEmailAssetsBucketConstruct(
       this,
       `${this.props.constructNamespace}-org-email-assets`,
       {
-        bucketName: `${this.props.namePrefix}-org-email-assets-bucket`,
+        bucketName: orgEmailAssetsBucketName,
         envType: this.props.envType,
         appDomainName: this.props.appDomainName,
       },

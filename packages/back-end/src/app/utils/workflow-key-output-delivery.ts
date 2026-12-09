@@ -35,6 +35,8 @@ export function isPlatformKeyOutputDeliveryBucket(bucket: string): boolean {
   const normalized = bucket.toLowerCase();
   const namePrefix = process.env.NAME_PREFIX?.trim().toLowerCase();
   if (namePrefix && normalized === `${namePrefix}-org-email-assets-bucket`) return true;
+  const accountId = process.env.ACCOUNT_ID?.trim();
+  if (namePrefix && accountId && normalized === `${accountId}-${namePrefix}-org-email-assets-bucket`) return true;
   const configured = process.env.ORG_EMAIL_ASSETS_BUCKET_NAME?.trim().toLowerCase();
   return Boolean(configured && normalized === configured);
 }

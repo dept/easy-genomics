@@ -158,6 +158,38 @@ describe('EasyGenomicsNestedStack environment wiring', () => {
     expect(lambdaProps.environment.NAME_PREFIX).toBe('easy-genomics');
   });
 
+  it('names the org-email-assets bucket after the account and name prefix', () => {
+    // S3 names are global: a name built only from namePrefix collides with any other account that
+    // deploys the same envType/envName.
+    const app = new App();
+    const parentStack = new Stack(app, 'parent-stack');
+    const nestedStack = new EasyGenomicsNestedStack(parentStack, 'easy-genomics-test-stack', createProps());
+
+    Template.fromStack(nestedStack).hasResourceProperties('AWS::S3::Bucket', {
+      BucketName: '123456789012-easy-genomics-org-email-assets-bucket',
+    });
+  });
+
+  it('refuses a name prefix that makes the org-email-assets bucket name longer than 63 characters', () => {
+    const app = new App();
+    const parentStack = new Stack(app, 'parent-stack');
+    const namePrefix = 'x'.repeat(30);
+    const baseProps = createProps();
+    // The stack looks up `${namePrefix}-laboratory-run-table` before it builds the bucket, so re-key
+    // the injected table or the test throws on the missing table instead of the bucket name.
+    const props = {
+      ...baseProps,
+      namePrefix,
+      dynamoDBTables: new Map([
+        [`${namePrefix}-laboratory-run-table`, baseProps.dynamoDBTables.get('easy-genomics-laboratory-run-table')],
+      ]),
+    };
+
+    expect(() => new EasyGenomicsNestedStack(parentStack, 'easy-genomics-test-stack', props)).toThrow(
+      `S3 Bucket Name: "123456789012-${namePrefix}-org-email-assets-bucket" is too long`,
+    );
+  });
+
   it('wires invitation lambda env with required cognito and jwt values', () => {
     const app = new App();
     const parentStack = new Stack(app, 'parent-stack');
