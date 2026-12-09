@@ -10,7 +10,7 @@ on:
     branches:
       - main
 concurrency:
-  group: ${{ github.workflow }}
+  group: ${{ github.workflow }}-${{ startsWith(github.head_ref, 'hotfix/') && github.base_ref == 'main' && github.event.pull_request.author_association == 'MEMBER' && github.event.pull_request.head.repo.full_name == github.repository && 'deploy' || github.run_id }}
   cancel-in-progress: false
 jobs:
   build-deploy-back-end:
@@ -47,7 +47,7 @@ jobs:
       ANALYTICS_ALLOW_DEV: ${{ vars.ANALYTICS_ALLOW_DEV }}
       COST_EXPLORER_ENABLED: ${{ vars.COST_EXPLORER_ENABLED }}
       SLACK_E2E_TEST_WEBHOOK_URL: ${{ vars.SLACK_E2E_TEST_WEBHOOK_URL }}
-    if: startsWith(github.head_ref, 'hotfix/') && github.base_ref == 'main'
+    if: startsWith(github.head_ref, 'hotfix/') && github.base_ref == 'main' && github.event.pull_request.author_association == 'MEMBER' && github.event.pull_request.head.repo.full_name == github.repository
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -78,8 +78,8 @@ jobs:
         id: configure_iam_credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/GitHub_to_AWS_via_FederatedOIDC
-          role-session-name: GitHub_to_AWS_via_FederatedOIDC
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/GitHub_to_AWS_Hotfix_via_FederatedOIDC
+          role-session-name: GitHub_to_AWS_Hotfix_via_FederatedOIDC
           role-duration-seconds: 7200
           aws-region: ${{ secrets.AWS_REGION }}
           audience: sts.amazonaws.com
@@ -120,7 +120,6 @@ jobs:
       ANALYTICS_ALLOW_DEV: ${{ vars.ANALYTICS_ALLOW_DEV }}
       COST_EXPLORER_ENABLED: ${{ vars.COST_EXPLORER_ENABLED }}
       SLACK_E2E_TEST_WEBHOOK_URL: ${{ vars.SLACK_E2E_TEST_WEBHOOK_URL }}
-    if: startsWith(github.head_ref, 'hotfix/') && github.base_ref == 'main'
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -151,8 +150,8 @@ jobs:
         id: configure_iam_credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/GitHub_to_AWS_via_FederatedOIDC
-          role-session-name: GitHub_to_AWS_via_FederatedOIDC
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/GitHub_to_AWS_Hotfix_via_FederatedOIDC
+          role-session-name: GitHub_to_AWS_Hotfix_via_FederatedOIDC
           role-duration-seconds: 7200
           aws-region: ${{ secrets.AWS_REGION }}
           audience: sts.amazonaws.com

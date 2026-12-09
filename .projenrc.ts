@@ -739,15 +739,30 @@ new GithubActionsCICDRelease(root, {
   e2e: false,
   manualDispatchOnly: true,
 });
-// Hotfix release pipeline — deploys PR head branches named hotfix/* to the shared
-// hotfix pre-prod environment (same AWS account as quality). Create a GitHub Environment
-// named `hotfix` with the secrets/vars listed in the PR / setup notes; OIDC trust must
-// allow subject `repo:<owner>/<repo>:environment:hotfix`.
+// Hotfix release pipeline — deploys unreviewed hotfix/* heads targeting main.
+// Do this before adding the OIDC trust, or a hotfix/* branch can assume AWS credentials:
+// (1) GitHub Environment `hotfix` with required reviewers (secrets stay unavailable
+//     until someone approves the deployment).
+// (2) IAM role GitHub_to_AWS_Hotfix_via_FederatedOIDC, trusted only for
+//     `repo:dept/easy-genomics:environment:hotfix`, scoped to the hotfix stacks.
+//     Do not add that subject to GitHub_to_AWS_via_FederatedOIDC.
+// (3) Environment secrets, values of their own (not copies of quality's):
+//     AWS_ACCOUNT_ID, AWS_REGION, AWS_HOSTED_ZONE_ID, AWS_CERTIFICATE_ARN,
+//     JWT_SECRET_KEY, SYSTEM_ADMIN_PASSWORD, ORG_ADMIN_PASSWORD,
+//     LAB_MANAGER_PASSWORD, LAB_TECHNICIAN_PASSWORD.
+//     Vars: ENV_NAME=hotfix, ENV_TYPE=pre-prod, APP_DOMAIN_NAME,
+//     SYSTEM_ADMIN_EMAIL, ORG_ADMIN_EMAIL, LAB_MANAGER_EMAIL, LAB_TECHNICIAN_EMAIL,
+//     ANALYTICS_ENABLED=false, ANALYTICS_ALLOW_DEV=false.
+// Deploys only when the PR author is a member of the org that owns the repo
+// (author_association MEMBER) and the head branch is in this repo, not a fork.
+// Required reviewers are a setting on the GitHub Environment, not in this workflow.
 new GithubActionsCICDRelease(root, {
   environment: 'hotfix',
   pnpmVersion: pnpmVersion,
   onPullRequestHeadBranchPrefix: 'hotfix/',
   onPullRequestBaseBranch: 'main',
+  requireOrganizationMember: true,
+  roleName: 'GitHub_to_AWS_Hotfix_via_FederatedOIDC',
   e2e: false,
 });
 new GithubActionsApiDiffCheck(root, { pnpmVersion });

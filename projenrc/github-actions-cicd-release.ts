@@ -2,12 +2,17 @@ import { IConstruct } from 'constructs';
 import { Component, github, typescript } from 'projen';
 
 // Custom projen component that configures a Github Actions Workflow.
+const DEFAULT_DEPLOY_ROLE_NAME = 'GitHub_to_AWS_via_FederatedOIDC';
+
 export class GithubActionsCICDRelease extends Component {
   private readonly environment: string;
   private readonly pnpmVersion: string;
   private readonly e2e: boolean;
   private readonly onPushBranch?: string;
   private readonly onPullRequestHeadBranchPrefix?: string;
+  private readonly onPullRequestBaseBranch?: string;
+  private readonly requireOrganizationMember: boolean;
+  private readonly roleName: string;
 
   constructor(
     rootProject: typescript.TypeScriptProject,
@@ -22,33 +27,49 @@ export class GithubActionsCICDRelease extends Component {
        */
       onPullRequestHeadBranchPrefix?: string;
       /**
-       * When set with onPullRequestHeadBranchPrefix, also require the PR base branch
+       * Requires onPullRequestHeadBranchPrefix. Also require the PR base branch
        * to match (e.g. 'main'). Uses the pull_request.branches filter plus a job-level
        * check so non-matching bases never start deploy jobs.
        */
       onPullRequestBaseBranch?: string;
+      /**
+       * Requires onPullRequestHeadBranchPrefix. Deploy only when the PR author is a
+       * member of the organization that owns the repo, and the head branch is in that
+       * repo rather than a fork.
+       */
+      requireOrganizationMember?: boolean;
       e2e: boolean;
       /**
        * When true, the workflow gets no push trigger and can only be started manually from
        * the Actions tab (workflow_dispatch). Used for release targets whose AWS environment
        * is not provisioned yet, so branch pushes never generate guaranteed-failing runs.
+       * Mutually exclusive with onPushBranch and onPullRequestHeadBranchPrefix.
        */
       manualDispatchOnly?: boolean;
+      /**
+       * IAM role assumed via OIDC. Defaults to GitHub_to_AWS_via_FederatedOIDC.
+       * Pipelines that run unreviewed PR code must pass a role that is not the quality deploy role.
+       */
+      roleName?: string;
     },
   ) {
     super(<IConstruct>rootProject);
+    this.assertTriggerOptions(options);
     this.environment = options.environment;
     this.pnpmVersion = options.pnpmVersion;
     this.onPushBranch = options.onPushBranch;
     this.onPullRequestHeadBranchPrefix = options.onPullRequestHeadBranchPrefix;
+    this.onPullRequestBaseBranch = options.onPullRequestBaseBranch;
+    this.requireOrganizationMember = options.requireOrganizationMember === true;
     this.e2e = options.e2e;
+    this.roleName = options.roleName ?? DEFAULT_DEPLOY_ROLE_NAME;
 
     const wf = new github.GithubWorkflow(rootProject.github!, `cicd-release-${this.environment}`, {
       // Overlapping deploys of the same stack race on CDK's fixed change-set name
       // (ChangeSetNotFoundException) or hit UPDATE_IN_PROGRESS. Queue instead of
       // cancelling: a cancelled cdk deploy leaves the stack mid-update.
       limitConcurrency: true,
-      concurrencyOptions: { group: '${{ github.workflow }}', cancelInProgress: false },
+      concurrencyOptions: { group: this.concurrencyGroup(), cancelInProgress: false },
     });
     const runsOn = ['ubuntu-latest'];
     if (options.manualDispatchOnly) {
@@ -58,9 +79,7 @@ export class GithubActionsCICDRelease extends Component {
         pullRequest: {
           types: ['opened', 'synchronize', 'reopened'],
           // pull_request.branches filters the base branch (merge target).
-          ...(options.onPullRequestBaseBranch
-            ? { branches: [options.onPullRequestBaseBranch] }
-            : {}),
+          ...(options.onPullRequestBaseBranch ? { branches: [options.onPullRequestBaseBranch] } : {}),
         },
       });
     } else if (this.onPushBranch) {
@@ -70,15 +89,9 @@ export class GithubActionsCICDRelease extends Component {
     }
 
     // GitHub's pull_request.branches filter matches the base branch, not the head.
-    // Filter head-branch prefix (and base, defensively) at the job level.
-    const jobIfParts: string[] = [];
-    if (this.onPullRequestHeadBranchPrefix) {
-      jobIfParts.push(`startsWith(github.head_ref, '${this.onPullRequestHeadBranchPrefix}')`);
-    }
-    if (options.onPullRequestBaseBranch) {
-      jobIfParts.push(`github.base_ref == '${options.onPullRequestBaseBranch}'`);
-    }
-    const headBranchIf = jobIfParts.length > 0 ? jobIfParts.join(' && ') : undefined;
+    // The head check lives only on the first job: later jobs are skipped with it via `needs`.
+    // A repeated `if` would replace the implicit success() check and could run them anyway.
+    const headBranchIf = this.pullRequestDeployCondition();
 
     const jobs: Record<string, github.workflows.Job> = {
       ['build-deploy-back-end']: {
@@ -107,7 +120,6 @@ export class GithubActionsCICDRelease extends Component {
         runsOn,
         environment: this.environment,
         env: this.loadEnv(),
-        ...(headBranchIf ? { if: headBranchIf } : {}),
         permissions: {
           idToken: github.workflows.JobPermission.WRITE,
           contents: github.workflows.JobPermission.WRITE,
@@ -133,7 +145,6 @@ export class GithubActionsCICDRelease extends Component {
         runsOn: ['ubuntu-24.04'],
         environment: this.environment,
         env: this.loadEnv(),
-        ...(headBranchIf ? { if: headBranchIf } : {}),
         permissions: {
           idToken: github.workflows.JobPermission.WRITE,
           contents: github.workflows.JobPermission.WRITE,
@@ -170,6 +181,64 @@ export class GithubActionsCICDRelease extends Component {
     }
 
     wf.addJobs(jobs);
+  }
+
+  private assertTriggerOptions(options: {
+    environment: string;
+    onPushBranch?: string;
+    onPullRequestHeadBranchPrefix?: string;
+    onPullRequestBaseBranch?: string;
+    requireOrganizationMember?: boolean;
+    manualDispatchOnly?: boolean;
+  }): void {
+    const selected = [
+      options.manualDispatchOnly ? 'manualDispatchOnly' : undefined,
+      options.onPushBranch ? 'onPushBranch' : undefined,
+      options.onPullRequestHeadBranchPrefix ? 'onPullRequestHeadBranchPrefix' : undefined,
+    ].filter((name): name is string => name !== undefined);
+    if (selected.length > 1) {
+      throw new Error(
+        `GithubActionsCICDRelease(${options.environment}): ${selected.join(', ')} are mutually exclusive`,
+      );
+    }
+    if (
+      (options.onPullRequestBaseBranch || options.requireOrganizationMember) &&
+      !options.onPullRequestHeadBranchPrefix
+    ) {
+      throw new Error(
+        `GithubActionsCICDRelease(${options.environment}): onPullRequestBaseBranch and requireOrganizationMember require onPullRequestHeadBranchPrefix`,
+      );
+    }
+  }
+
+  /**
+   * Real deploys share one group so CDK updates queue instead of overlapping.
+   * Every PR into the base branch starts a run, including ones whose jobs will
+   * skip. Those must not join the deploy group: GitHub keeps a single pending
+   * run per group, so a skipped run can cancel the hotfix deploy waiting next.
+   */
+  private concurrencyGroup(): string {
+    const condition = this.pullRequestDeployCondition();
+    if (!condition) {
+      return '${{ github.workflow }}';
+    }
+    return `\${{ github.workflow }}-\${{ ${condition} && 'deploy' || github.run_id }}`;
+  }
+
+  /** Job `if` for a pull_request deploy. Undefined for push / manual workflows. */
+  private pullRequestDeployCondition(): string | undefined {
+    if (!this.onPullRequestHeadBranchPrefix) {
+      return undefined;
+    }
+    const parts = [`startsWith(github.head_ref, '${this.onPullRequestHeadBranchPrefix}')`];
+    if (this.onPullRequestBaseBranch) {
+      parts.push(`github.base_ref == '${this.onPullRequestBaseBranch}'`);
+    }
+    if (this.requireOrganizationMember) {
+      parts.push(`github.event.pull_request.author_association == 'MEMBER'`);
+      parts.push(`github.event.pull_request.head.repo.full_name == github.repository`);
+    }
+    return parts.join(' && ');
   }
 
   private loadEnv(): Record<string, string> {
@@ -267,8 +336,8 @@ export class GithubActionsCICDRelease extends Component {
         id: 'configure_iam_credentials',
         uses: 'aws-actions/configure-aws-credentials@v4',
         with: {
-          'role-to-assume': 'arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/GitHub_to_AWS_via_FederatedOIDC',
-          'role-session-name': 'GitHub_to_AWS_via_FederatedOIDC',
+          'role-to-assume': `arn:aws:iam::\${{ secrets.AWS_ACCOUNT_ID }}:role/${this.roleName}`,
+          'role-session-name': this.roleName,
           // Two hours: a deploy that adds multiple DynamoDB GSIs waits for each
           // index to become ACTIVE before the next CloudFormation update.
           'role-duration-seconds': 7200,
