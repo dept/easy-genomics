@@ -68,6 +68,9 @@ Complete this before starting any upgrade procedure.
   ```bash
   git describe --tags   # save this; you will need it if you roll back
   ```
+- [ ] **Your working copy is clean.** `git status` should show no local changes. If you have patched anything locally,
+      set it aside with `git stash push -m pre-upgrade` before checking out the new tag: a local edit to an
+      infrastructure file can silently conflict with the new release.
 - [ ] **`AWS_API_GATEWAY_URL` is not set to a raw API Gateway invoke URL.**
 
   ```bash
@@ -125,6 +128,8 @@ No infrastructure or schema changes. Rolling deploy; no downtime expected.
    ```bash
    pnpm run build-and-deploy-no-tests
    ```
+   The deploy may pause and ask you to approve IAM or security-group changes (it runs with
+   `--require-approval any-change`). Approve when the listed changes match the release notes.
 4. Run [post-upgrade smoke tests](#6-post-upgrade-smoke-tests).
 5. Confirm with users that the app is working normally.
 
