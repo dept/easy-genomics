@@ -372,7 +372,7 @@
       <div class="flex justify-end gap-3">
         <EGButton label="Cancel" variant="secondary" @click.prevent="emit('cancelled')" />
         <EGButton
-          label="Create Workflow"
+          label="Create workflow"
           :disabled="!canSubmit || uiStore.isRequestPending('createOmicsWorkflow')"
           :loading="uiStore.isRequestPending('createOmicsWorkflow')"
           u-button-type="submit"

@@ -660,16 +660,16 @@
             />
           </div>
           <div class="ml-auto shrink-0">
-            <UButton
+            <EGButton
+              label="Import data"
               size="sm"
+              u-button-type="button"
               :disabled="!s3Configured"
               :title="
                 s3Configured ? undefined : 'Configure the lab default S3 bucket in Settings before importing data.'
               "
               @click="emit('import')"
-            >
-              Import data
-            </UButton>
+            />
           </div>
         </div>
 

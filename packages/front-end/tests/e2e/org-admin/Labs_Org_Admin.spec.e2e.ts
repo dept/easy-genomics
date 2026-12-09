@@ -310,7 +310,7 @@ test('07 - Add a Lab Manager to a Laboratory Successfully', async ({ page, baseU
   if (userNotAddedToLab == true) {
     await openLab(page, labNameUpdated);
     await page.getByRole('tab', { name: 'Users' }).click();
-    await page.getByRole('button', { name: 'Add Lab Users' }).click();
+    await page.getByRole('button', { name: 'Add lab users' }).click();
     await page.waitForLoadState('networkidle');
 
     await page.getByText('Select User').click();
@@ -392,7 +392,7 @@ test('09 - Add a Lab Technician to a Lab Successfully', async ({ page, baseURL }
   }
 
   if (userVisible == true) {
-    await page.getByRole('button', { name: 'Add Lab Users' }).click();
+    await page.getByRole('button', { name: 'Add lab users' }).click();
     await page.getByText('Select User').click();
     await page.getByPlaceholder('Search all users...').click();
     await page.keyboard.type(envConfig.labTechnicianEmail);

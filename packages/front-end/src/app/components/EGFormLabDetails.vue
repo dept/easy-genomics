@@ -1343,7 +1343,6 @@
               v-model="state.Name"
               :disabled="!isEditing || isSubmittingFormData"
               placeholder="Enter lab name (required and must be unique)"
-              autofocus
             />
           </EGFormGroup>
 
@@ -2402,10 +2401,13 @@
     </div>
 
     <!-- Form Buttons: Edit Mode -->
-    <div v-if="formMode === LabDetailsFormModeEnum.enum.Edit" class="mt-6 flex items-center justify-between gap-4">
+    <div
+      v-if="formMode === LabDetailsFormModeEnum.enum.Edit"
+      class="border-stroke-light sticky bottom-0 z-10 mt-6 flex items-center justify-between gap-4 rounded-2xl border bg-white px-6 py-4"
+    >
       <p v-if="hasUnsavedChanges" class="text-muted text-sm">You have unsaved changes</p>
       <span v-else />
-      <div class="flex space-x-2">
+      <div class="flex shrink-0 gap-2">
         <EGButton
           :size="ButtonSizeEnum.enum.sm"
           :variant="ButtonVariantEnum.enum.secondary"

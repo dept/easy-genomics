@@ -1030,8 +1030,7 @@
     >
       <EGButton
         v-if="!superuser && activeTabKey === 'omicsWorkflows' && canCreateOmicsWorkflows"
-        label="Create Workflow"
-        variant="secondary"
+        label="Create workflow"
         @click="$router.push(`/labs/${labId}/create-workflow`)"
       />
       <div v-if="activeTabKey === 'storage' && orgId" class="flex shrink-0 items-center gap-3">
@@ -1050,7 +1049,7 @@
       <EGButton
         v-if="!superuser && activeTabKey === 'users'"
         u-button-type="button"
-        label="Add Lab Users"
+        label="Add lab users"
         :disabled="!canAddUsers"
         @click="showAddUserModule = true"
       />
