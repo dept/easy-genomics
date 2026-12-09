@@ -574,10 +574,10 @@
               <h3 :id="bucketTableHeadingId" class="sr-only">S3 bucket access for {{ selectedLab.Name }}</h3>
               <table class="w-full min-w-[520px] text-left text-sm" :aria-labelledby="bucketTableHeadingId">
                 <thead>
-                  <tr class="border-background-dark-grey text-text-muted border-b text-xs font-semibold uppercase">
-                    <th scope="col" class="pb-3 pr-4">Bucket</th>
-                    <th scope="col" class="pb-3 pr-4">Access</th>
-                    <th scope="col" class="pb-3">
+                  <tr class="bg-[#efefef] text-sm font-semibold text-black">
+                    <th scope="col" class="whitespace-nowrap py-3 pr-4">Bucket</th>
+                    <th scope="col" class="whitespace-nowrap py-3 pr-4">Access</th>
+                    <th scope="col" class="whitespace-nowrap py-3">
                       Allowed folder
                       <UTooltip
                         text="Optional. A folder in this bucket, outside the lab's own folder, that Data Collections may also import from. Or tick Whole bucket to allow everything in the bucket except organization and lab folders; not allowed on a lab's default bucket. Only a system admin can change either. Revoking access removes both."

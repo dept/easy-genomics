@@ -340,6 +340,9 @@ export class LaboratorySampleService extends DynamoDBService {
     const laboratoryId = laboratory.LaboratoryId;
     const existing = await this.getSample(laboratoryId, setId);
     if (!existing) throw new SampleNotFoundError(setId);
+    if (existing.IsPermanent) {
+      throw new InvalidRequestError('Remove the Permanent flag before removing files from this sample.');
+    }
 
     let removed = 0;
     for (const key of keys) {
@@ -364,6 +367,51 @@ export class LaboratorySampleService extends DynamoDBService {
     if (removed > 0) {
       await this.adjustSampleFileCount(laboratoryId, setId, -removed, userId);
     }
+  }
+
+  public async deleteSample(laboratory: Laboratory, userId: string, sampleId: string): Promise<void> {
+    const laboratoryId = laboratory.LaboratoryId;
+    const existing = await this.getSample(laboratoryId, sampleId);
+    if (!existing) throw new SampleNotFoundError(sampleId);
+    if (existing.IsPermanent) {
+      throw new InvalidRequestError('Remove the Permanent flag before deleting this sample.');
+    }
+
+    const files = await this.listAllSampleFiles(laboratoryId, sampleId);
+    const keysByBucket = new Map<string, string[]>();
+    for (const file of files) {
+      const keys = keysByBucket.get(file.Bucket) || [];
+      keys.push(file.Key);
+      keysByBucket.set(file.Bucket, keys);
+    }
+    for (const [bucket, keys] of keysByBucket) {
+      await this.removeFilesFromSample(laboratory, userId, bucket, sampleId, keys);
+    }
+
+    const { SequenceCollections } = await this.listSequenceCollections(laboratoryId);
+    for (const collection of SequenceCollections) {
+      await this.removeSamplesFromSequenceCollectionInternal(
+        laboratoryId,
+        collection.SequenceCollectionId,
+        [sampleId],
+        userId,
+      );
+    }
+
+    const sampleRow = await this.getItem({
+      TableName: TABLE_NAME,
+      Key: marshall({ LaboratoryId: laboratoryId, Sk: skSample(sampleId) }),
+      ConsistentRead: true,
+    });
+    const tagIds = sampleRow.Item
+      ? ((unmarshall(sampleRow.Item) as Record<string, unknown>).TagIds as string[]) || []
+      : [];
+    await this.taggingService.clearMapsForDeletedSample(laboratoryId, sampleId, tagIds);
+
+    await this.deleteItem({
+      TableName: TABLE_NAME,
+      Key: marshall({ LaboratoryId: laboratoryId, Sk: skSample(sampleId) }),
+    });
   }
 
   public async listSampleFiles(

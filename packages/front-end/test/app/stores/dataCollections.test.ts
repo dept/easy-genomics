@@ -3,6 +3,9 @@ import useDataCollectionsStore, { FILE_KEYS_CHUNK, UNLINKED_SCAN_TTL_MS } from '
 
 const mockRequestUnlinkedBucketObjects = jest.fn();
 const mockAddFilesToSample = jest.fn();
+const mockRemoveFilesFromSample = jest.fn();
+const mockDeleteSample = jest.fn();
+const mockListSampleFiles = jest.fn();
 const mockRequestLaboratoryBucketObjects = jest.fn();
 const mockRequestListFileTags = jest.fn();
 const mockAddTagsToFiles = jest.fn();
@@ -13,6 +16,9 @@ const mockToastError = jest.fn();
     dataCollections: {
       requestUnlinkedBucketObjects: mockRequestUnlinkedBucketObjects,
       addFilesToSample: mockAddFilesToSample,
+      removeFilesFromSample: mockRemoveFilesFromSample,
+      deleteSample: mockDeleteSample,
+      listSampleFiles: mockListSampleFiles,
       requestLaboratoryBucketObjects: mockRequestLaboratoryBucketObjects,
       requestListFileTags: mockRequestListFileTags,
       addTagsToFiles: mockAddTagsToFiles,
@@ -193,6 +199,91 @@ describe('dataCollections store addFilesToSample', () => {
 
     expect(mockToastError).toHaveBeenCalledWith('Sample not found');
     expect(store.unlinkedScan('lab-1')).not.toBeNull();
+  });
+});
+
+describe('dataCollections store removeFilesFromSample and deleteSample', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia());
+    useDataCollectionsStore().reset();
+    mockRemoveFilesFromSample.mockReset();
+    mockDeleteSample.mockReset();
+    mockToastError.mockReset();
+  });
+
+  it('removes files from a sample and shows them on the cached Files scan', async () => {
+    const store = useDataCollectionsStore();
+    store.setUnlinkedScan('lab-1', scanResponse('org/lab/already.fq.gz'));
+    mockRemoveFilesFromSample.mockResolvedValueOnce(undefined);
+
+    await expect(
+      store.removeFilesFromSample({
+        labId: 'lab-1',
+        s3Bucket: 'bucket',
+        sampleId: 'sample-1',
+        keys: ['org/lab/a_R1.fq.gz'],
+      }),
+    ).resolves.toBe(true);
+
+    expect(mockRemoveFilesFromSample).toHaveBeenCalledWith({
+      LaboratoryId: 'lab-1',
+      S3Bucket: 'bucket',
+      SampleId: 'sample-1',
+      Keys: ['org/lab/a_R1.fq.gz'],
+    });
+    expect(store.unlinkedScan('lab-1')?.files.map((file) => file.Key)).toEqual([
+      'org/lab/already.fq.gz',
+      'org/lab/a_R1.fq.gz',
+    ]);
+  });
+
+  it('toasts when remove-files fails', async () => {
+    const store = useDataCollectionsStore();
+    mockRemoveFilesFromSample.mockRejectedValueOnce(new Error('Sample not found'));
+
+    await expect(
+      store.removeFilesFromSample({
+        labId: 'lab-1',
+        s3Bucket: 'bucket',
+        sampleId: 'sample-1',
+        keys: ['org/lab/a_R1.fq.gz'],
+      }),
+    ).resolves.toBe(false);
+
+    expect(mockToastError).toHaveBeenCalledWith('Sample not found');
+  });
+
+  it('deletes a sample and drops the cached Files scan so the next visit reloads it', async () => {
+    const store = useDataCollectionsStore();
+    store.setUnlinkedScan('lab-1', scanResponse('org/lab/a_R1.fq.gz'));
+    mockDeleteSample.mockResolvedValueOnce(undefined);
+
+    await expect(store.deleteSample('lab-1', 'sample-1')).resolves.toBe(true);
+    expect(mockDeleteSample).toHaveBeenCalledWith('lab-1', 'sample-1');
+    expect(store.unlinkedScan('lab-1')).toBeNull();
+  });
+
+  it('toasts when delete-sample fails', async () => {
+    const store = useDataCollectionsStore();
+    store.setUnlinkedScan('lab-1', scanResponse('org/lab/a_R1.fq.gz'));
+    mockDeleteSample.mockRejectedValueOnce(new Error('Forbidden'));
+
+    await expect(store.deleteSample('lab-1', 'sample-1')).resolves.toBe(false);
+    expect(mockToastError).toHaveBeenCalledWith('Forbidden');
+    expect(store.unlinkedScan('lab-1')).not.toBeNull();
+  });
+
+  it('lists every page of sample files', async () => {
+    const store = useDataCollectionsStore();
+    mockListSampleFiles
+      .mockResolvedValueOnce({ Files: [{ Bucket: 'bucket-a', Key: 'a.fq' }], NextCursor: 'next' })
+      .mockResolvedValueOnce({ Files: [{ Bucket: 'bucket-b', Key: 'b.fq' }] });
+
+    await expect(store.listSampleFiles('lab-1', 'sample-1')).resolves.toEqual([
+      { Bucket: 'bucket-a', Key: 'a.fq' },
+      { Bucket: 'bucket-b', Key: 'b.fq' },
+    ]);
+    expect(mockListSampleFiles).toHaveBeenNthCalledWith(2, 'lab-1', 'sample-1', { limit: 500, cursor: 'next' });
   });
 });
 

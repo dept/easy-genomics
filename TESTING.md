@@ -120,64 +120,49 @@ Run against a deployed environment with at least two completed runs in one lab. 
 
 ---
 
-## Workflow key outputs (declare, download, deliver)
+## Workflow key outputs (declare, download, send)
 
-Lab managers declare glob patterns per HealthOmics workflow, pin matching files on a completed run, and optionally copy
-them to an external `s3://` prefix when a run succeeds. Unit tests cover pattern matching, delivery enqueue/copy,
-destination URI validation, technician-vs-manager delivery auth, and protected lab-data prefixes. Playwright E2E for the
-happy path is still outstanding (declare → download on a completed run → save delivery destination).
+Lab managers declare selected-result patterns per HealthOmics workflow. Lab Settings → Connections turns Copy to S3 and
+Microreact on/off for the lab (plus S3 destinations and the Microreact token). Completed runs send from Selected
+results: download, or Send to… S3 / Microreact. When Copy to S3 is on and a results bucket is set, every completed
+HealthOmics run also auto-copies all declared results into `<run name>-<run id>/` under that bucket. Microreact is
+never automatic. Unit tests cover pattern matching, enqueue/copy, destination validation, and technician access.
+Playwright E2E for the send path is still outstanding.
 
 ### Manual steps
 
 Run against a deployed environment with a completed HealthOmics run that has output files. Not yet executed.
 
-- [ ] **Declare** — on a completed HealthOmics run Files tab, define key outputs from suggested groups and save; they
-      appear for later runs of the same workflow.
-- [ ] **Technician declare** — a technician can save key outputs while delivery is off.
-- [ ] **Technician blocked when delivery is on** — with delivery enabled, a technician save of key outputs returns 403.
-- [ ] **Invalid delivery URI** — `https://…` or `s3:///incoming` on the deliver page is rejected and not saved.
+- [ ] **Declare** — on a completed HealthOmics run All files → Mark results (or Selected results → Mark more); save;
+      patterns appear for later runs of the same workflow.
+- [ ] **Technician declare** — a technician can save selected results.
+- [ ] **Connections Copy to S3** — Lab Settings → Connections: turn Copy to S3 on, set a results bucket and at least
+      one named destination; reload keeps them.
+- [ ] **Connections Microreact** — turn Microreact on with a token saved; without a token the Send dialog disables
+      Microreact and links to Connections.
+- [ ] **Invalid destination URI** — a non-`s3://` URI in Connections is rejected and not saved.
 - [ ] **Lab-data prefix blocked** — a destination under `{orgId}/{labId}/` is rejected (400) and the worker will not
       copy there.
 - [ ] **Foreign output prefix** — a run whose OutputS3Url sits outside `{OrganizationId}/{LaboratoryId}/` cannot list or
-      deliver key outputs.
-- [ ] **Download** — Download all / per-role zip works under the 1000-file-per-role cap and the 2000-key zip-all cap;
+      send selected results.
+- [ ] **Download** — Download one result / zip selected works under the 1000-file-per-role and 2000-key zip-all caps;
       above either cap the UI toasts instead of silently omitting files.
 - [ ] **Empty matches** — a pattern that matches nothing on this run shows zero files; zip is not offered.
-- [ ] **Unauthorized delivery page** — a technician cannot save the S3 destination.
+- [ ] **Auto-copy to results bucket** — with Copy to S3 on and a results bucket set, a newly completed HealthOmics run
+      shows a Copied/Sending row on the Delivery card under Selected results.
+- [ ] **Send to S3** — tick results → Send to… → choose a lab destination → Delivery card shows Sending then Copied
+      under `<prefix>/<run name>-<run id>/`.
+- [ ] **Send to Microreact** — tick a CSV/TSV metadata result (+ optional Newick trees) → Send to… → Microreact;
+      Delivery card shows the project link when it succeeds.
+- [ ] **Send both** — one Send to… with S3 and Microreact queues both; statuses update independently.
+- [ ] **Rejected / missing token at send** — remove the token, then send to Microreact; run records Failed with a clear
+      message.
+- [ ] **No matching metadata file** — Microreact metadata pattern matches nothing; export fails with that message.
+- [ ] **Oversize files** — a matching file over 10 MB (or files totaling over 25 MB) fails without calling Microreact.
 - [ ] **Failed enqueue** — if SQS delivery enqueue fails after the run is already COMPLETED, a status-check retry still
       delivers (notification is not stamped until enqueue succeeds).
-- [ ] **E2E** — add a lab-manager Playwright spec: declare key outputs from a completed HealthOmics run, download from
-      the panel, save a delivery destination.
-
-### Microreact export
-
-Sends declared key outputs to microreact.org as a private project (auto on run completion when enabled, or manual from
-the run Overview). Unit tests cover token missing/rejected, file-size and tree-count limits, role scrubbing, and
-enqueue. Not yet executed against a real Microreact account. Playwright E2E is outstanding.
-
-#### Manual steps
-
-Needs a lab with a Microreact API access token and a completed HealthOmics run that has a CSV/TSV metadata key output
-(and optionally Newick trees). Not yet executed.
-
-- [ ] **Token save** — org admin saves a Microreact token under Lab Settings → Connections; Token saved appears; Replace
-      token updates it; Remove token clears it after save.
-- [ ] **Integrations both targets** — enable Copy to S3 and Microreact with metadata (+ optional trees); save; both stay
-      on after reload.
-- [ ] **Integrations Microreact only** — enable Microreact alone; save; S3 stays off.
-- [ ] **Missing token warning** — with Microreact on and no lab token, Integrations shows the lab-settings warning.
-- [ ] **Auto-send** — with Microreact Enabled, a new completed HealthOmics run shows Sent to → Microreact with Open
-      project / Send again after delivery finishes.
-- [ ] **Manual send** — with metadata chosen but Enabled off, Overview shows Send to Microreact; it queues, polls, then
-      shows Sent with the project URL.
-- [ ] **Send again** — after a successful send, Send again creates another project (new URL).
-- [ ] **Rejected / missing token at send** — remove the token, then send; run records Failed with a clear message.
-- [ ] **No matching metadata file** — pattern matches nothing on the run; export fails with that message.
-- [ ] **Oversize files** — a matching file over 10 MB (or files totaling over 25 MB) fails without calling Microreact.
-- [ ] **Re-save key outputs keeps roles** — after Microreact roles are set, re-save the same output files; Metadata /
-      Trees and Enabled stay intact.
-- [ ] **E2E outstanding** — lab-manager Playwright: save token → configure Microreact delivery → completed run shows
-      Sent to Microreact (or mock the Microreact API in a future harness).
+- [ ] **E2E outstanding** — lab-manager Playwright: declare selected results → Send to S3 (and Microreact with token)
+      from a completed HealthOmics run.
 
 ---
 
@@ -472,15 +457,19 @@ as the system-admin test user, in Influenza Genomics.
 
 ## Keep permanently on samples and files (EGV-387)
 
-Permanent protection on a sample stays on the sample row. The retention sweep treats a file as permanent when that file's `SampleIds` includes a permanent sample, so tagging, deleting a tag, or setting a batch must not drop those links. The Files tab lock and expiry come from the data-collections store.
+Permanent protection on a sample stays on the sample row. The retention sweep treats a file as permanent when that
+file's `SampleIds` includes a permanent sample, so tagging, deleting a tag, or setting a batch must not drop those
+links. The Files tab lock and expiry come from the data-collections store.
 
 Not yet verified by hand. No E2E test was added.
 
 ### Manual steps
 
-- [ ] **Sample on** — open Data Collections, Samples tab. Mark a sample **Keep permanently**. The sample shows the lock, and its expiry reads **Never**.
+- [ ] **Sample on** — open Data Collections, Samples tab. Mark a sample **Keep permanently**. The sample shows the lock,
+      and its expiry reads **Never**.
 - [ ] **Sample off** — choose **Remove permanent**. The lock goes away and the expiry is no longer **Never**.
-- [ ] **Files on** — open the Files tab. Select an unlinked file, choose **Keep permanently**. The row shows the lock and **Never**.
+- [ ] **Files on** — open the Files tab. Select an unlinked file, choose **Keep permanently**. The row shows the lock
+      and **Never**.
 - [ ] **Files off** — choose **Remove permanent**. The lock goes away and the expiry is no longer **Never**.
 - [ ] **Shared file** — a file that belongs to two samples stays protected after only one of those samples is unmarked.
 
@@ -526,12 +515,12 @@ prefix, including nested paths.
 
 ### Automated checks
 
-| Check | Result |
-| ----- | ------ |
-| `pnpm test` (shared-lib) | Description / parseKeyOutputsJson edge cases; whole-folder nested match |
-| `pnpm test` (back-end key-outputs + toRunRelativePath) | Folder placeholders stay null; Description validation |
-| `pnpm test` (front-end `s3-folder-stats`) | Recursive folder count helper |
-| Lab Manager E2E test 13 | All files + Mark results seeds existing selected-result count |
+| Check                                                  | Result                                                                  |
+| ------------------------------------------------------ | ----------------------------------------------------------------------- |
+| `pnpm test` (shared-lib)                               | Description / parseKeyOutputsJson edge cases; whole-folder nested match |
+| `pnpm test` (back-end key-outputs + toRunRelativePath) | Folder placeholders stay null; Description validation                   |
+| `pnpm test` (front-end `s3-folder-stats`)              | Recursive folder count helper                                           |
+| Lab Manager E2E test 13                                | All files + Mark results seeds existing selected-result count           |
 
 ### Manual steps
 
@@ -547,4 +536,143 @@ Environment: Date:
       toggles. Mark a file, Save, confirm it appears under Selected results.
 - [ ] **Failed analysis UI** — open Overview on a failed HealthOmics run with a failed manual analysis. The analysis
       error text shows; stalled analysis still has **Check again**.
+
+---
+
+## Run limits — warned and blocked launches on Run costs (EGV-391)
+
+Organization admins open the Warned and Blocked cards on Usage › Run costs to list each launch behind them. The list
+comes from `list-run-limit-events`, which only organization and system admins may call. Events are recorded by the
+estimate and launch handlers into the `run-limit-event` table added in the first EGV-391 PR.
+
+### Automated checks
+
+| Check                    | Result                                            |
+| ------------------------ | ------------------------------------------------- |
+| `pnpm lint` (front-end)  | Passes                                            |
+| `pnpm test` (shared-lib) | 593 tests pass, including `openapi-guard.test.ts` |
+| `pnpm test` (front-end)  | 579 tests pass                                    |
+
+### Manual steps
+
+Run on 26 Nov 2026 with Playwright, against the branch's front-end and local back-end (`dev-demo` stack), Default
+Organization. The `run-limit-event` table is not deployed on `dev-demo` yet, so every list request fails there.
+
+- [x] **Open the list** — org admin, Usage › Run costs › 30 days. The cards show Warned 1 (from the daily counts) and
+      Blocked 0. Only the Warned card opens a list, and the slide-over is titled "Warned launches · Last 30 days".
+- [x] **Failed load** — with the table missing, the request returns an error. Found during this run: the panel then read
+      "None in this period." under a card showing 1. It now reads "Couldn't load these launches." with **Try again**,
+      next to the error toast, and Try again sends the request again.
+- [x] **Store registered** — found during this run: opening the slide-over threw
+      `useRunLimitEventsStore is not     defined`, because the store was missing from `stores/index.ts`, where Nuxt
+      auto-imports stores from. It is now registered there and cleared on sign-out.
+- [x] **Lab manager** — `GET /easy-genomics/usage/list-run-limit-events?organizationId=…&period=30d&kind=blocked` with
+      the lab-manager test user's token returns 403 EG-103.
+
+Then on 26 Nov 2026, after both EGV-391 branches were deployed to `dev-demo`, with the branch's front-end against the
+deployed API, Test Laboratory, workflow `k-florek/workshop-main`, collection `egv-372-sequence` (2 samples):
+
+- [x] **Review block counted once** — limit Samples block above 1. The lab manager reached the review step three times
+      (Previous step / Save & Continue). Each estimate returned `block`, and the table holds one `blocked` event (source
+      `review`, reason `limitExceeded`, 2 samples). The day's `BlockedLaunches` is 1, and the estimate Lambda logged one
+      `RUN_LIMIT_BLOCKED` line and no DynamoDB error.
+- [x] **Warned launch recorded** — limits Samples warn above 1, block above 3. **Launch anyway** started HealthOmics run
+      1485396 (cancelled straight after). The table holds one `warned` event with the run ID and run name, and the day's
+      `WarnedRuns` is 1.
+- [x] **Events listed** — org admin, Usage › Run costs › 30 days: the cards read Warned 1 and Blocked 1. Warned launches
+      lists Lab Manager, Test Laboratory, "Samples 2 (limit 1)", "Run: egv-372-sequence" and the time; Blocked launches
+      lists the same with "Over the limit".
+- [x] **Counts recorded before the table existed** — not reproduced: the `dev-demo` totals table was recreated empty
+      with this deploy, so every count has its event. Left as is: the window only exists during the first deploy.
+- **Follow-up** — the lists show the workflow ID (`4995724`) instead of its name when the period has no finished run for
+  that workflow. The name only reaches the daily totals row when a run's cost is added, and the Run costs table falls
+  back the same way. Storing it with the warned and blocked counts would fix both.
+
+Test Laboratory's limits were cleared afterwards, as they were before the run.
+
+---
+
+## Run costs — workflow names for warned and blocked launches (EGV-413)
+
+A daily totals row only got a workflow name when a finished run's cost was added, so a workflow with only warned or
+blocked launches in the period showed its ID on Run costs and in the launch lists. `RunCostsReportService` now names
+such a workflow from the lab's newest named run of it, then the lab's per-workflow cost limit, then the ID. It reads
+runs only for labs that still show a workflow by its ID.
+
+### Automated checks
+
+| Check                  | Result                                        |
+| ---------------------- | --------------------------------------------- |
+| `pnpm test` (back-end) | 1851 tests pass, including 7 new report tests |
+| `pnpm lint` (back-end) | Passes                                        |
+
+### Manual steps
+
+Run on 26 Nov 2026 on `dev-demo`, back end from this branch combined with the EGV-391 branches, Default Organization,
+Test Laboratory.
+
+- [x] **Before** — with limit Samples block above 1, the lab manager reached the review step for `nf-core/demo-1.0.1` on
+      the 2-sample collection `egv-372-sequence` and was blocked. The new totals row had no name, and `list-run-costs`
+      returned `5734690` as the workflow name.
+- [x] **After** — with this branch deployed, the same report returns `nf-core/demo-1.0.1`, named from the lab's latest
+      run of that workflow. The Blocked launches list shows the name too, and the `list-run-costs` log has no errors, so
+      the new run-table read is permitted.
+- [x] **Named rows untouched** — `k-florek/workshop-main`, already named by its totals row, kept its name.
+
+Test Laboratory's limits were cleared afterwards, as they were before the run.
+
+---
+
+## Remove files from a sample and delete a sample
+
+Permanent samples stay protected: Manage files and Delete are hidden, and the API rejects both until **Keep permanently**
+is turned off. Removing files uses each file's own bucket. Freed files show on the Files tab without waiting for the
+scan cache to expire.
+
+### Automated checks
+
+- Back-end unit tests cover rejecting a Permanent sample, leaving the sample row in place when unlink or tag-map cleanup
+  fails, and `clearMapsForDeletedSample` decrementing a tag count only when the map row was actually deleted.
+- Front-end store tests cover listing sample files, putting removed keys back on the Files scan, and clearing that scan
+  after a sample delete.
+- E2E `Data_Collections_Manage_Sample_Files.spec.e2e.ts` opens Manage files and closes it. Not run here — it needs the
+  deployed quality lab.
+
+### Manual steps
+
+Not run in this change. To verify on a lab with Data Collections:
+
+- [ ] **Remove files** — Samples, open **Manage files** on a sample that is not Permanent, select a file, confirm. The
+      count drops, and the file appears on the Files tab without Rescan.
+- [ ] **Other bucket** — a file whose bucket is not the lab default still leaves the sample, and the success toast
+      counts only the files that were removed.
+- [ ] **Delete sample** — delete a non-Permanent sample. It leaves the list and any sequence collection that contained
+      it. Its files show on the Files tab after switching tabs.
+- [ ] **Permanent** — a sample marked **Keep permanently** has no Manage files or Delete action. Bulk **Delete** stays
+      disabled while that sample is selected. **Remove permanent**, then delete, succeeds.
+- [ ] **Confirmation** — the dialog says unlinked files may be deleted by the nightly sweep and cannot be recovered. It
+      does not say a sample Permanent flag still protects the files.
+
+---
+
+## Sticky lab sidebar (EGV-431)
+
+Nested lab pages keep the lab section sidebar. Arrow keys move between those links without leaving the page. Enter,
+Space, or a click navigates. The content gutter follows the route, including an organization page and an admin lab page.
+
+### Automated checks
+
+- `packages/front-end/test/app/utils/lab-section-nav.test.ts` covers the admin lab route, `/labs/create/` with a trailing
+  slash, an organization page, and a lab with only one platform enabled.
+
+### Manual steps
+
+Checked on 9 Dec 2026 on localhost, signed in as the QA admin, Post migration sample Lab, run `quick_run5`.
+
+- [x] **Sidebar, no Back** — the run page shows the lab sections. No Back control.
+- [x] **Arrow keys stay** — Down from Pipeline Runs moved focus to HealthOmics Workflows. The run page stayed open and no
+      dialog appeared. Pipeline Runs stayed the selected section.
+- [x] **Enter navigates** — Enter on HealthOmics Workflows opened that lab section.
+- [x] **Click navigates** — from the run page, clicking Pipeline Runs opened that lab section.
+- [x] **Lab page arrows** — on the lab page, Down still switches the section. Up, Home, End, and Space were not pressed.
 

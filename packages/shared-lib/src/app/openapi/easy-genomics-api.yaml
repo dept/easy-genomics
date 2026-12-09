@@ -1671,6 +1671,27 @@ components:
           type: string
         MicroreactAccessToken:
           type: string
+        MicroreactEnabled:
+          type: boolean
+        S3DeliveryEnabled:
+          type: boolean
+        ResultsBucketUri:
+          type: string
+          maxLength: 1024
+        ResultsDestinations:
+          type: array
+          items:
+            type: object
+            properties:
+              Name:
+                type: string
+                minLength: 1
+                maxLength: 100
+              Uri:
+                type: string
+                maxLength: 1024
+            additionalProperties: false
+          maxItems: 20
       required:
         - OrganizationId
         - Name
@@ -1681,6 +1702,17 @@ components:
         - Active
         - Inactive
       type: string
+    LaboratoryResultsDestination:
+      description: A named `s3://bucket[/prefix]` people can pick when they send results from a run.
+      type: object
+      properties:
+        Name:
+          type: string
+        Uri:
+          type: string
+      required:
+        - Name
+        - Uri
     LaboratoryRunLimits:
       description: Per-run limits set by an organization admin. A missing amount means that check is off.
       type: object
@@ -1822,6 +1854,20 @@ components:
             land in the token owner's Microreact account. Stored in SSM at
             `/easy-genomics/organization/{OrganizationId}/laboratory/{LaboratoryId}/microreact-access-token`.
           type: boolean
+        MicroreactEnabled:
+          description: Whether people can send run results to Microreact. Missing means off.
+          type: boolean
+        S3DeliveryEnabled:
+          description: Whether people can copy run results to S3. Missing means off.
+          type: boolean
+        ResultsBucketUri:
+          description: '`s3://bucket[/prefix]` that selected results from every completed run are copied to, one folder per run.'
+          type: string
+        ResultsDestinations:
+          description: Other S3 destinations people pick from when they send results from a run.
+          type: array
+          items:
+            $ref: '#/components/schemas/LaboratoryResultsDestination'
         HealthOmicsRunCacheId:
           description: |-
             AWS HealthOmics run cache id used for call caching ("resume"). Lazily provisioned on the
@@ -1831,6 +1877,11 @@ components:
         RunLimits:
           description: Saved only through update-laboratory-run-limits. Missing means the lab has no limits.
           $ref: '#/components/schemas/LaboratoryRunLimits'
+        WorkflowRunLimits:
+          type: object
+          description: |-
+            Saved only through update-laboratory-workflow-run-limits, never through Create / Update.
+            Keyed `${Platform}#${WorkflowId}`. Missing or empty means no workflow has its own limits.
         CreatedAt:
           type: string
         CreatedBy:
@@ -1909,6 +1960,24 @@ components:
           type: boolean
         FailureAnalysisEnabled:
           type: boolean
+        MicroreactEnabled:
+          type: boolean
+        S3DeliveryEnabled:
+          type: boolean
+        ResultsBucketUri:
+          type: string
+        ResultsDestinations:
+          type: array
+          items:
+            type: object
+            properties:
+              Name:
+                type: string
+              Uri:
+                type: string
+            required:
+              - Name
+              - Uri
         HasNextFlowTowerAccessToken:
           type: boolean
         HasGitHubAccessToken:
@@ -1938,6 +2007,9 @@ components:
             SamplesBlockAbove:
               type: number
           description: Saved only through update-laboratory-run-limits, never through Create / Update.
+        WorkflowRunLimits:
+          type: object
+          description: Saved only through update-laboratory-workflow-run-limits, never through Create / Update.
         CreatedAt:
           type: string
         CreatedBy:
@@ -2030,19 +2102,34 @@ components:
           type: string
         OrganizationId:
           type: string
-        UserId:
-          type: string
         Platform:
           enum:
             - AWS HealthOmics
             - Seqera Cloud
           type: string
+        UserId:
+          type: string
         Owner:
+          type: string
+        WorkflowName:
+          type: string
+        ExpiresAt:
+          description: |-
+            DynamoDB TTL epoch timestamp (in seconds).
+            When enabled, DynamoDB will remove items after this timestamp.
+          type: number
+        WorkflowExternalId:
+          description: |-
+            Platform-side workflow identifier (HealthOmics workflowId or Seqera pipelineId).
+            Persisted at run-creation time so the data tagging system can associate inputs
+            with a stable workflow identity.
+          type: string
+        WorkflowVersionName:
+          type: string
+        ExternalRunId:
           type: string
         Description:
           description: Optional user-authored note for this run; set at creation time.
-          type: string
-        WorkflowName:
           type: string
         CreatedAt:
           type: string
@@ -2054,14 +2141,6 @@ components:
           type: string
         PlatformApiBaseUrl:
           type: string
-        WorkflowVersionName:
-          type: string
-        WorkflowExternalId:
-          description: |-
-            Platform-side workflow identifier (HealthOmics workflowId or Seqera pipelineId).
-            Persisted at run-creation time so the data tagging system can associate inputs
-            with a stable workflow identity.
-          type: string
         InputFileKeys:
           description: |-
             S3 object keys (within the laboratory bucket) that were used as inputs
@@ -2072,8 +2151,6 @@ components:
           type: array
           items:
             type: string
-        ExternalRunId:
-          type: string
         InputS3Url:
           type: string
         OutputS3Url:
@@ -2089,11 +2166,6 @@ components:
             ISO timestamp indicating when the run first reached a terminal state.
             Used as the anchor for retention/TTL recomputation.
           type: string
-        ExpiresAt:
-          description: |-
-            DynamoDB TTL epoch timestamp (in seconds).
-            When enabled, DynamoDB will remove items after this timestamp.
-          type: number
         RunDurationSeconds:
           description: |-
             Actual execution duration reported by the underlying platform, in seconds.
@@ -2247,6 +2319,12 @@ components:
             (`attribute_not_exists(NotifiedAt)`), the first time a terminal-state notification is
             published for this run. Prevents a duplicate status-check message from double-emailing.
           type: string
+        RunCostCountedAt:
+          description: |-
+            ISO timestamp set exactly once, in the same transaction that adds the run's captured cost
+            to the daily usage totals (`attribute_not_exists(RunCostCountedAt)`), so a retried capture
+            or a rerun back-fill can't count the run twice.
+          type: string
         ProgressPercent:
           description: |-
             Approximate task completion percentage derived from HealthOmics ListRunTasks
@@ -2351,6 +2429,52 @@ components:
             - SyncedAt
             - TotalUsd
           description: AWS Cost Explorer billed cost synced ~24–48h after completion.
+        RunCostCaptureFailedAt:
+          description: |-
+            ISO timestamp set when cost capture gave up on its last attempt. The status check stops
+            re-sending a run that carries it; a later successful capture removes it.
+          type: string
+        RunCostCaptureError:
+          description: Why the last cost capture attempt failed.
+          type: string
+        Deliveries:
+          description: Newest first, up to RUN_DELIVERIES_LIMIT.
+          type: array
+          items:
+            type: object
+            properties:
+              Status:
+                enum:
+                  - Failed
+                  - Queued
+                  - Succeeded
+                type: string
+              DeliveryId:
+                type: string
+              DestinationUri:
+                description: Folder the files were copied into, `s3://bucket/prefix/run-folder/`.
+                type: string
+              RequestedAt:
+                type: string
+              FileCount:
+                type: number
+              ErrorMessage:
+                type: string
+              RequestedBy:
+                type: string
+              Automatic:
+                description: True for the run-completion copy to the lab results bucket.
+                type: boolean
+              DestinationName:
+                description: Lab destination name for a manual send.
+                type: string
+              CompletedAt:
+                type: string
+            required:
+              - DeliveryId
+              - DestinationUri
+              - RequestedAt
+              - Status
         MicroreactStatus:
           description: State of the latest Microreact export for this run. Absent means it was never sent.
           enum:
@@ -2388,19 +2512,27 @@ components:
           type: string
         OrganizationId:
           type: string
-        UserId:
-          type: string
         Platform:
           enum:
             - AWS HealthOmics
             - Seqera Cloud
           type: string
+        UserId:
+          type: string
         Owner:
+          type: string
+        WorkflowName:
+          type: string
+        ExpiresAt:
+          type: number
+        WorkflowExternalId:
+          type: string
+        WorkflowVersionName:
+          type: string
+        ExternalRunId:
           type: string
         Description:
           description: Optional user-authored note for this run; set at creation time.
-          type: string
-        WorkflowName:
           type: string
         CreatedAt:
           type: string
@@ -2412,16 +2544,10 @@ components:
           type: string
         PlatformApiBaseUrl:
           type: string
-        WorkflowVersionName:
-          type: string
-        WorkflowExternalId:
-          type: string
         InputFileKeys:
           type: array
           items:
             type: string
-        ExternalRunId:
-          type: string
         InputS3Url:
           type: string
         OutputS3Url:
@@ -2434,8 +2560,6 @@ components:
             - type: string
         TerminalAt:
           type: string
-        ExpiresAt:
-          type: number
         RunDurationSeconds:
           type: number
         FailureReason:
@@ -2626,6 +2750,52 @@ components:
             - SyncedAt
             - TotalUsd
           description: AWS Cost Explorer billed cost synced ~24–48h after completion.
+        RunCostCaptureFailedAt:
+          description: |-
+            ISO timestamp set when cost capture gave up on its last attempt. The status check stops
+            re-sending a run that carries it; a later successful capture removes it.
+          type: string
+        RunCostCaptureError:
+          description: Why the last cost capture attempt failed.
+          type: string
+        Deliveries:
+          description: Newest first, up to RUN_DELIVERIES_LIMIT.
+          type: array
+          items:
+            type: object
+            properties:
+              Status:
+                enum:
+                  - Failed
+                  - Queued
+                  - Succeeded
+                type: string
+              DeliveryId:
+                type: string
+              DestinationUri:
+                description: Folder the files were copied into, `s3://bucket/prefix/run-folder/`.
+                type: string
+              RequestedAt:
+                type: string
+              FileCount:
+                type: number
+              ErrorMessage:
+                type: string
+              RequestedBy:
+                type: string
+              Automatic:
+                description: True for the run-completion copy to the lab results bucket.
+                type: boolean
+              DestinationName:
+                description: Lab destination name for a manual send.
+                type: string
+              CompletedAt:
+                type: string
+            required:
+              - DeliveryId
+              - DestinationUri
+              - RequestedAt
+              - Status
         MicroreactStatus:
           description: State of the latest Microreact export for this run. Absent means it was never sent.
           enum:
@@ -2750,6 +2920,12 @@ components:
                     type: number
                   runValue:
                     type: number
+                  amountSource:
+                    description: >-
+                      Set only when the amount is the workflow's own. Absent means the lab's, so labs without workflow
+                      limits get unchanged verdicts.
+                    const: workflow
+                    type: string
                 required:
                   - amount
                   - level
@@ -3034,6 +3210,31 @@ components:
           type: string
         MicroreactAccessToken:
           type: string
+        MicroreactEnabled:
+          type: boolean
+        S3DeliveryEnabled:
+          type: boolean
+        ResultsBucketUri:
+          anyOf:
+            - type: string
+              maxLength: 1024
+            - type: string
+              enum:
+                - ''
+        ResultsDestinations:
+          type: array
+          items:
+            type: object
+            properties:
+              Name:
+                type: string
+                minLength: 1
+                maxLength: 100
+              Uri:
+                type: string
+                maxLength: 1024
+            additionalProperties: false
+          maxItems: 20
       required:
         - Name
         - Status
@@ -3523,13 +3724,13 @@ components:
             - Inactive
             - Invited
           type: string
+        UserEmail:
+          type: string
         PreferredName:
           type: string
         FirstName:
           type: string
         LastName:
-          type: string
-        UserEmail:
           type: string
         Title:
           type: string
@@ -3769,6 +3970,299 @@ components:
         - Platform
         - UploadedFilePairs
       additionalProperties: false
+    LaboratoryWorkflowAccessPlatform:
+      enum:
+        - HEALTH_OMICS
+        - SEQERA
+      type: string
+    LaboratoryWorkflowCostRow:
+      description: 'One workflow on the Usage limits page: its own cost amounts, if any, and its typical run cost in this lab.'
+      type: object
+      properties:
+        Platform:
+          $ref: '#/components/schemas/LaboratoryWorkflowAccessPlatform'
+        WorkflowId:
+          type: string
+        WorkflowName:
+          type: string
+        LatestVersionName:
+          type: string
+        CostWarnAboveUsd:
+          description: The workflow's own amounts only, never the lab's.
+          type: number
+        CostBlockAboveUsd:
+          type: number
+        TypicalRunCostUsd:
+          description: Absent, never 0, when fewer than MIN_COMPARABLE_RUNS_FOR_COST_ESTIMATE runs were counted.
+          type: number
+        CountedRunCount:
+          type: number
+      required:
+        - CountedRunCount
+        - Platform
+        - WorkflowId
+        - WorkflowName
+    RunCostsLabRow:
+      allOf:
+        - type: object
+          properties:
+            EstimatedCostUsd:
+              type: number
+            FinishedRuns:
+              type: number
+            WarnedRuns:
+              type: number
+            BlockedLaunches:
+              type: number
+          required:
+            - BlockedLaunches
+            - EstimatedCostUsd
+            - FinishedRuns
+            - WarnedRuns
+        - type: object
+          properties:
+            LaboratoryId:
+              type: string
+            LaboratoryName:
+              type: string
+            PreviousEstimatedCostUsd:
+              type: number
+            ChangePercent:
+              type:
+                - 'null'
+                - number
+            SharePercent:
+              type: number
+            Workflows:
+              type: array
+              items:
+                $ref: '#/components/schemas/RunCostsWorkflowRow'
+          required:
+            - ChangePercent
+            - LaboratoryId
+            - LaboratoryName
+            - PreviousEstimatedCostUsd
+            - SharePercent
+            - Workflows
+    RunCostsWorkflowRow:
+      description: '`ChangePercent` is null when the previous period''s figure is 0.'
+      allOf:
+        - type: object
+          properties:
+            EstimatedCostUsd:
+              type: number
+            FinishedRuns:
+              type: number
+            WarnedRuns:
+              type: number
+            BlockedLaunches:
+              type: number
+          required:
+            - BlockedLaunches
+            - EstimatedCostUsd
+            - FinishedRuns
+            - WarnedRuns
+        - type: object
+          properties:
+            Platform:
+              $ref: '#/components/schemas/RunType'
+            WorkflowExternalId:
+              type: string
+            WorkflowName:
+              type: string
+            PreviousEstimatedCostUsd:
+              type: number
+            ChangePercent:
+              type:
+                - 'null'
+                - number
+            SharePercent:
+              type: number
+          required:
+            - ChangePercent
+            - Platform
+            - PreviousEstimatedCostUsd
+            - SharePercent
+            - WorkflowExternalId
+            - WorkflowName
+    RunType:
+      enum:
+        - AWS HealthOmics
+        - Seqera Cloud
+      type: string
+    RunCostsReport:
+      type: object
+      properties:
+        Period:
+          type: object
+          properties:
+            Start:
+              type: string
+            End:
+              type: string
+          required:
+            - End
+            - Start
+        PreviousPeriod:
+          type: object
+          properties:
+            Start:
+              type: string
+            End:
+              type: string
+          required:
+            - End
+            - Start
+        Totals:
+          type: object
+          properties:
+            EstimatedCostUsd:
+              type: number
+            FinishedRuns:
+              type: number
+            WarnedRuns:
+              type: number
+            BlockedLaunches:
+              type: number
+          required:
+            - BlockedLaunches
+            - EstimatedCostUsd
+            - FinishedRuns
+            - WarnedRuns
+        PreviousTotals:
+          type: object
+          properties:
+            EstimatedCostUsd:
+              type: number
+            FinishedRuns:
+              type: number
+            WarnedRuns:
+              type: number
+            BlockedLaunches:
+              type: number
+          required:
+            - BlockedLaunches
+            - EstimatedCostUsd
+            - FinishedRuns
+            - WarnedRuns
+        Labs:
+          type: array
+          items:
+            $ref: '#/components/schemas/RunCostsLabRow'
+      required:
+        - Labs
+        - Period
+        - PreviousPeriod
+        - PreviousTotals
+        - Totals
+    RunLimitEventView:
+      allOf:
+        - type: object
+          properties:
+            LaboratoryId:
+              type: string
+            RunName:
+              type: string
+            OrganizationId:
+              type: string
+            Platform:
+              $ref: '#/components/schemas/RunType'
+            EventKey:
+              type: string
+            Kind:
+              enum:
+                - blocked
+                - warned
+              type: string
+            Day:
+              type: string
+            OccurredAt:
+              type: string
+            WorkflowExternalId:
+              type: string
+            WorkflowVersionName:
+              type: string
+            UserId:
+              type: string
+            UserEmail:
+              type: string
+            Source:
+              enum:
+                - launch
+                - review
+              type: string
+            Reason:
+              enum:
+                - costEstimateFailed
+                - limitExceeded
+                - samplesNotCounted
+              type: string
+            Hits:
+              type: array
+              items:
+                type: object
+                properties:
+                  limit:
+                    enum:
+                      - cost
+                      - samples
+                    type: string
+                  level:
+                    enum:
+                      - block
+                      - warn
+                    type: string
+                  amount:
+                    type: number
+                  runValue:
+                    type: number
+                  amountSource:
+                    description: >-
+                      Set only when the amount is the workflow's own. Absent means the lab's, so labs without workflow
+                      limits get unchanged verdicts.
+                    const: workflow
+                    type: string
+                required:
+                  - amount
+                  - level
+                  - limit
+                  - runValue
+            SampleCount:
+              type: number
+            CostEstimateUsd:
+              type: number
+            ExternalRunId:
+              type: string
+          required:
+            - Day
+            - EventKey
+            - Hits
+            - Kind
+            - LaboratoryId
+            - OccurredAt
+            - OrganizationId
+            - Platform
+            - Source
+            - UserId
+            - WorkflowExternalId
+        - type: object
+          properties:
+            UserDisplayName:
+              type: string
+          required:
+            - UserDisplayName
+    RunLimitEventsResponse:
+      type: object
+      properties:
+        Events:
+          type: array
+          items:
+            $ref: '#/components/schemas/RunLimitEventView'
+        Truncated:
+          type: boolean
+      required:
+        - Events
+        - Truncated
     UpdateLaboratoryRunLimitsRequest:
       type: object
       properties:
@@ -3784,6 +4278,32 @@ components:
         SamplesBlockAbove:
           type: integer
           exclusiveMinimum: 0
+      additionalProperties: false
+    UpdateLaboratoryWorkflowRunLimitsRequest:
+      type: object
+      properties:
+        Platform:
+          type: string
+          enum:
+            - HEALTH_OMICS
+            - SEQERA
+        WorkflowId:
+          type: string
+          pattern: ^[A-Za-z0-9_-]{1,128}$
+        WorkflowName:
+          type: string
+          minLength: 1
+          maxLength: 256
+        CostWarnAboveUsd:
+          type: number
+          exclusiveMinimum: 0
+        CostBlockAboveUsd:
+          type: number
+          exclusiveMinimum: 0
+      required:
+        - Platform
+        - WorkflowId
+        - WorkflowName
       additionalProperties: false
     ConfirmUserForgotPasswordRequestRequest:
       type: object
@@ -3994,134 +4514,6 @@ components:
             - failures_only
             - successes_only
       additionalProperties: false
-    EditWorkflowKeyOutputDeliveryRequest:
-      type: object
-      properties:
-        LaboratoryId:
-          type: string
-          format: uuid
-        WorkflowId:
-          type: string
-          minLength: 1
-        Enabled:
-          type: boolean
-        DestinationUri:
-          type: string
-          maxLength: 1024
-        Microreact:
-          type: object
-          properties:
-            Enabled:
-              type: boolean
-            MetadataKeyOutputId:
-              type: string
-              format: uuid
-            TreeKeyOutputIds:
-              type: array
-              items:
-                type: string
-                format: uuid
-              maxItems: 10
-          additionalProperties: false
-      required:
-        - LaboratoryId
-        - WorkflowId
-        - Enabled
-      additionalProperties: false
-    WorkflowKeyOutput:
-      description: |-
-        One role in the key-outputs definition. `Pattern` is a path glob relative to
-        the run's File Manager root (`*` matches within a single path segment).
-      type: object
-      properties:
-        KeyOutputId:
-          type: string
-        Label:
-          type: string
-        Description:
-          description: Optional short blurb shown under the label on Selected results.
-          type: string
-        Pattern:
-          type: string
-        ExamplePath:
-          description: Relative path of the file the user ticked when this role was inferred.
-          type: string
-      required:
-        - KeyOutputId
-        - Label
-        - Pattern
-    WorkflowKeyOutputDelivery:
-      description: |-
-        Where to deliver this workflow's key outputs after a run completes successfully:
-        an external `s3://bucket/prefix` copy, a Microreact project, or both.
-      type: object
-      properties:
-        Enabled:
-          type: boolean
-        DestinationUri:
-          type: string
-        Microreact:
-          description: |-
-            Sends a completed run's key outputs to Microreact as a new private project,
-            using the lab's Microreact access token. `MetadataKeyOutputId` names the
-            CSV/TSV key output whose first column is the sample ID; each tree key output
-            is a Newick file whose leaf labels match that ID.
-          $ref: '#/components/schemas/WorkflowKeyOutputMicroreactDelivery'
-      required:
-        - Enabled
-    WorkflowKeyOutputMicroreactDelivery:
-      description: |-
-        Sends a completed run's key outputs to Microreact as a new private project,
-        using the lab's Microreact access token. `MetadataKeyOutputId` names the
-        CSV/TSV key output whose first column is the sample ID; each tree key output
-        is a Newick file whose leaf labels match that ID.
-      type: object
-      properties:
-        Enabled:
-          type: boolean
-        MetadataKeyOutputId:
-          type: string
-        TreeKeyOutputIds:
-          type: array
-          items:
-            type: string
-      required:
-        - Enabled
-    WorkflowKeyOutputs:
-      type: object
-      properties:
-        LaboratoryId:
-          type: string
-        WorkflowId:
-          type: string
-        WorkflowName:
-          type: string
-        Platform:
-          type: string
-        SourceRunId:
-          description: Last completed run the lab used to pick files for this definition.
-          type: string
-        KeyOutputs:
-          type: array
-          items:
-            $ref: '#/components/schemas/WorkflowKeyOutput'
-        Delivery:
-          description: |-
-            Where to deliver this workflow's key outputs after a run completes successfully:
-            an external `s3://bucket/prefix` copy, a Microreact project, or both.
-          $ref: '#/components/schemas/WorkflowKeyOutputDelivery'
-        CreatedAt:
-          type: string
-        CreatedBy:
-          type: string
-        ModifiedAt:
-          type: string
-        ModifiedBy:
-          type: string
-      required:
-        - KeyOutputs
-        - LaboratoryId
-        - WorkflowId
     EditWorkflowKeyOutputsRequest:
       type: object
       properties:
@@ -4174,6 +4566,58 @@ components:
         - WorkflowId
         - KeyOutputs
       additionalProperties: false
+    WorkflowKeyOutput:
+      description: |-
+        One role in the key-outputs definition. `Pattern` is a path glob relative to
+        the run's File Manager root (`*` matches within a single path segment).
+      type: object
+      properties:
+        KeyOutputId:
+          type: string
+        Label:
+          type: string
+        Description:
+          description: Optional short blurb shown under the label on Selected results.
+          type: string
+        Pattern:
+          type: string
+        ExamplePath:
+          description: Relative path of the file the user ticked when this role was inferred.
+          type: string
+      required:
+        - KeyOutputId
+        - Label
+        - Pattern
+    WorkflowKeyOutputs:
+      type: object
+      properties:
+        LaboratoryId:
+          type: string
+        WorkflowId:
+          type: string
+        WorkflowName:
+          type: string
+        Platform:
+          type: string
+        SourceRunId:
+          description: Last completed run the lab used to pick files for this definition.
+          type: string
+        KeyOutputs:
+          type: array
+          items:
+            $ref: '#/components/schemas/WorkflowKeyOutput'
+        CreatedAt:
+          type: string
+        CreatedBy:
+          type: string
+        ModifiedAt:
+          type: string
+        ModifiedBy:
+          type: string
+      required:
+        - KeyOutputs
+        - LaboratoryId
+        - WorkflowId
     ListWorkflowKeyOutputsResponse:
       type: object
       properties:
@@ -4191,11 +4635,6 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/WorkflowKeyOutput'
-        Delivery:
-          description: |-
-            Where to deliver this workflow's key outputs after a run completes successfully:
-            an external `s3://bucket/prefix` copy, a Microreact project, or both.
-          $ref: '#/components/schemas/WorkflowKeyOutputDelivery'
         CreatedAt:
           type: string
         ModifiedAt:
@@ -4285,7 +4724,7 @@ components:
             $ref: '#/components/schemas/PreviewWorkflowKeyOutput'
       required:
         - KeyOutputs
-    RequestRunMicroreactExportRequest:
+    RequestRunKeyOutputDeliveryRequest:
       type: object
       properties:
         LaboratoryId:
@@ -4294,25 +4733,47 @@ components:
         RunId:
           type: string
           minLength: 1
+        KeyOutputIds:
+          type: array
+          items:
+            type: string
+            minLength: 1
+          minItems: 1
+          maxItems: 50
+        S3DestinationUri:
+          type: string
+          minLength: 1
+          maxLength: 1024
+        Microreact:
+          type: object
+          properties:
+            MetadataKeyOutputId:
+              type: string
+              minLength: 1
+          required:
+            - MetadataKeyOutputId
+          additionalProperties: false
       required:
         - LaboratoryId
         - RunId
+        - KeyOutputIds
       additionalProperties: false
-    MicroreactExportStatus:
-      enum:
-        - Failed
-        - Queued
-        - Succeeded
-      type: string
-    RequestRunMicroreactExportResponse:
+    RequestRunKeyOutputDeliveryResponse:
       type: object
       properties:
         RunId:
           type: string
+        DeliveryId:
+          description: Set when an S3 copy was queued.
+          type: string
         MicroreactStatus:
-          $ref: '#/components/schemas/MicroreactExportStatus'
+          description: Set when a Microreact project was queued.
+          enum:
+            - Failed
+            - Queued
+            - Succeeded
+          type: string
       required:
-        - MicroreactStatus
         - RunId
     RequestRunWorkflowKeyOutputsRequest:
       type: object
@@ -8992,6 +9453,38 @@ paths:
           $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/InternalError'
+  /easy-genomics/data-collections/delete-sample/{id}:
+    delete:
+      operationId: deleteSample
+      summary: Delete Sample
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: laboratoryId
+          in: query
+          required: true
+          schema:
+            type: string
+          description: Laboratory that owns the sample
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: {}
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /easy-genomics/data-collections/delete-sequence-collection/{id}:
     delete:
       operationId: deleteSequenceCollection
@@ -11286,6 +11779,120 @@ paths:
           $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/InternalError'
+  /easy-genomics/usage/list-laboratory-workflow-run-limits:
+    get:
+      operationId: listLaboratoryWorkflowRunLimits
+      summary: List Laboratory Workflow Run Limits
+      parameters:
+        - name: laboratoryId
+          in: query
+          required: true
+          schema:
+            type: string
+          description: Laboratory UUID
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LaboratoryWorkflowCostRow'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /easy-genomics/usage/list-run-costs:
+    get:
+      operationId: listRunCosts
+      summary: List Run Costs
+      parameters:
+        - name: organizationId
+          in: query
+          required: true
+          schema:
+            type: string
+          description: Organization UUID
+        - name: period
+          in: query
+          required: true
+          schema:
+            type: string
+          description: month, 30d, 60d or 90d; rolling periods end today (UTC)
+        - name: month
+          in: query
+          required: false
+          schema:
+            type: string
+          description: YYYY-MM; required when period is month
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunCostsReport'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /easy-genomics/usage/list-run-limit-events:
+    get:
+      operationId: listRunLimitEvents
+      summary: List Run Limit Events
+      parameters:
+        - name: organizationId
+          in: query
+          required: true
+          schema:
+            type: string
+          description: Organization UUID
+        - name: period
+          in: query
+          required: true
+          schema:
+            type: string
+          description: month, 30d, 60d or 90d; rolling periods end today (UTC)
+        - name: month
+          in: query
+          required: false
+          schema:
+            type: string
+          description: YYYY-MM; required when period is month
+        - name: kind
+          in: query
+          required: true
+          schema:
+            type: string
+          description: warned or blocked
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunLimitEventsResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /easy-genomics/usage/update-laboratory-run-limits/{id}:
     put:
       operationId: updateLaboratoryRunLimits
@@ -11302,6 +11909,39 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/UpdateLaboratoryRunLimitsRequest'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Laboratory'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /easy-genomics/usage/update-laboratory-workflow-run-limits/{id}:
+    put:
+      operationId: updateLaboratoryWorkflowRunLimits
+      summary: Update Laboratory Workflow Run Limits
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateLaboratoryWorkflowRunLimitsRequest'
       responses:
         '200':
           description: Success
@@ -11585,33 +12225,6 @@ paths:
           $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/InternalError'
-  /easy-genomics/workflow-key-outputs/edit-workflow-key-output-delivery:
-    post:
-      operationId: editWorkflowKeyOutputDelivery
-      summary: Edit Workflow Key Output Delivery
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/EditWorkflowKeyOutputDeliveryRequest'
-      responses:
-        '200':
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/WorkflowKeyOutputs'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '500':
-          $ref: '#/components/responses/InternalError'
   /easy-genomics/workflow-key-outputs/edit-workflow-key-outputs:
     post:
       operationId: editWorkflowKeyOutputs
@@ -11700,23 +12313,23 @@ paths:
           $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/InternalError'
-  /easy-genomics/workflow-key-outputs/request-run-microreact-export:
+  /easy-genomics/workflow-key-outputs/request-run-key-output-delivery:
     post:
-      operationId: requestRunMicroreactExport
-      summary: Request Run Microreact Export
+      operationId: requestRunKeyOutputDelivery
+      summary: Request Run Key Output Delivery
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/RequestRunMicroreactExportRequest'
+              $ref: '#/components/schemas/RequestRunKeyOutputDeliveryRequest'
       responses:
         '200':
           description: Success
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/RequestRunMicroreactExportResponse'
+                $ref: '#/components/schemas/RequestRunKeyOutputDeliveryResponse'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':

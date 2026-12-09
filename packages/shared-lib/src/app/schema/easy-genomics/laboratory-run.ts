@@ -50,6 +50,8 @@ export const AnalysisHistoryEntrySchema = z.object({
 
 export type AnalysisHistoryEntry = z.infer<typeof AnalysisHistoryEntrySchema>;
 
+export const RUN_COST_CAPTURE_ERROR_MAX_LENGTH = 500;
+
 const laboratoryRunCostFields = {
   /** Pre-run input features for historical cost similarity matching. */
   RunInputProfile: RunInputProfileSchema.optional(),
@@ -59,6 +61,13 @@ const laboratoryRunCostFields = {
   RunCostOutcome: RunCostOutcomeSchema.optional(),
   /** AWS Cost Explorer billed cost synced ~24–48h after completion. */
   BilledCost: BilledCostSchema.optional(),
+  /**
+   * ISO timestamp set when cost capture gave up on its last attempt. The status check stops
+   * re-sending a run that carries it; a later successful capture removes it.
+   */
+  RunCostCaptureFailedAt: z.string().optional(),
+  /** Why the last cost capture attempt failed. */
+  RunCostCaptureError: z.string().max(RUN_COST_CAPTURE_ERROR_MAX_LENGTH).optional(),
 };
 
 const microreactExportFields = {
@@ -69,6 +78,34 @@ const microreactExportFields = {
   /** Why the latest export failed, specific enough for a lab manager to fix the settings. */
   MicroreactErrorMessage: z.string().optional(),
   MicroreactRequestedAt: z.string().optional(),
+};
+
+export const RUN_DELIVERIES_LIMIT = 50;
+
+/** One copy of a run's selected results to S3: automatic to the lab results bucket, or sent by someone. */
+export const RunDeliverySchema = z
+  .object({
+    DeliveryId: z.string().min(1),
+    /** True for the run-completion copy to the lab results bucket. */
+    Automatic: z.boolean().optional(),
+    /** Lab destination name for a manual send. */
+    DestinationName: z.string().optional(),
+    /** Folder the files were copied into, `s3://bucket/prefix/run-folder/`. */
+    DestinationUri: z.string(),
+    Status: z.enum(['Queued', 'Succeeded', 'Failed']),
+    RequestedAt: z.string(),
+    RequestedBy: z.string().optional(),
+    CompletedAt: z.string().optional(),
+    FileCount: z.number().int().nonnegative().optional(),
+    ErrorMessage: z.string().optional(),
+  })
+  .strict();
+
+export type RunDelivery = z.infer<typeof RunDeliverySchema>;
+
+const deliveryFields = {
+  /** Newest first, up to RUN_DELIVERIES_LIMIT. */
+  Deliveries: z.array(RunDeliverySchema).max(RUN_DELIVERIES_LIMIT).optional(),
 };
 
 export const LaboratoryRunSchema = z
@@ -191,6 +228,7 @@ export const LaboratoryRunSchema = z
      */
     AnalysisHistory: z.array(AnalysisHistoryEntrySchema).optional(),
     ...microreactExportFields,
+    ...deliveryFields,
     /**
      * Sparse marker present only while the run is non-terminal. Backs the `PollStatus_Index`
      * GSI so the notification poller can query "every active run" in O(1) regardless of total
@@ -204,6 +242,12 @@ export const LaboratoryRunSchema = z
      * published for this run. Prevents a duplicate status-check message from double-emailing.
      */
     NotifiedAt: z.string().optional(),
+    /**
+     * ISO timestamp set exactly once, in the same transaction that adds the run's captured cost
+     * to the daily usage totals (`attribute_not_exists(RunCostCountedAt)`), so a retried capture
+     * or a rerun back-fill can't count the run twice.
+     */
+    RunCostCountedAt: z.string().optional(),
     ...laboratoryRunCostFields,
     /**
      * Approximate task completion percentage derived from HealthOmics ListRunTasks
@@ -268,6 +312,7 @@ export const ReadLaboratoryRunSchema = z
     AnalysisRunCount: z.number().nonnegative().optional(),
     AnalysisHistory: z.array(AnalysisHistoryEntrySchema).optional(),
     ...microreactExportFields,
+    ...deliveryFields,
     ...laboratoryRunCostFields,
     ProgressPercent: z.number().min(0).max(100).optional(),
     TasksTotal: z.number().nonnegative().optional(),

@@ -1,3 +1,4 @@
+import { LaboratoryResultsDestinationSchema } from '@easy-genomics/shared-lib/src/app/schema/easy-genomics/laboratory';
 import { z } from 'zod';
 
 const LabNameSchema = z
@@ -72,6 +73,10 @@ const LabDetailsSchema = z.object({
   NextFlowTowerAccessToken: NextFlowTowerAccessTokenSchema,
   GitHubAccessToken: GitHubAccessTokenSchema.optional(),
   MicroreactAccessToken: z.string().trim().optional(),
+  MicroreactEnabled: z.boolean().optional(),
+  S3DeliveryEnabled: z.boolean().optional(),
+  ResultsBucketUri: z.string().trim().optional(),
+  ResultsDestinations: z.array(LaboratoryResultsDestinationSchema).optional(),
   NextFlowTowerWorkspaceId: NextFlowTowerWorkspaceIdSchema,
   NextFlowTowerApiBaseUrl: NextFlowTowerApiBaseUrlSchema,
   AwsHealthOmicsEnabled: z.boolean(),

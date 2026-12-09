@@ -5,6 +5,8 @@ import useLabsStore from './labs';
 import useOmicsWorkflowsStore from './omicsWorkflows';
 import useOrgsStore from './orgs';
 import useRunStore from './run';
+import useRunCostsStore from './runCosts';
+import useRunLimitEventsStore from './runLimitEvents';
 import useSeqeraPipelinesStore from './seqeraPipelines';
 import useStorageStore from './storage';
 import useToastStore from './toast';
@@ -19,6 +21,8 @@ function resetStores() {
   useLabsStore().reset();
   useOrgsStore().reset();
   useRunStore().reset();
+  useRunCostsStore().reset();
+  useRunLimitEventsStore().reset();
   useSeqeraPipelinesStore().reset();
   useOmicsWorkflowsStore().reset();
   useStorageStore().reset();
@@ -38,6 +42,8 @@ export {
   useUiStore,
   useLabsStore,
   useRunStore,
+  useRunCostsStore,
+  useRunLimitEventsStore,
   useSeqeraPipelinesStore,
   useOmicsWorkflowsStore,
   useStorageStore,

@@ -37,7 +37,7 @@ export function getDate(input: string | null | undefined): string | null {
 }
 
 /**
- * Compact local datetime for run overview copy, e.g. '14 Oct 2026, 2:08 pm'.
+ * Exact local time for hover titles and run detail, e.g. '2:08 pm, 14 Oct'.
  */
 export function formatCompactDateTime(input: string | null | undefined): string | null {
   if (!input) {
@@ -47,7 +47,7 @@ export function formatCompactDateTime(input: string | null | undefined): string 
   const date = parseAndValidateDate(input);
   if (!date) return null;
 
-  return format(date, 'd MMM yyyy, h:mm aaa');
+  return format(date, 'h:mm aaa, d MMM');
 }
 
 /**
@@ -74,7 +74,7 @@ function pluralize(count: number, singular: string, plural: string): string {
 
 /**
  * Relative display for run timestamps (local calendar day boundaries):
- * - today → time
+ * - today → "Today"
  * - yesterday → "Yesterday"
  * - 2–30 days ago → "N days ago"
  * - 1–12 months ago → "N month(s) ago"
@@ -108,7 +108,7 @@ export function formatRelativeDateTime(input: string | null | undefined): string
   }
 
   if (daysAgo === 0) {
-    return getTime(input);
+    return 'Today';
   }
 
   if (daysAgo === 1) {

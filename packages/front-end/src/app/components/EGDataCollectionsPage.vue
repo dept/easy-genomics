@@ -15,6 +15,7 @@
   import EGBuildSampleModal from '@FE/components/EGBuildSampleModal.vue';
   import EGBuildSamplesFromRegexModal from '@FE/components/EGBuildSamplesFromRegexModal.vue';
   import EGDataCollectionBuilder from '@FE/components/EGDataCollectionBuilder.vue';
+  import EGManageSampleFilesModal from '@FE/components/EGManageSampleFilesModal.vue';
   import EGSequenceCollectionsListTab from '@FE/components/EGSequenceCollectionsListTab.vue';
   import EGDataCollectionsTabBar, { type DataCollectionsTab } from '@FE/components/EGDataCollectionsTabBar.vue';
   import EGImportDataWizard from '@FE/components/EGImportDataWizard.vue';
@@ -87,6 +88,10 @@
   const builderEditingCollection = ref<LaboratorySequenceCollection | null>(null);
   const collectionToDelete = ref<LaboratorySequenceCollection | null>(null);
   const isDeleteCollectionDialogOpen = ref(false);
+  const sampleForManageFiles = ref<LaboratorySample | null>(null);
+  const isManageSampleFilesOpen = ref(false);
+  const samplesToDelete = ref<LaboratorySample[]>([]);
+  const isDeleteSamplesDialogOpen = ref(false);
 
   const loading = computed(() =>
     uiStore.anyRequestPending([
@@ -348,6 +353,69 @@
       uiStore.setRequestComplete('dataCollectionsMutate');
     }
   }
+
+  function openManageSampleFiles(sample: LaboratorySample): void {
+    sampleForManageFiles.value = sample;
+    isManageSampleFilesOpen.value = true;
+  }
+
+  function closeManageSampleFiles(): void {
+    isManageSampleFilesOpen.value = false;
+    sampleForManageFiles.value = null;
+  }
+
+  async function onSampleFilesChanged(): Promise<void> {
+    await Promise.all([loadSamples(), loadSequenceCollections()]);
+  }
+
+  const deleteSamplesPrimaryMessage = computed(() => {
+    const n = samplesToDelete.value.length;
+    if (n === 0) return '';
+    if (n === 1) return `Delete sample "${samplesToDelete.value[0].Name}"?`;
+    return `Delete ${n} samples?`;
+  });
+
+  const deleteSamplesSecondaryMessage =
+    'This removes the sample and its links from every file and from any sequence collection that contains it. ' +
+    'Files that no longer belong to any sample may be deleted by the nightly retention sweep and cannot be recovered ' +
+    '(bucket versioning is off). A file stays only when that file itself has the Permanent tag or a run is still using it. ' +
+    'S3 objects are not deleted immediately.';
+
+  const deleteSamplesBusy = computed(() => uiStore.isRequestPending('dataCollectionsMutate'));
+
+  function openDeleteSamplesDialog(selected: LaboratorySample[]): void {
+    samplesToDelete.value = selected;
+    isDeleteSamplesDialogOpen.value = true;
+  }
+
+  function closeDeleteSamplesDialog(): void {
+    isDeleteSamplesDialogOpen.value = false;
+    samplesToDelete.value = [];
+  }
+
+  async function confirmDeleteSamples(): Promise<void> {
+    if (!samplesToDelete.value.length) return;
+    const toDelete = [...samplesToDelete.value];
+    uiStore.setRequestPending('dataCollectionsMutate');
+    try {
+      let deleted = 0;
+      for (const sample of toDelete) {
+        const ok = await dataCollectionsStore.deleteSample(props.labId, sample.SampleId);
+        if (!ok) break;
+        deleted += 1;
+      }
+      if (deleted === 0) return;
+      toast.success(
+        deleted === 1 ? `Deleted sample "${toDelete[0].Name}"` : `Deleted ${deleted} samples`,
+      );
+      const deletedIds = new Set(toDelete.slice(0, deleted).map((s) => s.SampleId));
+      selectedSampleIds.value = selectedSampleIds.value.filter((id) => !deletedIds.has(id));
+      closeDeleteSamplesDialog();
+      await Promise.all([loadSamples(), loadSequenceCollections(), loadTags()]);
+    } finally {
+      uiStore.setRequestComplete('dataCollectionsMutate');
+    }
+  }
 </script>
 
 <template>
@@ -406,7 +474,7 @@
           v-model:active-tab="activeTab"
           class="shrink-0"
           :collection-count="sequenceCollections.length"
-          :sample-count="samples.length"
+          :sample-count="loading && samples.length === 0 ? null : samples.length"
           :file-count="fileCount"
         />
 
@@ -441,6 +509,8 @@
           @update:tags-filter-tag-ids="tagsFilterTagIds = $event"
           @import="openImport"
           @build-collection="openBuilder(selectedSampleIds)"
+          @manage-files="openManageSampleFiles"
+          @delete-samples="openDeleteSamplesDialog"
           @tags-updated="onSampleTagsUpdated"
           @tag-created="onSampleTagCreated"
           @tag-deleted="onSampleTagDeleted"
@@ -532,6 +602,28 @@
       :buttons-disabled="deleteCollectionBusy"
       @action-triggered="confirmDeleteCollection"
       @update:model-value="(open) => !open && closeDeleteCollectionDialog()"
+    />
+
+    <EGManageSampleFilesModal
+      v-model="isManageSampleFilesOpen"
+      :lab-id="labId"
+      :sample="sampleForManageFiles"
+      @saved="onSampleFilesChanged"
+      @update:model-value="(open) => !open && closeManageSampleFiles()"
+    />
+
+    <EGDialog
+      v-model="isDeleteSamplesDialogOpen"
+      :action-label="samplesToDelete.length === 1 ? 'Delete sample' : 'Delete samples'"
+      :action-variant="ButtonVariantEnum.enum.destructive"
+      cancel-label="Cancel"
+      :cancel-variant="ButtonVariantEnum.enum.secondary"
+      :primary-message="deleteSamplesPrimaryMessage"
+      :secondary-message="deleteSamplesSecondaryMessage"
+      :loading="deleteSamplesBusy"
+      :buttons-disabled="deleteSamplesBusy"
+      @action-triggered="confirmDeleteSamples"
+      @update:model-value="(open) => !open && closeDeleteSamplesDialog()"
     />
   </div>
 </template>

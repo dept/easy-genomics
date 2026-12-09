@@ -40,16 +40,9 @@
 </script>
 
 <template>
-  <EGPageHeader
-    title="Create Workflow"
-    :description="labName"
-    :show-back="true"
-    :back-action="backToWorkflowsTab"
-    back-button-label="Back to Workflows"
-    show-org-breadcrumb
-    show-lab-breadcrumb
-    :breadcrumbs="[{ label: 'HealthOmics Workflows', to: labTab('HealthOmics Workflows') }, 'Create Workflow']"
-  />
+  <EGLabSidebar :lab-id="labId" active-key="omicsWorkflows" />
+
+  <EGPageHeader title="Create Workflow" :description="labName" :show-back="false" />
 
   <template v-if="uiStore.isRequestPending('loadLabData')">
     <EGLoadingSpinner />

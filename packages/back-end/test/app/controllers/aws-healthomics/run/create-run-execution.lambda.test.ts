@@ -16,6 +16,7 @@ jest.mock('../../../../../src/app/utils/auth-utils');
 const mockAssertLaunchWithinLimits = jest.fn();
 const mockLogWarnedLaunch = jest.fn();
 jest.mock('../../../../../src/app/services/easy-genomics/run-limit-check-service', () => ({
+  runLimitActorOf: () => ({ UserId: 'actor-user', UserEmail: 'actor@example.com' }),
   RunLimitCheckService: jest.fn().mockImplementation(() => ({
     assertLaunchWithinLimits: (...args: unknown[]) => mockAssertLaunchWithinLimits(...args),
     logWarnedLaunch: (...args: unknown[]) => mockLogWarnedLaunch(...args),
@@ -307,10 +308,30 @@ describe('create-run-execution.lambda', () => {
     expect(mockLogWarnedLaunch).toHaveBeenCalledWith(
       expect.objectContaining({ LaboratoryId: LAB_ID }),
       expect.objectContaining({ platform: 'AWS HealthOmics' }),
-      undefined,
+      { UserId: 'actor-user', UserEmail: 'actor@example.com' },
       verdict,
-      'run-123',
+      { ExternalRunId: 'run-123', RunName: 'Test run' },
     );
+  });
+
+  it('finishes recording the warned launch before it responds', async () => {
+    (mockLabService.prototype.queryByLaboratoryId as jest.Mock).mockResolvedValue({
+      OrganizationId: ORG_ID,
+      LaboratoryId: LAB_ID,
+      AwsHealthOmicsEnabled: true,
+    });
+    mockAssertLaunchWithinLimits.mockResolvedValue({ outcome: 'warn', hits: [], costEstimate: 'available' });
+    (mockOmicsService.prototype.startRun as jest.Mock).mockResolvedValue({ id: 'run-123' });
+    let recorded = false;
+    mockLogWarnedLaunch.mockImplementation(async () => {
+      await new Promise((resolve) => setImmediate(resolve));
+      recorded = true;
+    });
+
+    const result = await handler(createEvent(baseRequest), createContext(), () => {});
+
+    expect(result.statusCode).toBe(200);
+    expect(recorded).toBe(true);
   });
 
   it('logs nothing when HealthOmics does not start the run', async () => {
@@ -483,7 +504,7 @@ describe('create-run-execution.lambda', () => {
           sampleSheetS3Url: 's3://lab-bucket/run/samplesheet.csv',
           settings: rawParameters,
         },
-        'user-id-123',
+        { UserId: 'actor-user', UserEmail: 'actor@example.com' },
       );
       expect(mockAssertLaunchWithinLimits.mock.calls[0][1].settings.max_cpus).toBe('4');
     });

@@ -1,4 +1,5 @@
 import { test, expect, type Locator, type Page } from 'playwright/test';
+import { openOrgSettings, orgListButton } from '../helpers/labs';
 
 /*
  * Test preconditions:
@@ -14,15 +15,22 @@ const labName = 'Playwright test lab';
 const LIMIT_INPUTS = ['Cost warn above', 'Cost block above', 'Samples warn above', 'Samples block above'];
 
 async function openUsageLimitsTab(page: Page, baseURL: string | undefined): Promise<void> {
-  await page.goto(`${baseURL}/orgs`);
+  await page.goto(`${baseURL}/labs`);
   await page.waitForLoadState('networkidle');
 
-  const orgRow = page.getByRole('row', { name: orgName });
-  test.skip(!(await orgRow.isVisible().catch(() => false)), `${orgName} not found`);
-  await orgRow.getByLabel('Actions').click();
-  await page.getByRole('menuitem', { name: 'View / Edit' }).click();
-  await page.waitForLoadState('networkidle');
-  await page.getByRole('tab', { name: 'Usage limits' }).click();
+  test.skip(
+    !(await orgListButton(page, orgName)
+      .isVisible()
+      .catch(() => false)),
+    `${orgName} not found`,
+  );
+  await openOrgSettings(page, orgName);
+  await selectLimitsTab(page);
+}
+
+async function selectLimitsTab(page: Page): Promise<void> {
+  await page.getByRole('tab', { name: 'Usage', exact: true }).click();
+  await page.getByRole('tab', { name: /^Limits/ }).click();
 }
 
 function labRow(page: Page): Locator {
@@ -65,7 +73,7 @@ test("01 - Set, reload and clear a lab's usage limits", async ({ page, baseURL }
 
     await page.reload();
     await page.waitForLoadState('networkidle');
-    await page.getByRole('tab', { name: 'Usage limits' }).click();
+    await selectLimitsTab(page);
     for (const shown of ['US$100,000', 'US$200,000', '9,000', '10,000']) {
       await expect(labRow(page).getByText(shown, { exact: true })).toBeVisible();
     }
@@ -73,7 +81,7 @@ test("01 - Set, reload and clear a lab's usage limits", async ({ page, baseURL }
     await clearLimits(page, labRow(page));
     await page.reload();
     await page.waitForLoadState('networkidle');
-    await page.getByRole('tab', { name: 'Usage limits' }).click();
+    await selectLimitsTab(page);
     await expectNoLimits(labRow(page));
   } finally {
     const finalRow = labRow(page);

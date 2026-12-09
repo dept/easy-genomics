@@ -1,5 +1,38 @@
 import { z } from 'zod';
-import { LaboratoryRunLimitsSchema } from './laboratory-run-limits';
+import { LaboratoryRunLimitsSchema, WorkflowRunLimitsSchema } from './laboratory-run-limits';
+import { isProtectedLabDataDestination, parseKeyOutputDeliveryUri } from '../../utils/workflow-key-output-delivery';
+
+export const LABORATORY_RESULTS_DESTINATIONS_LIMIT = 20;
+
+export const LaboratoryResultsS3UriSchema = z
+  .string()
+  .trim()
+  .max(1024)
+  .refine((uri) => {
+    const destination = parseKeyOutputDeliveryUri(uri);
+    return destination !== null && !isProtectedLabDataDestination(destination.prefix);
+  }, 'Enter an s3://bucket or s3://bucket/prefix outside Easy Genomics laboratory data');
+
+export const LaboratoryResultsDestinationSchema = z
+  .object({
+    Name: z.string().trim().min(1).max(100),
+    Uri: LaboratoryResultsS3UriSchema,
+  })
+  .strict();
+
+const ResultsDestinationsSchema = z.array(LaboratoryResultsDestinationSchema).max(LABORATORY_RESULTS_DESTINATIONS_LIMIT);
+
+// Optional in the OpenAPI spec so adding ResultsDestinations to existing requests is not a breaking change; still required at runtime.
+const RequestResultsDestinationSchema = LaboratoryResultsDestinationSchema.partial().superRefine((value, ctx) => {
+  for (const key of ['Name', 'Uri'] as const) {
+    if (value[key] === undefined) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: [key], message: `${key} is required` });
+    }
+  }
+}) as unknown as typeof LaboratoryResultsDestinationSchema;
+const RequestResultsDestinationsSchema = z
+  .array(RequestResultsDestinationSchema)
+  .max(LABORATORY_RESULTS_DESTINATIONS_LIMIT);
 
 export const LaboratorySchema = z
   .object({
@@ -68,6 +101,10 @@ export const LaboratorySchema = z
      * technician-initiated per run.
      */
     FailureAnalysisEnabled: z.boolean().optional(),
+    MicroreactEnabled: z.boolean().optional(),
+    S3DeliveryEnabled: z.boolean().optional(),
+    ResultsBucketUri: LaboratoryResultsS3UriSchema.optional(),
+    ResultsDestinations: ResultsDestinationsSchema.optional(),
     /**
      * AWS HealthOmics run cache id (call caching / "resume"). Lazily provisioned on the first
      * HealthOmics run and reused for all subsequent runs so failed runs can resume from their
@@ -76,6 +113,8 @@ export const LaboratorySchema = z
     HealthOmicsRunCacheId: z.string().optional(),
     /** Saved only through update-laboratory-run-limits, never through Create / Update. */
     RunLimits: LaboratoryRunLimitsSchema.optional(),
+    /** Saved only through update-laboratory-workflow-run-limits, never through Create / Update. */
+    WorkflowRunLimits: WorkflowRunLimitsSchema.optional(),
     CreatedAt: z.string().optional(),
     CreatedBy: z.string().optional(),
     ModifiedAt: z.string().optional(),
@@ -116,6 +155,10 @@ export const CreateLaboratorySchema = z
     HealthOmicsLlmApiKey: z.string().optional(),
     SeqeraLlmApiKey: z.string().optional(),
     MicroreactAccessToken: z.string().optional(),
+    MicroreactEnabled: z.boolean().optional(),
+    S3DeliveryEnabled: z.boolean().optional(),
+    ResultsBucketUri: LaboratoryResultsS3UriSchema.optional(),
+    ResultsDestinations: RequestResultsDestinationsSchema.optional(),
   })
   .strict()
   .superRefine((data, ctx) => {
@@ -165,9 +208,15 @@ export const ReadLaboratorySchema = z
     HasHealthOmicsLlmApiKey: z.boolean().optional(),
     HasSeqeraLlmApiKey: z.boolean().optional(),
     HasMicroreactAccessToken: z.boolean().optional(),
+    MicroreactEnabled: z.boolean().optional(),
+    S3DeliveryEnabled: z.boolean().optional(),
+    ResultsBucketUri: LaboratoryResultsS3UriSchema.optional(),
+    ResultsDestinations: ResultsDestinationsSchema.optional(),
     HealthOmicsRunCacheId: z.string().optional(),
     /** Saved only through update-laboratory-run-limits, never through Create / Update. */
     RunLimits: LaboratoryRunLimitsSchema.optional(),
+    /** Saved only through update-laboratory-workflow-run-limits, never through Create / Update. */
+    WorkflowRunLimits: WorkflowRunLimitsSchema.optional(),
     CreatedAt: z.string().optional(),
     CreatedBy: z.string().optional(),
     ModifiedAt: z.string().optional(),
@@ -217,6 +266,11 @@ export const UpdateLaboratorySchema = z
     HealthOmicsLlmApiKey: z.string().optional(),
     SeqeraLlmApiKey: z.string().optional(),
     MicroreactAccessToken: z.string().optional(),
+    MicroreactEnabled: z.boolean().optional(),
+    S3DeliveryEnabled: z.boolean().optional(),
+    /** Empty string clears the bucket. Undefined leaves it unchanged. */
+    ResultsBucketUri: LaboratoryResultsS3UriSchema.or(z.literal('')).optional(),
+    ResultsDestinations: RequestResultsDestinationsSchema.optional(),
   })
   .superRefine((data, ctx) => {
     if (data.AwsHealthOmicsNetworkingMode === 'VPC' && !data.AwsHealthOmicsVpcConfigurationName) {
