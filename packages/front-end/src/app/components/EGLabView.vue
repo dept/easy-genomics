@@ -1429,6 +1429,7 @@
         :is-loading="isUsersTabLoading"
         :show-pagination="!isUsersTabLoading"
         :labelled-by="usersHeadingId"
+        wide-last-column
       >
         <template #displayName-data="{ row: labUser }">
           <div class="flex items-center">

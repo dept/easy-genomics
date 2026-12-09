@@ -17,6 +17,8 @@
       noResultsMsg?: string;
       canSelect?: boolean;
       labelledBy?: string;
+      /** Last column holds a control, not a 50px icon. */
+      wideLastColumn?: boolean;
       /**
        * Flexible leading columns; Favourite and Run (last two) stay narrow and centered.
        * Use when columns end with [favourite, run] in that order.
@@ -30,6 +32,7 @@
       noResultsMsg: 'No results found',
       narrowRunAndFavouriteColumns: false,
       narrowTrailingIconCount: 2,
+      wideLastColumn: false,
     },
   );
 
@@ -91,6 +94,7 @@
   <UCard
     class="rounded-2xl border-none shadow-none"
     :class="{
+      'eg-table--wide-last': wideLastColumn,
       'eg-table--narrow-run-favourite': narrowRunAndFavouriteColumns,
       'eg-table--narrow-trailing-3': narrowRunAndFavouriteColumns && narrowTrailingIconCount >= 3,
       'eg-table--narrow-trailing-4': narrowRunAndFavouriteColumns && narrowTrailingIconCount >= 4,
@@ -250,6 +254,19 @@
       width: 50px;
       padding-right: 40px;
       text-align: right;
+    }
+  }
+
+  .eg-table--wide-last :deep(table) {
+    thead tr th:first-child {
+      width: auto;
+    }
+
+    thead tr th:not(:only-child):last-child,
+    tbody tr td:not(:only-child):last-child {
+      width: 14rem;
+      padding-right: 1.5rem;
+      text-align: left;
     }
   }
 
