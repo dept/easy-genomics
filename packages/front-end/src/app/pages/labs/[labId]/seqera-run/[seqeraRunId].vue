@@ -1,5 +1,5 @@
 <script setup lang="ts">
-  import { getDate, getTime } from '@FE/utils/date-time';
+  import { formatCompactDateTime } from '@FE/utils/date-time';
   import { useRunStore } from '@FE/stores';
   import { useDebounceFn } from '@vueuse/core';
 
@@ -45,9 +45,7 @@
   const stoppedDateTime = computed(() => formatDateTime(seqeraRun.value?.complete));
 
   function formatDateTime(date: string | undefined): string {
-    const datePart = getDate(date);
-    const timePart = getTime(date);
-    return datePart && timePart ? `${timePart} ⋅ ${datePart}` : '—';
+    return formatCompactDateTime(date) ?? '—';
   }
 
   function validateAndSetTabIndex(queryTab: string): void {

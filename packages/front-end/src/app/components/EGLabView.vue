@@ -1160,7 +1160,9 @@
       </template>
 
       <template #CreatedAt-data="{ row: run }">
-        <div class="text-body text-sm font-medium">{{ formatRelativeDateTime(run.CreatedAt) }}</div>
+        <div class="text-body text-sm font-medium" :title="formatCompactDateTime(run.CreatedAt) || undefined">
+          {{ formatRelativeDateTime(run.CreatedAt) }}
+        </div>
       </template>
 
       <template #lastUpdated-data="{ row: run }">
@@ -1175,7 +1177,9 @@
           :total="run.TasksTotal"
         />
         <template v-else>
-          <div class="text-body text-sm font-medium">{{ formatRelativeDateTime(run.ModifiedAt) }}</div>
+          <div class="text-body text-sm font-medium" :title="formatCompactDateTime(run.ModifiedAt) || undefined">
+            {{ formatRelativeDateTime(run.ModifiedAt) }}
+          </div>
         </template>
       </template>
 
