@@ -282,7 +282,8 @@ or 160 outputs, or when a plan adds 10 or more handlers to it. Each move is its 
 stack runbook in the stack scaling spec.
 
 **How.** `domain-stack-folders.test.ts` fails CI when a domain folder isn't listed in
-`src/infra/stacks/domain-stack-folders.ts`. To add a domain:
+`src/infra/stacks/domain-stack-folders.ts`, and when a folder is added to `CORE_DOMAIN_FOLDERS`: the core list can only
+shrink. To add a domain:
 
 1. Copy `usage-nested-stack.ts` and point its `LambdaConstruct` at `src/app/controllers/easy-genomics/<domain>`.
 2. Add the folder to `DOMAIN_STACK_FOLDERS`. The core stack reads its `excludeDirs` from that list, so it stops building

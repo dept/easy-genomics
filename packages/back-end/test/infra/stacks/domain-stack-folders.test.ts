@@ -40,6 +40,29 @@ describe('easy-genomics domain stack folders', () => {
     expect(problems).toEqual([]);
   });
 
+  it('adds no domain to the core stack', () => {
+    // The core stack only shrinks: listing a new folder in CORE_DOMAIN_FOLDERS would
+    // satisfy the test above while putting the domain in the fullest template. Adding
+    // a folder here is a deliberate exception that a reviewer has to approve.
+    const coreFoldersAllowed = [
+      'data-collections',
+      'file',
+      'laboratory',
+      'organization',
+      'upload',
+      'user',
+      'workflow-key-outputs',
+      'workflow-run-preset',
+    ];
+    const addedToCore = CORE_DOMAIN_FOLDERS.filter((folder) => !coreFoldersAllowed.includes(folder)).map(
+      (folder) =>
+        `"${folder}" was added to CORE_DOMAIN_FOLDERS. New domains get their own nested stack: move it to ` +
+        'DOMAIN_STACK_FOLDERS. See docs/development/architecture.md#domain-stacks.',
+    );
+
+    expect(addedToCore).toEqual([]);
+  });
+
   it('builds every DOMAIN_STACK_FOLDERS entry from a stack whose lambdaFunctionsDir points at it', () => {
     const sources = stackSources();
     const foldersWithoutStack = DOMAIN_STACK_FOLDERS.filter((folder) => {
