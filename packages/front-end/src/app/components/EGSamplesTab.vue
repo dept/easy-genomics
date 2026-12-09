@@ -72,7 +72,7 @@
   const bulkPanelContentEl = ref<HTMLElement | null>(null);
 
   /** Cards grid vs tabular layout (matches file explorer). */
-  const explorerView = ref<'cards' | 'table'>('cards');
+  const explorerView = ref<'cards' | 'table'>('table');
 
   /** While a sample's analysis popover is open, that card/row is stacked above siblings. */
   const analysisPopoverOpenKey = ref<string | null>(null);
@@ -632,7 +632,7 @@
           <UInput
             id="sequence-set-search"
             :model-value="search"
-            placeholder="Search by sample ID or batch…"
+            placeholder="Search samples"
             class="max-w-xs"
             size="sm"
             @update:model-value="emit('update:search', String($event ?? ''))"
@@ -674,7 +674,8 @@
         </div>
 
         <div class="border-border-muted flex shrink-0 flex-wrap items-center gap-2 border-b bg-gray-50 px-4 py-2">
-          <span class="text-xs font-semibold leading-snug text-gray-900" aria-live="polite" aria-atomic="true">
+          <USkeleton v-if="loading && !samples.length" class="h-3 w-16" aria-hidden="true" />
+          <span v-else class="text-xs font-semibold leading-snug text-gray-900" aria-live="polite" aria-atomic="true">
             {{ filtered.length }} sample{{ filtered.length === 1 ? '' : 's' }}
           </span>
           <div class="ml-auto flex shrink-0">
@@ -692,10 +693,12 @@
               size="xs"
               variant="ghost"
               :disabled="!filtered.length || loading"
-              :aria-label="`Select all ${filtered.length} displayed samples`"
+              :aria-label="
+                loading && !samples.length ? 'Select all samples' : `Select all ${filtered.length} displayed samples`
+              "
               @click="selectAllDisplayed"
             >
-              Select all ({{ filtered.length }})
+              {{ loading && !samples.length ? 'Select all' : `Select all (${filtered.length})` }}
             </UButton>
           </div>
         </div>
