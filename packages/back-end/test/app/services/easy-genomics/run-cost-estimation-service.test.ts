@@ -36,7 +36,9 @@ describe('RunCostEstimationService', () => {
         InputBytesTotal: 1000,
         ParameterHash: 'abc',
       },
-      TerminalAt: '2026-06-01T00:00:00Z',
+      // Relative to now: the estimator drops runs older than 180 days, so a fixed date
+      // eventually ages every candidate out and the test starts failing on its own.
+      TerminalAt: new Date(Date.now() - 30 * 24 * 3600 * 1000).toISOString(),
       ...overrides,
     }) as LaboratoryRun;
 
