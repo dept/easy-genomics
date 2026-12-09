@@ -218,8 +218,8 @@
 
       <table v-else class="w-full min-w-[560px] border-collapse text-left">
         <thead>
-          <tr class="border-t border-gray-200 text-xs uppercase tracking-wide text-gray-500">
-            <th scope="col" class="px-5 py-3 font-semibold">Lab</th>
+          <tr class="bg-[#efefef] text-sm font-semibold text-black">
+            <th scope="col" class="whitespace-nowrap px-5 py-3">Lab</th>
             <th scope="col" class="px-5 py-3 text-right"><span class="sr-only">Actions</span></th>
           </tr>
         </thead>

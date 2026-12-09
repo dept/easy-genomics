@@ -464,11 +464,11 @@
               <h3 :id="workflowTableHeadingId" class="sr-only">Workflow access for {{ selectedLab.Name }}</h3>
               <table class="w-full min-w-[520px] text-left text-sm" :aria-labelledby="workflowTableHeadingId">
                 <thead>
-                  <tr class="border-background-dark-grey text-text-muted border-b text-xs font-semibold uppercase">
-                    <th scope="col" class="pb-3 pr-4">Workflow</th>
-                    <th scope="col" class="pb-3 pr-4">Type</th>
-                    <th scope="col" class="pb-3 pr-4">Source</th>
-                    <th scope="col" class="pb-3">Access</th>
+                  <tr class="bg-[#efefef] text-sm font-semibold text-black">
+                    <th scope="col" class="whitespace-nowrap py-3 pr-4">Workflow</th>
+                    <th scope="col" class="whitespace-nowrap py-3 pr-4">Type</th>
+                    <th scope="col" class="whitespace-nowrap py-3 pr-4">Source</th>
+                    <th scope="col" class="whitespace-nowrap py-3">Access</th>
                   </tr>
                 </thead>
                 <tbody>

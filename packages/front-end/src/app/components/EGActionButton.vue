@@ -51,7 +51,7 @@
     <!-- span + tabindex avoids nested <button> inside Headless MenuButton while remaining keyboard-reachable -->
     <span
       tabindex="0"
-      class="hover:bg-primary-muted/60 focus-visible:ring-primary-500 inline-flex h-10 w-10 items-center justify-center rounded-lg border border-neutral-300 bg-white text-black transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2"
+      class="hover:bg-primary-muted/60 focus-visible:ring-primary-500 inline-flex h-10 w-10 items-center justify-center rounded-lg text-black transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2"
       :class="{ 'EGActionButton__trigger--open': isOpen }"
       :aria-label="menuLabel"
       @keydown="onTriggerKeydown"
@@ -96,7 +96,6 @@
 
     &__trigger--open {
       background-color: #eee9fc; // primary-muted
-      border-color: transparent;
     }
 
     &__icon {

@@ -878,14 +878,14 @@
 
           <div v-else class="overflow-x-auto">
             <table class="w-full min-w-[36rem] border-collapse text-left text-sm" aria-label="Samples">
-              <thead class="sticky top-0 z-10 bg-gray-50">
-                <tr>
+              <thead class="sticky top-0 z-10">
+                <tr class="bg-[#efefef] text-sm font-semibold text-black">
                   <th class="w-10 p-3" />
-                  <th class="text-muted p-3 text-left text-xs uppercase">Sample ID</th>
-                  <th class="text-muted p-3 text-left text-xs uppercase">Contents</th>
-                  <th class="text-muted p-3 text-left text-xs uppercase">Tags</th>
-                  <th class="text-muted p-3 text-left text-xs uppercase">Expires</th>
-                  <th class="text-muted p-3 text-left text-xs uppercase">Run Status</th>
+                  <th class="whitespace-nowrap p-3 text-left">Sample ID</th>
+                  <th class="whitespace-nowrap p-3 text-left">Contents</th>
+                  <th class="whitespace-nowrap p-3 text-left">Tags</th>
+                  <th class="whitespace-nowrap p-3 text-left">Expires</th>
+                  <th class="whitespace-nowrap p-3 text-left">Run Status</th>
                   <th class="p-3" />
                 </tr>
               </thead>

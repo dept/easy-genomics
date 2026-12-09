@@ -28,10 +28,10 @@
   const sortedLabs = computed(() => sortOrgStorageLabs(labs.value, tableSort.value));
 
   function sortIcon(column: OrgStorageSortColumn): string {
-    if (tableSort.value.column !== column) return 'i-heroicons-arrows-up-down-20-solid';
+    if (tableSort.value.column !== column) return 'i-heroicons-chevron-up-down-20-solid';
     return tableSort.value.direction === 'asc'
-      ? 'i-heroicons-bars-arrow-up-20-solid'
-      : 'i-heroicons-bars-arrow-down-20-solid';
+      ? 'i-heroicons-chevron-up-20-solid'
+      : 'i-heroicons-chevron-down-20-solid';
   }
 
   onMounted(() => {
