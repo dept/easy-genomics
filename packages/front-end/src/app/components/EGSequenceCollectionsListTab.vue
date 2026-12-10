@@ -47,11 +47,11 @@
 
     <div class="flex-1 overflow-y-auto">
       <table class="w-full text-sm">
-        <thead class="sticky top-0 bg-gray-50">
-          <tr>
-            <th class="p-3 text-left text-xs uppercase text-gray-400">Name</th>
-            <th class="p-3 text-left text-xs uppercase text-gray-400">Samples</th>
-            <th class="p-3 text-left text-xs uppercase text-gray-400">Schema</th>
+        <thead class="sticky top-0">
+          <tr class="bg-[#efefef] text-sm font-semibold text-black">
+            <th class="whitespace-nowrap p-3 text-left">Name</th>
+            <th class="whitespace-nowrap p-3 text-left">Samples</th>
+            <th class="whitespace-nowrap p-3 text-left">Schema</th>
             <th class="p-3" />
           </tr>
         </thead>

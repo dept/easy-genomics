@@ -7,6 +7,49 @@ The format is loosely based on [Keep a Changelog](https://keepachangelog.com/en/
 
 > For step-by-step upgrade instructions, see [docs/deployment/upgrading.md](./docs/deployment/upgrading.md).
 
+## [v1.7.1] — Account-scoped org email assets bucket
+
+Hotfix for v1.7. **Tier 1** upgrade — no DynamoDB, schema, or configuration changes, but deployments on v1.5 or later
+must copy their uploaded org logos into a new bucket (see Migration).
+
+### Fixed
+
+- **Deploys no longer fail because another AWS account already owns the `org-email-assets` bucket name.** S3 bucket
+  names are global across every AWS account, and this bucket was named only from your `namePrefix`
+  (`{envType}-{envName}`). Any account whose envType and envName matched another account's deployment failed
+  CloudFormation early validation with
+  `Resource of type 'AWS::S3::Bucket' with identifier '{namePrefix}-org-email-assets-bucket' already exists`, before any
+  change was applied.
+
+  The bucket is now named `{aws-account-id}-{namePrefix}-org-email-assets-bucket`, the same account-scoped pattern the
+  other Easy Genomics buckets already use. The back-end synth now also fails if any S3 bucket with a fixed name does not
+  start with the account ID.
+
+  **If you applied the local workaround** that put the account ID in front of the bucket name, nothing changes for you
+  on upgrade and you can drop the patch — this release produces the same name.
+
+### Migration
+
+Deploying v1.7.1 over v1.5 or later **replaces the bucket**: CloudFormation creates the new, empty bucket and removes
+the old one from the stack. With `envType: prod` the old bucket is retained in your account with its contents; with any
+other envType it is deleted, contents included. The platform's default email images are uploaded to the new bucket
+automatically, and the email image address (the CloudFront domain) does not change, so saved organization logo URLs keep
+working once their files are copied across.
+
+Copy uploaded organization logos with the AWS CLI, using your own account ID and `namePrefix`:
+
+```bash
+# Before deploying v1.7.1: back up uploaded org logos (needed outside prod, where the old bucket is deleted)
+aws s3 sync s3://{namePrefix}-org-email-assets-bucket ./org-email-assets-backup
+# After deploying v1.7.1: restore them into the new bucket
+aws s3 sync ./org-email-assets-backup s3://{aws-account-id}-{namePrefix}-org-email-assets-bucket
+# Optional, once logos render in a branded test email: remove the retained prod bucket
+aws s3 rb s3://{namePrefix}-org-email-assets-bucket --force
+```
+
+Until the restore runs, organization logos that CloudFront has not already cached show as broken images in email. If no
+organization has uploaded a logo, there is nothing to copy.
+
 ## [Unreleased]
 
 Content here is folded into the next tagged release (planned as **v1.6**). Until that tag is cut, treat this as the
@@ -35,6 +78,17 @@ draft release note for operators.
   sign-out, Google SSO, and token refresh. There is no back-end, user-pool, or CDK change.
 
 ### Fixed
+
+- **Sample-linked files survive the nightly retention sweep, and labs can free that storage from Data Collections
+  (EGV-405 follow-up).** The sweep keeps every file a sample still links to, which stopped accidental data loss but left
+  no product path to drop sample data. From the Samples tab, lab users can **Manage files** (remove selected files from
+  a sample) or **Delete sample** (also available for a multi-select of samples that are not marked Permanent). Both
+  actions use the same lab role checks as other Data Collections APIs. A Permanent sample cannot be deleted and its
+  files cannot be removed until **Keep permanently** is turned off — the sweep only keeps those files while the sample
+  link exists. Deleting a sample clears its links on every file and removes it from sequence collections that contain
+  it. Once a file belongs to no sample, that file's own Permanent tag, run usage, and the nightly sweep apply again.
+  Confirmations warn that unlinked files may be deleted by the sweep and cannot be recovered (bucket versioning is off).
+  The Storage page still refuses to delete app-tracked files; free them via this Data Collections flow first.
 
 - **Workflows and runs no longer fail after a locally built front-end deploy.** The front-end talks to two APIs: one
   serving `/aws-healthomics` and `/nf-tower`, one serving `/easy-genomics`. Both REST APIs are created with the same

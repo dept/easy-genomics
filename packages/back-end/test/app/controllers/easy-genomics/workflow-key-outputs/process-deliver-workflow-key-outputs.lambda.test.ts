@@ -222,6 +222,7 @@ describe('process-deliver-workflow-key-outputs Lambda', () => {
 
   it.each([
     ['an Easy Genomics platform bucket', 's3://eg-test-org-email-assets-bucket/inbox'],
+    ['the account-scoped org-email-assets bucket', 's3://123456789012-eg-test-org-email-assets-bucket/inbox'],
     ['the run output', `s3://lab-bucket/org-1/${LAB_ID}/results/1234567/out`],
     [
       'an Easy Genomics laboratory data prefix',
@@ -229,6 +230,7 @@ describe('process-deliver-workflow-key-outputs Lambda', () => {
     ],
   ])('does not copy into %s', async (_name, destinationUri) => {
     process.env.NAME_PREFIX = 'eg-test';
+    process.env.ACCOUNT_ID = '123456789012';
 
     const result = await handler(event({ ...automaticCopy, DestinationUri: destinationUri }), context, () => {});
 

@@ -104,10 +104,15 @@ async function goToReviewStep(page: Page): Promise<string> {
   await page.getByRole('button', { name: 'Next step' }).click();
 
   // STEP 03
+  // The review step requests the cost estimate on open, and the limit verdict depends on it.
+  const estimateResponse = page.waitForResponse((response) => response.url().includes('request-estimate-run-cost'), {
+    timeout: 60 * 1000,
+  });
   await page.getByRole('button', { name: 'Save & Continue' }).click();
 
-  // STEP 04: wait for the estimate and verdict
-  await page.waitForLoadState('networkidle');
+  // STEP 04
+  await estimateResponse;
+  await expect(page.getByText('Calculating estimate…')).toBeHidden();
   return runName;
 }
 

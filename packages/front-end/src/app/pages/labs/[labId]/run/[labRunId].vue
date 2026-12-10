@@ -32,8 +32,6 @@
 
   const labId = $route.params.labId as string;
   const labRunId = $route.params.labRunId as string;
-  const { labTab } = useLabBreadcrumbs(labId);
-
   const lab = computed<Laboratory | null>(() => labsStore.labs[labId] ?? null);
   const detailProgressPollIntervalMs = computed<number>(() =>
     getRunDetailProgressPollIntervalMs(lab.value?.RunDetailProgressPollIntervalSeconds),
@@ -500,15 +498,13 @@
 </script>
 
 <template>
+  <EGLabSidebar :lab-id="labId" active-key="runs" />
+
   <EGPageHeader
     :title="labRun?.RunName || ''"
-    :show-back="true"
-    :back-action="() => $router.push(labTab('Lab Runs'))"
+    :show-back="false"
     :is-loading="isLoading"
     :skeleton-config="{ titleLines: 2, descriptionLines: 1 }"
-    show-org-breadcrumb
-    show-lab-breadcrumb
-    :breadcrumbs="[{ label: 'Lab Runs', to: labTab('Lab Runs') }, labRun?.RunName || '']"
   >
     <template v-if="labRun && !isHealthOmics" #titleSuffix>
       <EGStatusChip :status="labRun.Status" />

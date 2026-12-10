@@ -12,11 +12,6 @@
   }
 
   usePageTitle('Create lab');
-
-  const backLabel = computed(() => {
-    const orgName = useOrgsStore().orgs[useUserStore().currentOrgId ?? '']?.Name;
-    return orgName ? `Back to ${orgName}` : 'Back to Organizations and labs';
-  });
 </script>
 
 <template>
@@ -24,9 +19,7 @@
     <EGPageHeader
       title="Create a new lab"
       description="You can change any of this later in the lab's settings."
-      :back-button-label="backLabel"
-      :back-action="() => router.push({ path: '/labs' })"
-      show-back
+      :show-back="false"
     />
 
     <EGFormLabDetails :form-mode="LabDetailsFormModeEnum.enum.Create" />

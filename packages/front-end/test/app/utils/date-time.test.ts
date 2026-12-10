@@ -7,9 +7,9 @@ import {
 } from '../../../src/app/utils/date-time';
 
 describe('formatCompactDateTime', () => {
-  it('formats a valid ISO date as d MMM yyyy, h:mm aaa in local time', () => {
+  it('formats a valid ISO date as h:mm aaa, d MMM in local time', () => {
     const local = new Date(2026, 9, 14, 14, 8, 0);
-    expect(formatCompactDateTime(local.toISOString())).toBe('14 Oct 2026, 2:08 pm');
+    expect(formatCompactDateTime(local.toISOString())).toBe('2:08 pm, 14 Oct');
   });
 
   it('returns null for missing input', () => {
@@ -96,11 +96,9 @@ describe('formatRelativeDateTime', () => {
   });
 
   describe('today / yesterday (local calendar day, not 24h window)', () => {
-    it('returns the time for today at early morning and late evening', () => {
-      const early = localIso(2026, 7, 7, 0, 15);
-      const late = localIso(2026, 7, 7, 23, 45);
-      expect(formatRelativeDateTime(early)).toBe(getTime(early));
-      expect(formatRelativeDateTime(late)).toBe(getTime(late));
+    it('returns "Today" for early morning and late evening today', () => {
+      expect(formatRelativeDateTime(localIso(2026, 7, 7, 0, 15))).toBe('Today');
+      expect(formatRelativeDateTime(localIso(2026, 7, 7, 23, 45))).toBe('Today');
     });
 
     it('returns "Yesterday" for late evening yesterday and early morning yesterday', () => {

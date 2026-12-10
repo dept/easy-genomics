@@ -262,14 +262,6 @@
     await fetchOrgData();
   });
 
-  onMounted(() => {
-    useUiStore().setSidebarVisible(true);
-  });
-
-  onBeforeUnmount(() => {
-    useUiStore().setSidebarVisible(false);
-  });
-
   async function handleRemoveOrgUser() {
     isRemovingUser.value = true;
 
