@@ -4,19 +4,38 @@ import type {
   LaboratoryRunLimits,
   LaboratoryWorkflowCostRow,
 } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/laboratory';
-import { costLimitsOrderError, resolveCostLimits } from '@easy-genomics/shared-lib/src/app/utils/workflow-run-limits';
+import {
+  costLimitsOrderError,
+  resolveCostLimits,
+  workflowRunLimitsKey,
+} from '@easy-genomics/shared-lib/src/app/utils/workflow-run-limits';
 import { AMOUNT_NOT_POSITIVE, formatRunLimit } from './usage-limits-form';
 
-type WorkflowCostField = 'CostWarnAboveUsd' | 'CostBlockAboveUsd';
+export type WorkflowCostField = 'CostWarnAboveUsd' | 'CostBlockAboveUsd';
 
 const WORKFLOW_COST_FIELDS: WorkflowCostField[] = ['CostWarnAboveUsd', 'CostBlockAboveUsd'];
 
 /** What a workflow row's two inputs hold while it is being edited. */
 export type WorkflowLimitsDraft = Record<WorkflowCostField, string>;
 
+/** `fields` are the row's own amounts that cause the error; a blank amount inherits the lab's and is never listed. */
+export interface WorkflowDraftError {
+  fields: WorkflowCostField[];
+  message: string;
+}
+
 function parsedAmount(draft: WorkflowLimitsDraft, field: WorkflowCostField): number | undefined {
   const trimmed = draft[field].trim();
   return trimmed === '' ? undefined : Number(trimmed);
+}
+
+/**
+ * Id of a workflow row's message. Includes the lab because two open panels can list the same workflow, and
+ * replaces the key's '#' so aria-describedby can point at it.
+ */
+export function workflowLimitErrorId(labId: string, row: LaboratoryWorkflowCostRow): string {
+  const key = `${labId}-${workflowRunLimitsKey(row.Platform, row.WorkflowId)}`;
+  return `workflow-limit-error-${key.replace(/[^A-Za-z0-9-]/g, '-')}`;
 }
 
 export function workflowLimitsToDraft(row: LaboratoryWorkflowCostRow): WorkflowLimitsDraft {
@@ -39,18 +58,23 @@ export function workflowDraftError(
   draft: WorkflowLimitsDraft,
   labLimits: LaboratoryRunLimits | undefined,
   workflowName: string,
-): string | null {
+): WorkflowDraftError | null {
   for (const field of WORKFLOW_COST_FIELDS) {
     const amount = parsedAmount(draft, field);
     if (amount !== undefined && (!Number.isFinite(amount) || amount <= 0)) {
-      return AMOUNT_NOT_POSITIVE;
+      return { fields: [field], message: AMOUNT_NOT_POSITIVE };
     }
   }
   const workflowAmounts = {
     CostWarnAboveUsd: parsedAmount(draft, 'CostWarnAboveUsd'),
     CostBlockAboveUsd: parsedAmount(draft, 'CostBlockAboveUsd'),
   };
-  return costLimitsOrderError(resolveCostLimits(labLimits, workflowAmounts), workflowName);
+  const orderError = costLimitsOrderError(resolveCostLimits(labLimits, workflowAmounts), workflowName);
+  if (!orderError) return null;
+  return {
+    fields: WORKFLOW_COST_FIELDS.filter((field) => workflowAmounts[field] !== undefined),
+    message: orderError,
+  };
 }
 
 /**
