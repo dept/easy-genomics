@@ -114,6 +114,16 @@ describe('SpecRestApiConstruct', () => {
     });
   });
 
+  it('makes the deployment wait for every Lambda invoke permission', () => {
+    const template = synth(fullMap());
+
+    const permissionIds = Object.keys(template.findResources('AWS::Lambda::Permission'));
+    const deployments = Object.values(template.findResources('AWS::ApiGateway::Deployment'));
+    expect(permissionIds).toHaveLength(2);
+    expect(deployments).toHaveLength(1);
+    expect(deployments[0].DependsOn).toEqual(expect.arrayContaining(permissionIds));
+  });
+
   it('provisions a deployment stage and usage plan', () => {
     const template = synth(fullMap());
     template.resourceCountIs('AWS::ApiGateway::Stage', 1);
