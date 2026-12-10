@@ -739,6 +739,34 @@ new GithubActionsCICDRelease(root, {
   e2e: false,
   manualDispatchOnly: true,
 });
+// Hotfix release pipeline — deploys unreviewed hotfix/* heads targeting main.
+// Do this before adding the OIDC trust, or a hotfix/* branch can assume AWS credentials:
+// (1) GitHub Environment `hotfix` with required reviewers (secrets stay unavailable
+//     until someone approves the deployment).
+// (2) IAM role GitHub_to_AWS_Hotfix_via_FederatedOIDC, trusted only for
+//     `repo:dept/easy-genomics:environment:hotfix`, scoped to the hotfix stacks.
+//     Do not add that subject to GitHub_to_AWS_via_FederatedOIDC.
+// (3) Environment secrets, values of their own (not copies of quality's):
+//     AWS_ACCOUNT_ID, AWS_REGION, AWS_HOSTED_ZONE_ID, AWS_CERTIFICATE_ARN,
+//     JWT_SECRET_KEY, SYSTEM_ADMIN_PASSWORD, ORG_ADMIN_PASSWORD,
+//     LAB_MANAGER_PASSWORD, LAB_TECHNICIAN_PASSWORD.
+//     Vars: ENV_NAME=hotfix, ENV_TYPE=pre-prod, APP_DOMAIN_NAME,
+//     SYSTEM_ADMIN_EMAIL, ORG_ADMIN_EMAIL, LAB_MANAGER_EMAIL, LAB_TECHNICIAN_EMAIL,
+//     ANALYTICS_ENABLED=false, ANALYTICS_ALLOW_DEV=false.
+// Deploys only when the head branch is in this repo, not a fork. Write access is
+// what that push requires. author_association MEMBER is not used: private org
+// members are reported as CONTRIBUTOR, so that check would skip every deploy.
+// Required reviewers are a setting on the GitHub Environment, not in this workflow.
+// Turn them on before the OIDC trust for this role can be used.
+new GithubActionsCICDRelease(root, {
+  environment: 'hotfix',
+  pnpmVersion: pnpmVersion,
+  onPullRequestHeadBranchPrefix: 'hotfix/',
+  onPullRequestBaseBranch: 'main',
+  requireSameRepository: true,
+  roleName: 'GitHub_to_AWS_Hotfix_via_FederatedOIDC',
+  e2e: false,
+});
 new GithubActionsApiDiffCheck(root, { pnpmVersion });
 new GithubDependabot(root, { targetBranch: 'development' });
 new ApacheLicense(root, licenseOptions);

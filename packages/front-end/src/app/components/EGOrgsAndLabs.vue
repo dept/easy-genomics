@@ -159,8 +159,9 @@
     goInOrg(previewOrgId.value, `/labs/${lab.labId}?tab=Settings`);
   }
 
+  // Managing an org's settings isn't working in it, so the working org and lab stay as they are.
   function openOrgSettings(orgId: string): void {
-    goInOrg(orgId, `/orgs/${orgId}`);
+    navigateTo(`/orgs/${orgId}`);
   }
 
   function createLab(): void {
@@ -295,7 +296,11 @@
           >
             <td class="px-5 py-4">
               <span class="font-semibold" :class="{ 'text-primary-dark': lab.isCurrent }">{{ lab.name }}</span>
-              <span v-if="lab.description" class="text-muted mt-1 line-clamp-2 max-w-md text-sm" :title="lab.description">
+              <span
+                v-if="lab.description"
+                class="text-muted mt-1 line-clamp-2 max-w-md text-sm"
+                :title="lab.description"
+              >
                 {{ lab.description }}
               </span>
             </td>

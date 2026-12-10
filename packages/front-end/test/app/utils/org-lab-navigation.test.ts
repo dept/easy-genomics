@@ -7,8 +7,13 @@ import {
   contextChipText,
   countActiveUsersByLab,
   countGrantedWorkflowsForLab,
+  initialWorkflowAccessLabId,
   labRowsState,
+  managedOrgSettingsPath,
+  orgSettingsBackLink,
   orgsYouCanOpen,
+  orgsYouManage,
+  workflowAccessPath,
 } from '../../../src/app/utils/org-lab-navigation';
 
 function org(OrganizationId: string, Name: string): Organization {
@@ -188,5 +193,60 @@ describe('orgsYouCanOpen', () => {
 
   it('keeps nothing when permissions are not loaded', () => {
     expect(orgsYouCanOpen(orgs, null)).toEqual([]);
+  });
+});
+
+describe('orgsYouManage', () => {
+  it('keeps only the orgs you administer', () => {
+    const orgs = [org('a', 'A'), org('b', 'B')];
+    const orgPermissions = {
+      a: { OrganizationAdmin: true, Status: 'Active' },
+      b: { OrganizationAdmin: false, Status: 'Active' },
+    } as unknown as OrganizationAccess;
+
+    expect(orgsYouManage(orgs, orgPermissions).map((managedOrg) => managedOrg.OrganizationId)).toEqual(['a']);
+    expect(orgsYouManage(orgs, null)).toEqual([]);
+  });
+});
+
+describe('workflowAccessPath', () => {
+  it('opens Workflow access with the lab selected', () => {
+    expect(workflowAccessPath('org-1', 'lab-1')).toBe('/orgs/org-1?tab=workflow-access&lab=lab-1');
+  });
+});
+
+describe('managedOrgSettingsPath', () => {
+  it('keeps the tab and never carries a lab', () => {
+    expect(managedOrgSettingsPath('org-2', 'workflow-access')).toBe('/orgs/org-2?tab=workflow-access');
+    expect(managedOrgSettingsPath('org-2', null)).toBe('/orgs/org-2');
+  });
+});
+
+describe('orgSettingsBackLink', () => {
+  it('names the working lab and goes back to it', () => {
+    expect(orgSettingsBackLink('lab-1', 'Test Laboratory')).toEqual({
+      label: 'Back to Test Laboratory',
+      path: '/labs/lab-1',
+    });
+  });
+
+  it('still returns to the lab when its name is unknown', () => {
+    expect(orgSettingsBackLink('lab-1', undefined)).toEqual({ label: 'Back', path: '/labs/lab-1' });
+  });
+
+  it('goes to Organizations and labs when there is no working lab', () => {
+    expect(orgSettingsBackLink(null, undefined)).toEqual({ label: 'Back', path: '/labs' });
+  });
+});
+
+describe('initialWorkflowAccessLabId', () => {
+  it('selects the requested lab when the org has it', () => {
+    expect(initialWorkflowAccessLabId(['l1', 'l2'], 'l2')).toBe('l2');
+  });
+
+  it('falls back to the first lab for an unknown or missing request', () => {
+    expect(initialWorkflowAccessLabId(['l1', 'l2'], 'gone')).toBe('l1');
+    expect(initialWorkflowAccessLabId(['l1', 'l2'], null)).toBe('l1');
+    expect(initialWorkflowAccessLabId([], 'l1')).toBeNull();
   });
 });
