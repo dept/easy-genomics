@@ -397,6 +397,9 @@ export const ROUTE_SCHEMAS: Record<string, RouteSchema> = {
     request: CreateLaboratoryDataTagSchema,
     response: 'LaboratoryDataTag',
   },
+  'DELETE /easy-genomics/data-collections/delete-sample/{id}': {
+    query: [{ name: 'laboratoryId', required: true, description: 'Laboratory that owns the sample' }],
+  },
   'DELETE /easy-genomics/data-collections/delete-sequence-collection/{id}': {
     query: [{ name: 'laboratoryId', required: true, description: 'Laboratory that owns the sequence collection' }],
   },

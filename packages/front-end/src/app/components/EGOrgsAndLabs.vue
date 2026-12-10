@@ -4,6 +4,8 @@
   import {
     buildLabPickerRows,
     buildOrgPickerRows,
+    countActiveUsersByLab,
+    countGrantedWorkflowsForLab,
     labRowsState,
     orgsYouCanOpen,
     type LabPickerRow,
@@ -31,8 +33,12 @@
     try {
       const loaded = await labsStore.loadLabsForOrg(orgId);
       const failed = new Set(failedOrgIds.value);
-      if (loaded) failed.delete(orgId);
-      else failed.add(orgId);
+      if (loaded) {
+        failed.delete(orgId);
+        if (previewOrgId.value === orgId) void loadColumnCounts(orgId);
+      } else {
+        failed.add(orgId);
+      }
       failedOrgIds.value = failed;
     } finally {
       const remaining = new Set(loadingOrgIds.value);
@@ -71,6 +77,60 @@
       canOpenSettings: userStore.canEditLabDetailsForOrg(previewOrgId.value),
     }),
   );
+
+  const userCounts = ref<Record<string, number> | 'failed' | null>(null);
+  const workflowCounts = ref<Record<string, number> | 'failed' | null>(null);
+
+  function countLabel(counts: Record<string, number> | 'failed' | null, labId: string): string {
+    if (counts === 'failed') return '—';
+    if (!counts) return '';
+    return String(counts[labId] ?? 0);
+  }
+
+  async function loadColumnCounts(orgId: string): Promise<void> {
+    userCounts.value = null;
+    workflowCounts.value = null;
+
+    const usersPromise = $api.labs
+      .listLabUsersByOrgId(orgId)
+      .then((users) => {
+        if (previewOrgId.value === orgId) userCounts.value = countActiveUsersByLab(users);
+      })
+      .catch((error: unknown) => {
+        console.error('Failed to count lab users', error);
+        if (previewOrgId.value === orgId) userCounts.value = 'failed';
+      });
+
+    // The workflow catalog is org-admin only, so other roles have no count to show.
+    const canCountWorkflows = userStore.isSuperuser || userStore.isOrgAdminForOrg(orgId);
+    const workflowsPromise = canCountWorkflows
+      ? Promise.all([$api.workflowAccess.listCatalog(orgId), $api.workflowAccess.listAssignments(orgId)])
+          .then(([catalog, assignments]) => {
+            if (previewOrgId.value !== orgId) return;
+            const counts: Record<string, number> = {};
+            for (const lab of labsStore.labsForOrg(orgId)) {
+              counts[lab.LaboratoryId] = countGrantedWorkflowsForLab(lab, catalog.workflows, assignments.assignments);
+            }
+            workflowCounts.value = counts;
+          })
+          .catch((error: unknown) => {
+            console.error('Failed to count lab workflows', error);
+            if (previewOrgId.value === orgId) workflowCounts.value = 'failed';
+          })
+      : Promise.resolve().then(() => {
+          if (previewOrgId.value === orgId) workflowCounts.value = 'failed';
+        });
+
+    await Promise.all([usersPromise, workflowsPromise]);
+  }
+
+  watch(previewOrgId, (orgId) => {
+    userCounts.value = null;
+    workflowCounts.value = null;
+    if (!loadingOrgIds.value.has(orgId) && !failedOrgIds.value.has(orgId)) {
+      void loadColumnCounts(orgId);
+    }
+  });
 
   const labsState = computed(() =>
     labRowsState({
@@ -186,6 +246,8 @@
         <div v-if="canManagePreviewOrg" class="flex flex-wrap gap-2">
           <EGButton
             label="Organization settings"
+            icon="i-heroicons-cog-6-tooth"
+            :icon-right="false"
             :variant="ButtonVariantEnum.enum.secondary"
             :disabled="isSwitching"
             @click="openOrgSettings(previewOrgId)"
@@ -214,10 +276,12 @@
         }}
       </p>
 
-      <table v-else class="w-full min-w-[560px] border-collapse text-left">
+      <table v-else class="w-full min-w-[720px] border-collapse text-left">
         <thead>
-          <tr class="border-t border-gray-200 text-xs uppercase tracking-wide text-gray-500">
-            <th scope="col" class="px-5 py-3 font-semibold">Lab</th>
+          <tr class="bg-[#efefef] text-sm font-semibold text-black">
+            <th scope="col" class="whitespace-nowrap px-5 py-3">Lab</th>
+            <th scope="col" class="whitespace-nowrap px-5 py-3">Workflows</th>
+            <th scope="col" class="whitespace-nowrap px-5 py-3">Users</th>
             <th scope="col" class="px-5 py-3 text-right"><span class="sr-only">Actions</span></th>
           </tr>
         </thead>
@@ -231,13 +295,19 @@
           >
             <td class="px-5 py-4">
               <span class="font-semibold" :class="{ 'text-primary-dark': lab.isCurrent }">{{ lab.name }}</span>
-              <span v-if="lab.description" class="text-muted mt-1 block max-w-md text-sm">{{ lab.description }}</span>
+              <span v-if="lab.description" class="text-muted mt-1 line-clamp-2 max-w-md text-sm" :title="lab.description">
+                {{ lab.description }}
+              </span>
             </td>
+            <td class="text-body px-5 py-4 text-sm tabular-nums">{{ countLabel(workflowCounts, lab.labId) }}</td>
+            <td class="text-body px-5 py-4 text-sm tabular-nums">{{ countLabel(userCounts, lab.labId) }}</td>
             <td class="whitespace-nowrap px-5 py-4 text-right" @click.stop>
               <div class="inline-flex items-center gap-2">
                 <EGButton
                   v-if="lab.showSettings"
                   label="Settings"
+                  icon="i-heroicons-cog-6-tooth"
+                  :icon-right="false"
                   :variant="ButtonVariantEnum.enum.secondary"
                   :size="ButtonSizeEnum.enum.sm"
                   :aria-label="`Settings for ${lab.name}`"

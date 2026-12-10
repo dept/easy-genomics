@@ -4,7 +4,8 @@
   defineProps<{
     activeTab: DataCollectionsTab;
     collectionCount: number;
-    sampleCount: number;
+    /** Null while samples are still loading, so the tab does not say 0. */
+    sampleCount: number | null;
     /** Null until the lab bucket has been scanned in this session. */
     fileCount: number | null;
   }>();
@@ -31,7 +32,12 @@
       @click="emit('update:activeTab', tab.key)"
     >
       {{ tab.label }}
-      <span class="text-muted ml-1 font-normal">
+      <USkeleton
+        v-if="tab.key === 'samples' && sampleCount === null"
+        class="ml-2 inline-block h-3 w-6 align-middle"
+        aria-hidden="true"
+      />
+      <span v-else class="text-muted ml-1 font-normal">
         ·
         {{ tab.key === 'collections' ? collectionCount : tab.key === 'samples' ? sampleCount : (fileCount ?? '—') }}
       </span>

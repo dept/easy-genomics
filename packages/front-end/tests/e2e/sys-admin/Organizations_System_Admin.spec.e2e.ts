@@ -56,7 +56,7 @@ test('02 - Create a new Organization Successfully', async ({ page, baseURL }) =>
 
   if (orgExists) {
     // Create new organization as it does not exist
-    await page.getByRole('link', { name: 'Create a new Organization' }).click();
+    await page.getByRole('link', { name: 'Create a new organization' }).click();
     await page.waitForTimeout(2000);
     await page.getByPlaceholder('Enter organization name').fill(orgName);
     await page.getByPlaceholder('Describe your organization').fill('This is a description of the automated Org');

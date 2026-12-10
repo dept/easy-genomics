@@ -840,7 +840,7 @@
       @keydown="onKeydown"
     >
       <div
-        class="text-muted grid grid-cols-[minmax(0,1fr)_7rem_6rem_5.5rem] gap-2 border-b border-gray-100 px-4 py-2 text-xs font-medium uppercase tracking-wide"
+        class="grid grid-cols-[minmax(0,1fr)_7rem_6rem_5.5rem] gap-2 whitespace-nowrap bg-[#efefef] px-4 py-3 text-sm font-semibold text-black"
       >
         <span>Name</span>
         <span class="text-right">Files</span>

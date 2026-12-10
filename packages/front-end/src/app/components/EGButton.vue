@@ -30,14 +30,12 @@
       variants: {
         variant: {
           primary: [
-            'button-gradient',
+            'button-primary',
             'text-white',
             'active:outline-none',
-            'active:bg-[#29007F]',
             'disabled:bg-neutral-200',
             'disabled:text-muted',
             'focus-visible:outline-primary-500',
-            'hover:bg-primary-dark',
           ],
           secondary: [
             'bg-white',
@@ -119,17 +117,16 @@
 </template>
 
 <style scoped lang="scss">
-  .button-gradient:not([disabled]) {
-    background-image: linear-gradient(to right, #9266f5, #5524e0);
-    background-size: cover;
-    background-repeat: no-repeat;
-    background-position: 0px 0px;
-
-    transition: background-position 300ms ease-in-out;
+  .button-primary:not([disabled]) {
+    background-color: #5b4fd4;
+    background-image: none;
   }
 
-  .button-gradient:not([disabled]):hover {
-    background-color: #5524e0;
-    background-position: -250px 0px; /* Note: this will not look right if a button ever gets wider than 250px */
+  .button-primary:not([disabled]):hover {
+    background-color: #4e43c4;
+  }
+
+  .button-primary:not([disabled]):active {
+    background-color: #433aad;
   }
 </style>
