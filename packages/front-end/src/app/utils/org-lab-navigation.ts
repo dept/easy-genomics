@@ -147,3 +147,34 @@ export function contextChipText(opts: { orgName: string | null; labName: string 
   }
   return { orgLine: null, mainLine: opts.orgName ?? '' };
 }
+
+export function orgsYouManage(orgs: Organization[], orgPermissions: OrganizationAccess | null): Organization[] {
+  return orgs.filter((org) => orgPermissions?.[org.OrganizationId]?.OrganizationAdmin === true);
+}
+
+export function workflowAccessPath(orgId: string, labId: string): string {
+  return `/orgs/${orgId}?tab=workflow-access&lab=${labId}`;
+}
+
+/** Leaves out `lab`: a lab from the org you came from would not exist in the next one. */
+export function managedOrgSettingsPath(orgId: string, tab: string | null): string {
+  return tab ? `/orgs/${orgId}?tab=${tab}` : `/orgs/${orgId}`;
+}
+
+export function orgSettingsBackLink(
+  workingLabId: string | null,
+  workingLabName: string | undefined,
+): { label: string; path: string } {
+  if (!workingLabId) {
+    return { label: 'Back', path: '/labs' };
+  }
+  return { label: workingLabName ? `Back to ${workingLabName}` : 'Back', path: `/labs/${workingLabId}` };
+}
+
+/** A requested lab the org doesn't have (deleted, or another org's) falls back to the first one. */
+export function initialWorkflowAccessLabId(labIds: string[], requestedLabId: string | null): string | null {
+  if (requestedLabId && labIds.includes(requestedLabId)) {
+    return requestedLabId;
+  }
+  return labIds[0] ?? null;
+}
