@@ -10,7 +10,7 @@ overrides:
   dompurify: '>=3.4.11'
   tar: '>=7.5.16'
   protobufjs: '>=7.6.5 <8.0.0'
-  js-yaml: '>=4.3.2 <5.0.0'
+  js-yaml: '>=4.3.3 <5.0.0'
   shell-quote: '>=1.11.0 <2.0.0'
   fast-xml-parser: '>=5.10.1 <6.0.0'
   minimatch: '>=9.0.7 <10.0.0'
@@ -565,8 +565,8 @@ importers:
         specifier: ^1.0.7
         version: 1.0.7
       js-yaml:
-        specifier: '>=4.3.2 <5.0.0'
-        version: 4.3.2
+        specifier: '>=4.3.3 <5.0.0'
+        version: 4.3.3
       strnum:
         specifier: ^2.2.2
         version: 2.5.1
@@ -8398,8 +8398,8 @@ packages:
   js-tokens@9.0.1:
     resolution: {integrity: sha512-mxa9E9ITFOt0ban3j6L5MpjwegGz6lBQmM1IJkWeBZGcMxto50+eWdjC/52xDbS2vy0k7vIMK0Fe2wfL9OQSpQ==}
 
-  js-yaml@4.3.2:
-    resolution: {integrity: sha512-SFNOvSJ+Dgf/9An904Yx+CgSlIPCkIpao4qo51lpee25TIRejdH3rhR4EZMGoNx3/TP3O+wzWuiTFl4sqbltzA==}
+  js-yaml@4.3.3:
+    resolution: {integrity: sha512-Ba8qCsNXxvfnGJyExbqwstn5IFwq8XC2HkzWmJasttDy0B+wDPhZ6CfwcSpSUcgjChic8VBPQG0yumFhofT0rQ==}
     hasBin: true
 
   js-yaml@4.3.3:
@@ -12462,14 +12462,14 @@ snapshots:
     dependencies:
       '@jsdevtools/ono': 7.1.3
       '@types/json-schema': 7.0.15
-      js-yaml: 4.3.2
+      js-yaml: 4.3.3
 
   '@apidevtools/json-schema-ref-parser@9.0.9':
     dependencies:
       '@jsdevtools/ono': 7.1.3
       '@types/json-schema': 7.0.15
       call-me-maybe: 1.0.2
-      js-yaml: 4.3.2
+      js-yaml: 4.3.3
 
   '@apidevtools/openapi-schemas@2.1.0': {}
 
@@ -15342,7 +15342,7 @@ snapshots:
       globals: 13.24.0
       ignore: 5.3.2
       import-fresh: 3.3.1
-      js-yaml: 4.3.2
+      js-yaml: 4.3.3
       minimatch: 9.0.9
       strip-json-comments: 3.1.1
     transitivePeerDependencies:
@@ -15505,7 +15505,7 @@ snapshots:
       camelcase: 5.3.1
       find-up: 4.1.0
       get-package-type: 0.1.0
-      js-yaml: 4.3.2
+      js-yaml: 4.3.3
       resolve-from: 5.0.0
 
   '@istanbuljs/schema@0.1.3': {}
@@ -17187,7 +17187,7 @@ snapshots:
       get-port-please: 3.0.1
       glob: 14.0.6
       handlebars: 4.7.10
-      js-yaml: 4.3.2
+      js-yaml: 4.3.3
       mobx: 6.12.3
       pluralize: 8.0.0
       react: 19.3.1
@@ -17215,7 +17215,7 @@ snapshots:
       colorette: 1.4.0
       https-proxy-agent: 7.0.6
       js-levenshtein: 1.1.6
-      js-yaml: 4.3.2
+      js-yaml: 4.3.3
       minimatch: 9.0.9
       pluralize: 8.0.0
       yaml-ast-parser: 0.0.43
@@ -17235,7 +17235,7 @@ snapshots:
       form-data: 4.0.6
       jest-diff: 29.7.0
       jest-matcher-utils: 29.7.0
-      js-yaml: 4.3.2
+      js-yaml: 4.3.3
       json-pointer: 0.6.2
       jsonpath-plus: 10.3.0
       open: 10.1.0
@@ -18764,7 +18764,7 @@ snapshots:
       chalk: 4.1.2
       fast-deep-equal: 3.1.3
       is-url: 1.2.4
-      js-yaml: 4.3.2
+      js-yaml: 4.3.3
       json-stable-stringify: 1.3.0
       lodash.groupby: 4.6.0
       lodash.isequal: 4.5.0
@@ -18808,7 +18808,7 @@ snapshots:
       har-schema: 2.0.0
       is-elevated: 3.0.0
       is-url: 1.2.4
-      js-yaml: 4.3.2
+      js-yaml: 4.3.3
       json-schema-traverse: 1.0.0
       json-stable-stringify: 1.3.0
       latest-version: 5.1.0
@@ -19490,7 +19490,7 @@ snapshots:
     dependencies:
       aws-sdk: 2.1692.0
       commander: 3.0.2
-      js-yaml: 4.3.2
+      js-yaml: 4.3.3
       watchpack: 2.4.2
 
   aws-sdk-client-mock-jest@3.1.0(aws-sdk-client-mock@3.1.0):
@@ -20441,7 +20441,7 @@ snapshots:
   cosmiconfig@8.3.6(typescript@5.9.3):
     dependencies:
       import-fresh: 3.3.1
-      js-yaml: 4.3.2
+      js-yaml: 4.3.3
       parse-json: 5.2.0
       path-type: 4.0.0
     optionalDependencies:
@@ -20451,7 +20451,7 @@ snapshots:
     dependencies:
       env-paths: 2.2.1
       import-fresh: 3.3.1
-      js-yaml: 4.3.2
+      js-yaml: 4.3.3
       parse-json: 5.2.0
     optionalDependencies:
       typescript: 5.9.3
@@ -21435,7 +21435,7 @@ snapshots:
       imurmurhash: 0.1.4
       is-glob: 4.0.3
       is-path-inside: 3.0.3
-      js-yaml: 4.3.2
+      js-yaml: 4.3.3
       json-stable-stringify-without-jsonify: 1.0.1
       levn: 0.4.1
       lodash.merge: 4.6.2
@@ -23209,7 +23209,7 @@ snapshots:
 
   js-tokens@9.0.1: {}
 
-  js-yaml@4.3.2:
+  js-yaml@4.3.3:
     dependencies:
       argparse: 2.0.1
 
@@ -24894,7 +24894,7 @@ snapshots:
     dependencies:
       ansi-colors: 4.1.3
       fast-glob: 3.3.3
-      js-yaml: 4.3.2
+      js-yaml: 4.3.3
       supports-color: 9.4.0
       undici: 6.29.1
       yargs-parser: 21.1.1
