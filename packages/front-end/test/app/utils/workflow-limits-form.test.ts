@@ -10,6 +10,7 @@ import {
   typicalCostText,
   typicalCostTooltip,
   workflowDraftError,
+  workflowLimitErrorId,
   workflowLimitsToDraft,
   workflowsWithLimitsText,
 } from '../../../src/app/utils/workflow-limits-form';
@@ -32,16 +33,52 @@ const labWithWorkflowLimits = (count: number): Laboratory =>
   }) as unknown as Laboratory;
 
 describe('workflowDraftError', () => {
-  it("rejects a blank-block draft that would warn above the lab's block amount, with the server's message", () => {
+  it("marks only the workflow's own warn when it's above the lab's block, with the server's message", () => {
     expect(
       workflowDraftError(
         { CostWarnAboveUsd: '500', CostBlockAboveUsd: '' },
         { CostBlockAboveUsd: 400 },
         'nf-core/rnaseq',
       ),
-    ).toBe(
-      "For nf-core/rnaseq, block above (US$400, the lab's) must be higher than warn above (US$500, the workflow's) for estimated cost per run.",
-    );
+    ).toEqual({
+      fields: ['CostWarnAboveUsd'],
+      message:
+        "For nf-core/rnaseq, block above (US$400, the lab's) must be higher than warn above (US$500, the workflow's) for estimated cost per run.",
+    });
+  });
+
+  it("marks only the workflow's own block when it's below the lab's warn", () => {
+    expect(
+      workflowDraftError({ CostWarnAboveUsd: '', CostBlockAboveUsd: '100' }, { CostWarnAboveUsd: 150 }, 'x')?.fields,
+    ).toEqual(['CostBlockAboveUsd']);
+  });
+
+  it("marks both when both of the workflow's own amounts are out of order", () => {
+    expect(workflowDraftError({ CostWarnAboveUsd: '500', CostBlockAboveUsd: '400' }, undefined, 'x')?.fields).toEqual([
+      'CostWarnAboveUsd',
+      'CostBlockAboveUsd',
+    ]);
+  });
+
+  it('marks only the field holding zero, not the blank one', () => {
+    expect(workflowDraftError({ CostWarnAboveUsd: '', CostBlockAboveUsd: '0' }, undefined, 'x')).toEqual({
+      fields: ['CostBlockAboveUsd'],
+      message: AMOUNT_NOT_POSITIVE,
+    });
+  });
+
+  it('accepts typed decimals, including a half-typed trailing dot', () => {
+    for (const typed of ['0.01', '12.5', '12.50', '12.', ' 0.01 ']) {
+      expect(workflowDraftError({ CostWarnAboveUsd: '', CostBlockAboveUsd: typed }, undefined, 'x')).toBeNull();
+    }
+  });
+
+  it('rejects a comma decimal and accepts exponent notation, by JavaScript number rules', () => {
+    expect(workflowDraftError({ CostWarnAboveUsd: '12,50', CostBlockAboveUsd: '' }, undefined, 'x')).toEqual({
+      fields: ['CostWarnAboveUsd'],
+      message: AMOUNT_NOT_POSITIVE,
+    });
+    expect(workflowDraftError({ CostWarnAboveUsd: '', CostBlockAboveUsd: '1e3' }, undefined, 'x')).toBeNull();
   });
 
   it("accepts amounts above the lab's", () => {
@@ -55,18 +92,31 @@ describe('workflowDraftError', () => {
   });
 
   it('rejects zero and negative amounts', () => {
-    expect(workflowDraftError({ CostWarnAboveUsd: '0', CostBlockAboveUsd: '' }, undefined, 'x')).toBe(
-      AMOUNT_NOT_POSITIVE,
-    );
-    expect(workflowDraftError({ CostWarnAboveUsd: '', CostBlockAboveUsd: '-5' }, undefined, 'x')).toBe(
-      AMOUNT_NOT_POSITIVE,
-    );
+    expect(workflowDraftError({ CostWarnAboveUsd: '0', CostBlockAboveUsd: '' }, undefined, 'x')).toEqual({
+      fields: ['CostWarnAboveUsd'],
+      message: AMOUNT_NOT_POSITIVE,
+    });
+    expect(workflowDraftError({ CostWarnAboveUsd: '', CostBlockAboveUsd: '-5' }, undefined, 'x')).toEqual({
+      fields: ['CostBlockAboveUsd'],
+      message: AMOUNT_NOT_POSITIVE,
+    });
   });
 
   it('rejects a value that is not a number', () => {
-    expect(workflowDraftError({ CostWarnAboveUsd: 'abc', CostBlockAboveUsd: '' }, undefined, 'x')).toBe(
-      AMOUNT_NOT_POSITIVE,
-    );
+    expect(workflowDraftError({ CostWarnAboveUsd: 'abc', CostBlockAboveUsd: '' }, undefined, 'x')).toEqual({
+      fields: ['CostWarnAboveUsd'],
+      message: AMOUNT_NOT_POSITIVE,
+    });
+  });
+});
+
+describe('workflowLimitErrorId', () => {
+  it('differs between labs for the same workflow, so two open panels never share an id', () => {
+    expect(workflowLimitErrorId('lab-a', row)).not.toBe(workflowLimitErrorId('lab-b', row));
+  });
+
+  it('uses only characters that are safe in an id', () => {
+    expect(workflowLimitErrorId('bbac4190-0446', row)).toMatch(/^[A-Za-z0-9-]+$/);
   });
 });
 
@@ -76,6 +126,13 @@ describe('draftToWorkflowRequest', () => {
       Platform: 'HEALTH_OMICS',
       WorkflowId: '5734690',
       WorkflowName: 'nf-core/rnaseq',
+    });
+  });
+
+  it('sends typed decimals as numbers', () => {
+    expect(draftToWorkflowRequest(row, { CostWarnAboveUsd: '0.01', CostBlockAboveUsd: '12.50' })).toMatchObject({
+      CostWarnAboveUsd: 0.01,
+      CostBlockAboveUsd: 12.5,
     });
   });
 
