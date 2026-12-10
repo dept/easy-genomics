@@ -32,6 +32,7 @@
   import { isLaboratoryRunOwnedByUser } from '@FE/utils/laboratory-run-ownership';
   import { pipelineRunsIncludeVersion } from '@FE/utils/pipeline-runs-table';
   import { canDeletePrivateOmicsWorkflow } from '@FE/utils/omics-workflow-ownership';
+  import { workflowAccessPath } from '@FE/utils/org-lab-navigation';
 
   const props = defineProps<{
     superuser?: boolean;
@@ -87,6 +88,9 @@
 
   const lab = computed<Laboratory | null>(() => labStore.labs[props.labId] ?? null);
   const orgId = computed<string | null>(() => lab.value?.OrganizationId ?? null);
+  const canManageWorkflowAccess = computed<boolean>(
+    () => !props.superuser && !!orgId.value && userStore.isOrgAdminForOrg(orgId.value),
+  );
   const labName = computed<string>(() => lab.value?.Name || '');
   const runListStatusPollIntervalMs = computed<number>(() =>
     getRunListStatusPollIntervalMs(lab.value?.RunListStatusPollIntervalSeconds),
@@ -1011,11 +1015,26 @@
       :show-back="false"
       :is-loading="uiStore.isRequestPending('loadLabData')"
     >
-      <EGButton
-        v-if="!superuser && activeTabKey === 'omicsWorkflows' && canCreateOmicsWorkflows"
-        label="Create workflow"
-        @click="$router.push(`/labs/${labId}/create-workflow`)"
-      />
+      <div
+        v-if="!superuser && activeTabKey === 'omicsWorkflows' && (canManageWorkflowAccess || canCreateOmicsWorkflows)"
+        class="flex shrink-0 items-center gap-3"
+      >
+        <template v-if="canManageWorkflowAccess && orgId">
+          <span class="bg-background-light-grey text-muted whitespace-nowrap rounded-full px-2 py-0.5 text-xs">
+            Org admins only
+          </span>
+          <EGButton
+            variant="secondary"
+            label="Manage workflow access"
+            @click="$router.push(workflowAccessPath(orgId, labId))"
+          />
+        </template>
+        <EGButton
+          v-if="canCreateOmicsWorkflows"
+          label="Create workflow"
+          @click="$router.push(`/labs/${labId}/create-workflow`)"
+        />
+      </div>
       <div v-if="activeTabKey === 'storage' && orgId" class="flex shrink-0 items-center gap-3">
         <span v-if="storageScannedAt" class="text-muted whitespace-nowrap text-xs leading-none">
           Scanned {{ formatStorageScannedAt(storageScannedAt) }}

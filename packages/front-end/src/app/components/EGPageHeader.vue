@@ -102,7 +102,9 @@
         <nav v-if="showOrgBreadcrumb || showLabBreadcrumb || breadcrumbs.length" aria-label="Breadcrumb">
           <ol class="font-schibsted text-body flex list-none flex-row flex-wrap items-center gap-4 p-0 text-sm">
             <li v-if="showOrgBreadcrumb">
-              <span>{{ breadcrumbOrgName }}</span>
+              <slot name="orgBreadcrumb">
+                <span>{{ breadcrumbOrgName }}</span>
+              </slot>
             </li>
 
             <template v-if="showLabBreadcrumb">
