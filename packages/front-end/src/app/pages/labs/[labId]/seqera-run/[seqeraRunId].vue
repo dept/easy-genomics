@@ -1,5 +1,5 @@
 <script setup lang="ts">
-  import { getDate, getTime } from '@FE/utils/date-time';
+  import { formatCompactDateTime } from '@FE/utils/date-time';
   import { useRunStore } from '@FE/stores';
   import { useDebounceFn } from '@vueuse/core';
 
@@ -10,8 +10,6 @@
 
   const labId = $route.params.labId as string;
   const seqeraRunId = $route.params.seqeraRunId as string;
-  const { labTab } = useLabBreadcrumbs(labId);
-
   const seqeraRunReports = ref([]);
   const tabIndex = ref(0);
 
@@ -45,9 +43,7 @@
   const stoppedDateTime = computed(() => formatDateTime(seqeraRun.value?.complete));
 
   function formatDateTime(date: string | undefined): string {
-    const datePart = getDate(date);
-    const timePart = getTime(date);
-    return datePart && timePart ? `${timePart} ⋅ ${datePart}` : '—';
+    return formatCompactDateTime(date) ?? '—';
   }
 
   function validateAndSetTabIndex(queryTab: string): void {
@@ -107,16 +103,14 @@
 </script>
 
 <template>
+  <EGLabSidebar :lab-id="labId" active-key="runs" />
+
   <EGPageHeader
     :title="seqeraRun?.runName || ''"
     :description="seqeraRun?.projectName || ''"
-    :show-back="true"
-    :back-action="() => $router.push(labTab('Lab Runs'))"
+    :show-back="false"
     :is-loading="useUiStore().isRequestPending('loadSeqeraRun')"
     :skeleton-config="{ titleLines: 2, descriptionLines: 1 }"
-    show-org-breadcrumb
-    show-lab-breadcrumb
-    :breadcrumbs="[{ label: 'Lab Runs', to: labTab('Lab Runs') }, seqeraRun?.runName || '']"
   />
 
   <EGDetailTabs

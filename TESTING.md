@@ -620,3 +620,59 @@ Test Laboratory.
 - [x] **Named rows untouched** — `k-florek/workshop-main`, already named by its totals row, kept its name.
 
 Test Laboratory's limits were cleared afterwards, as they were before the run.
+
+---
+
+## Remove files from a sample and delete a sample
+
+Permanent samples stay protected: Manage files and Delete are hidden, and the API rejects both until **Keep permanently**
+is turned off. Removing files uses each file's own bucket. Freed files show on the Files tab without waiting for the
+scan cache to expire.
+
+### Automated checks
+
+- Back-end unit tests cover rejecting a Permanent sample, leaving the sample row in place when unlink or tag-map cleanup
+  fails, and `clearMapsForDeletedSample` decrementing a tag count only when the map row was actually deleted.
+- Front-end store tests cover listing sample files, putting removed keys back on the Files scan, and clearing that scan
+  after a sample delete.
+- E2E `Data_Collections_Manage_Sample_Files.spec.e2e.ts` opens Manage files and closes it. Not run here — it needs the
+  deployed quality lab.
+
+### Manual steps
+
+Not run in this change. To verify on a lab with Data Collections:
+
+- [ ] **Remove files** — Samples, open **Manage files** on a sample that is not Permanent, select a file, confirm. The
+      count drops, and the file appears on the Files tab without Rescan.
+- [ ] **Other bucket** — a file whose bucket is not the lab default still leaves the sample, and the success toast
+      counts only the files that were removed.
+- [ ] **Delete sample** — delete a non-Permanent sample. It leaves the list and any sequence collection that contained
+      it. Its files show on the Files tab after switching tabs.
+- [ ] **Permanent** — a sample marked **Keep permanently** has no Manage files or Delete action. Bulk **Delete** stays
+      disabled while that sample is selected. **Remove permanent**, then delete, succeeds.
+- [ ] **Confirmation** — the dialog says unlinked files may be deleted by the nightly sweep and cannot be recovered. It
+      does not say a sample Permanent flag still protects the files.
+
+---
+
+## Sticky lab sidebar (EGV-431)
+
+Nested lab pages keep the lab section sidebar. Arrow keys move between those links without leaving the page. Enter,
+Space, or a click navigates. The content gutter follows the route, including an organization page and an admin lab page.
+
+### Automated checks
+
+- `packages/front-end/test/app/utils/lab-section-nav.test.ts` covers the admin lab route, `/labs/create/` with a trailing
+  slash, an organization page, and a lab with only one platform enabled.
+
+### Manual steps
+
+Checked on 9 Dec 2026 on localhost, signed in as the QA admin, Post migration sample Lab, run `quick_run5`.
+
+- [x] **Sidebar, no Back** — the run page shows the lab sections. No Back control.
+- [x] **Arrow keys stay** — Down from Pipeline Runs moved focus to HealthOmics Workflows. The run page stayed open and no
+      dialog appeared. Pipeline Runs stayed the selected section.
+- [x] **Enter navigates** — Enter on HealthOmics Workflows opened that lab section.
+- [x] **Click navigates** — from the run page, clicking Pipeline Runs opened that lab section.
+- [x] **Lab page arrows** — on the lab page, Down still switches the section. Up, Home, End, and Space were not pressed.
+

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-  import { getDate, getTime } from '@FE/utils/date-time';
+  import { formatCompactDateTime } from '@FE/utils/date-time';
   import { useRunStore } from '@FE/stores';
   import { RunListItem as OmicsRun } from '@aws-sdk/client-omics';
 
@@ -9,7 +9,6 @@
 
   const labId = $route.params.labId as string;
   const omicsRunId = $route.params.omicsRunId as string;
-  const { labTab } = useLabBreadcrumbs(labId);
   const tabIndex = ref(0);
 
   if (!useUserStore().canViewLab(labId)) {
@@ -33,21 +32,11 @@
 
   usePageTitle(() => (omicsRun.value?.name ? omicsRun.value.name : 'HealthOmics run'));
 
-  const createdDateTime = computed(() => {
-    const createdDate = getDate(omicsRun.value?.creationTime as unknown as string);
-    const createdTime = getTime(omicsRun.value?.creationTime as unknown as string);
-    return createdDate && createdTime ? `${createdTime} ⋅ ${createdDate}` : '—';
-  });
-  const startedDateTime = computed(() => {
-    const startedDate = getDate(omicsRun.value?.startTime as unknown as string);
-    const startedTime = getTime(omicsRun.value?.startTime as unknown as string);
-    return startedDate && startedTime ? `${startedTime} ⋅ ${startedDate}` : '—';
-  });
-  const stoppedDateTime = computed(() => {
-    const stoppedDate = getDate(omicsRun.value?.stopTime as unknown as string);
-    const stoppedTime = getTime(omicsRun.value?.stopTime as unknown as string);
-    return stoppedDate && stoppedTime ? `${stoppedTime} ⋅ ${stoppedDate}` : '—';
-  });
+  const createdDateTime = computed(
+    () => formatCompactDateTime(omicsRun.value?.creationTime as unknown as string) ?? '—',
+  );
+  const startedDateTime = computed(() => formatCompactDateTime(omicsRun.value?.startTime as unknown as string) ?? '—');
+  const stoppedDateTime = computed(() => formatCompactDateTime(omicsRun.value?.stopTime as unknown as string) ?? '—');
 
   onMounted(() => {
     const queryTab = $route.query.tab as string;
@@ -74,15 +63,13 @@
 </script>
 
 <template>
+  <EGLabSidebar :lab-id="labId" active-key="runs" />
+
   <EGPageHeader
     :title="omicsRun?.name || ''"
-    :show-back="true"
-    :back-action="() => $router.push(labTab('Lab Runs'))"
+    :show-back="false"
     :is-loading="useUiStore().isRequestPending('loadOmicsRun')"
     :skeleton-config="{ titleLines: 2, descriptionLines: 1 }"
-    show-org-breadcrumb
-    show-lab-breadcrumb
-    :breadcrumbs="[{ label: 'Lab Runs', to: labTab('Lab Runs') }, omicsRun?.name || '']"
   />
 
   <EGDetailTabs

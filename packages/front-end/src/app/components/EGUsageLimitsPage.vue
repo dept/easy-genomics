@@ -102,7 +102,6 @@
   <div :aria-busy="isLoading || isSaving" class="flex flex-col gap-6">
     <EGText :id="props.headingId" tag="h3" class="sr-only">Usage limits</EGText>
 
-
     <section class="border-background-dark-grey rounded-xl border bg-white p-6" aria-label="Limits by lab">
       <div v-if="isLoading" class="flex justify-center py-10">
         <EGLoadingSpinner />
@@ -192,11 +191,13 @@
                     <td v-for="column in LIMIT_COLUMNS" :key="column.field" class="px-3 py-2">
                       <UInput
                         class="w-full min-w-0"
-                        type="number"
-                        min="0"
-                        :step="column.kind === 'usd' ? '0.01' : '1'"
+                        type="text"
+                        :inputmode="column.kind === 'usd' ? 'decimal' : 'numeric'"
+                        autocomplete="off"
                         placeholder="Not set"
                         :aria-label="column.label"
+                        :aria-invalid="draftError?.field === column.field"
+                        :aria-describedby="`lab-limit-error-${lab.LaboratoryId}`"
                         :model-value="draft[column.field]"
                         :color="draftError?.field === column.field ? 'red' : undefined"
                         @update:model-value="(value: unknown) => setDraftField(column.field, value)"
@@ -251,6 +252,19 @@
                       </div>
                     </td>
                   </template>
+                </tr>
+                <!-- Rendered for the whole edit so the live region exists before its message does. -->
+                <tr v-if="editingLabId === lab.LaboratoryId">
+                  <td colspan="6" class="p-0">
+                    <p
+                      :id="`lab-limit-error-${lab.LaboratoryId}`"
+                      aria-live="polite"
+                      class="text-alert-danger px-3 text-sm"
+                      :class="{ 'pb-2': draftError }"
+                    >
+                      {{ draftError?.message ?? '' }}
+                    </p>
+                  </td>
                 </tr>
                 <tr v-if="expandedLabIds.has(lab.LaboratoryId)" :id="`workflow-limits-${lab.LaboratoryId}`">
                   <td colspan="6" class="p-0">

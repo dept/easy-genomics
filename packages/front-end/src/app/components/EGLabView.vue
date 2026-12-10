@@ -30,6 +30,7 @@
   import { TableSort } from './EGTable.vue';
   import { ensureLabInActiveOrg } from '@FE/utils/ensure-lab-in-active-org';
   import { isLaboratoryRunOwnedByUser } from '@FE/utils/laboratory-run-ownership';
+  import { pipelineRunsIncludeVersion } from '@FE/utils/pipeline-runs-table';
   import { canDeletePrivateOmicsWorkflow } from '@FE/utils/omics-workflow-ownership';
 
   const props = defineProps<{
@@ -57,6 +58,15 @@
   const labUsers = ref<LabUser[]>([]);
   const seqeraPipelines = computed<SeqeraPipeline[]>(() => seqeraPipelinesStore.pipelinesForLab(props.labId));
   const omicsWorkflows = computed<LabOmicsWorkflow[]>(() => omicsWorkflowsStore.workflowsForLab(props.labId));
+  const workflowsSearchQuery = ref('');
+  const filteredOmicsWorkflows = computed<LabOmicsWorkflow[]>(() => {
+    const query = workflowsSearchQuery.value.trim().toLowerCase();
+    if (!query) return omicsWorkflows.value;
+    return omicsWorkflows.value.filter((workflow) => {
+      const source = workflow.source === 'SHARED' ? 'shared' : 'private';
+      return `${workflow.name ?? ''} ${workflow.description ?? ''} ${source}`.toLowerCase().includes(query);
+    });
+  });
   const canAddUsers = computed<boolean>(() => userStore.canAddLabUsers(props.labId));
   const canCreateOmicsWorkflows = computed<boolean>(() => userStore.canEditLabUsers(props.labId));
   const workflowToDelete = ref<LabOmicsWorkflow | null>(null);
@@ -125,7 +135,6 @@
 
   onMounted(async () => {
     setTabIndex();
-    uiStore.setSidebarVisible(true);
 
     if (intervalId) {
       clearTimeout(intervalId);
@@ -147,44 +156,11 @@
     if (intervalId) {
       clearTimeout(intervalId);
     }
-    uiStore.setSidebarVisible(false);
   });
 
   // Page Tabs
 
-  const tabItems = computed<{ key: string; label: string; icon: string; dividerBefore?: boolean }[]>(() => {
-    const dashboardTab = { key: 'dashboard', label: 'Dashboard', icon: 'i-heroicons-squares-2x2' };
-    const runsTab = { key: 'runs', label: 'Pipeline Runs', icon: 'i-heroicons-clock' };
-    const seqeraPipelinesTab = { key: 'seqeraPipelines', label: 'Seqera Pipelines', icon: 'i-heroicons-command-line' };
-    const omicsWorkflowsTab = { key: 'omicsWorkflows', label: 'HealthOmics Workflows', icon: 'i-heroicons-beaker' };
-    const dataCollectionsTab = {
-      key: 'dataCollections',
-      label: 'Data Collections',
-      icon: 'i-heroicons-rectangle-stack',
-    };
-    const storageTab = { key: 'storage', label: 'Storage', icon: 'i-heroicons-circle-stack' };
-    const usersTab = { key: 'users', label: 'Users', icon: 'i-heroicons-users' };
-    const detailsTab = { key: 'details', label: 'Settings', icon: 'i-heroicons-cog-6-tooth' };
-
-    const seqeraAvailable = lab.value?.NextFlowTowerEnabled && !missingPAT.value;
-    const omicsAvailable = lab.value?.AwsHealthOmicsEnabled;
-
-    const items = [];
-
-    if (!props.superuser) {
-      items.push(dashboardTab);
-      if (seqeraAvailable || omicsAvailable) items.push(runsTab);
-      if (seqeraAvailable) items.push(seqeraPipelinesTab);
-      if (omicsAvailable) items.push(omicsWorkflowsTab);
-    }
-    items.push(dataCollectionsTab);
-    items.push({ ...usersTab, dividerBefore: items.length > 0 });
-    // Lab managers, org admins, and system admins (superuser lab view from Manage).
-    if (props.superuser || userStore.canEditLabUsers(props.labId)) items.push(storageTab);
-    if (!userStore.isSuperuser && userStore.canEditLabDetails()) items.push(detailsTab);
-
-    return items;
-  });
+  const { items: tabItems } = useLabSectionNav(() => props.labId);
 
   usePageTitle(() => {
     const base = labName.value ? labName.value : 'Lab';
@@ -197,14 +173,7 @@
 
   const dataCollectionsExplorerTab = ref<DataCollectionsTab>('samples');
 
-  const dataCollectionsDescriptions: Record<DataCollectionsTab, string> = {
-    samples: 'Build the Sequence Collections you run workflows from — starting with the samples in your lab.',
-    collections: 'Saved bundles of samples ready to launch a workflow on.',
-    files:
-      "Files sitting in the lab's S3 bucket that didn't come through an import — instrument dumps, manual drops, leftovers. Not grouped into samples yet.",
-  };
-
-  // Section title in the page header; lab name stays in the breadcrumb and header chip.
+  // Section title in the page header; lab/org context stays in the header chip.
   // Dashboard keeps its own heading inside EGDashboard (lab name only).
   const pageTitle = computed(() => {
     const tab = tabItems.value[tabIndex.value];
@@ -215,19 +184,14 @@
   });
 
   const pageDescription = computed(() => {
-    if (activeTabKey.value === 'dataCollections') {
-      return dataCollectionsDescriptions[dataCollectionsExplorerTab.value];
-    }
-    if (activeTabKey.value === 'details') {
-      const name = labName.value || 'this lab';
-      return `These apply to everyone in ${name}, except Notifications, which are just yours.`;
-    }
     const descriptions: Record<string, string> = {
-      runs: 'View your pipeline runs',
+      runs: 'Every run in this lab, with its status and results.',
       seqeraPipelines: 'View your Seqera pipelines',
-      omicsWorkflows: 'View your HealthOmics workflows',
+      omicsWorkflows: 'The workflows this lab can run, and where each comes from.',
+      dataCollections: "Your lab's samples, grouped into collections ready to run.",
       storage: 'What this lab is keeping in its bucket, grouped by run.',
-      users: 'View your lab users',
+      users: 'Who has access to this lab, and what each person can do.',
+      details: 'Lab-wide settings for everyone, plus your own notifications.',
     };
     return descriptions[activeTabKey.value] || '';
   });
@@ -304,17 +268,6 @@
    */
   const locallyCancelledRunIds = ref<Set<string>>(new Set());
 
-  const runsTableColumns = [
-    { key: 'RunName', label: 'Run Name', sortable: true },
-    { key: 'WorkflowName', label: 'Workflow name', sortable: true },
-    { key: 'CreatedAt', label: 'Created At', sortable: true },
-    { key: 'lastUpdated', label: 'Last Updated', sortable: true },
-    { key: 'Status', label: 'Status', sortable: true, class: 'w-32', rowClass: 'w-32' },
-    { key: 'WorkflowVersionName', label: 'Workflow version', sortable: true },
-    { key: 'Owner', label: 'Owner', sortable: true },
-    { key: 'actions', label: 'Actions' },
-  ];
-
   const runsTableSort = ref<TableSort>({ column: 'CreatedAt', direction: 'desc' });
 
   const runsTableFilterMyRunsOnly = ref<boolean>(false);
@@ -378,6 +331,20 @@
         ? { ...run, Status: 'CANCELLED' }
         : run,
     );
+  });
+
+  const runsTableColumns = computed(() => {
+    const showVersion = pipelineRunsIncludeVersion(filteredRunsTableItems.value);
+    return [
+      { key: 'RunName', label: 'Run Name', sortable: true },
+      { key: 'WorkflowName', label: 'Workflow', sortable: true },
+      { key: 'CreatedAt', label: 'Created At', sortable: true },
+      { key: 'lastUpdated', label: 'Last updated', sortable: true },
+      { key: 'Status', label: 'Status', sortable: true, class: 'w-32', rowClass: 'w-32' },
+      ...(showVersion ? [{ key: 'WorkflowVersionName', label: 'Version', sortable: true }] : []),
+      { key: 'Owner', label: 'Owner', sortable: true },
+      { key: 'actions', label: 'Actions' },
+    ];
   });
 
   // fetch the runs any time any of the inputs change; apply "My runs only" client-side
@@ -858,6 +825,10 @@
     runsSearchQuery.value = newVal;
   }
 
+  function updateWorkflowsSearchQuery(newVal: string) {
+    workflowsSearchQuery.value = newVal;
+  }
+
   async function handleUserAddedToLab() {
     await getLabUsers();
   }
@@ -1037,16 +1008,12 @@
       :title="pageTitle"
       :description="pageDescription"
       :description-class="activeTabKey === 'storage' ? 'max-w-xl text-sm' : undefined"
-      :back-action="() => (superuser ? $router.push(`/orgs/${orgId || ''}`) : $router.push('/labs'))"
-      :show-back="true"
-      show-org-breadcrumb
-      show-lab-breadcrumb
+      :show-back="false"
       :is-loading="uiStore.isRequestPending('loadLabData')"
     >
       <EGButton
         v-if="!superuser && activeTabKey === 'omicsWorkflows' && canCreateOmicsWorkflows"
-        label="Create Workflow"
-        variant="secondary"
+        label="Create workflow"
         @click="$router.push(`/labs/${labId}/create-workflow`)"
       />
       <div v-if="activeTabKey === 'storage' && orgId" class="flex shrink-0 items-center gap-3">
@@ -1065,7 +1032,7 @@
       <EGButton
         v-if="!superuser && activeTabKey === 'users'"
         u-button-type="button"
-        label="Add Lab Users"
+        label="Add lab users"
         :disabled="!canAddUsers"
         @click="showAddUserModule = true"
       />
@@ -1176,7 +1143,9 @@
       </template>
 
       <template #CreatedAt-data="{ row: run }">
-        <div class="text-body text-sm font-medium">{{ formatRelativeDateTime(run.CreatedAt) }}</div>
+        <div class="text-body text-sm font-medium" :title="formatCompactDateTime(run.CreatedAt) || undefined">
+          {{ formatRelativeDateTime(run.CreatedAt) }}
+        </div>
       </template>
 
       <template #lastUpdated-data="{ row: run }">
@@ -1191,7 +1160,9 @@
           :total="run.TasksTotal"
         />
         <template v-else>
-          <div class="text-body text-sm font-medium">{{ formatRelativeDateTime(run.ModifiedAt) }}</div>
+          <div class="text-body text-sm font-medium" :title="formatCompactDateTime(run.ModifiedAt) || undefined">
+            {{ formatRelativeDateTime(run.ModifiedAt) }}
+          </div>
         </template>
       </template>
 
@@ -1212,7 +1183,9 @@
       </template>
 
       <template #Owner-data="{ row: run }">
-        <div class="text-body text-sm font-medium">{{ run.Owner }}</div>
+        <div class="text-body max-w-full truncate text-sm font-medium" :title="run.Owner || undefined">
+          {{ run.Owner }}
+        </div>
       </template>
 
       <template #actions-data="{ row }">
@@ -1296,9 +1269,18 @@
     class="omics-workflows-table"
   >
     <h2 class="sr-only">HealthOmics workflows</h2>
+    <div class="mb-6">
+      <EGSearchInput
+        label="Search workflows"
+        placeholder="Search workflows"
+        :disabled="useUiStore().anyRequestPending(['loadLabData', 'getOmicsWorkflows'])"
+        class="w-full max-w-[408px]"
+        @input-event="updateWorkflowsSearchQuery"
+      />
+    </div>
     <EGTable
       :row-click-action="viewRunOmicsWorkflow"
-      :table-data="omicsWorkflows"
+      :table-data="filteredOmicsWorkflows"
       :columns="omicsWorkflowsTableColumns"
       :is-loading="useUiStore().anyRequestPending(['loadLabData', 'getOmicsWorkflows'])"
       :show-pagination="!useUiStore().anyRequestPending(['loadLabData', 'getOmicsWorkflows'])"
@@ -1371,7 +1353,11 @@
 
       <template #empty-state>
         <div class="text-muted flex h-24 items-center justify-center font-normal">
-          There are no Workflows assigned to this Lab
+          {{
+            workflowsSearchQuery.trim()
+              ? 'No workflows match your search'
+              : 'There are no Workflows assigned to this Lab'
+          }}
         </div>
       </template>
     </EGTable>
@@ -1415,6 +1401,7 @@
         :is-loading="isUsersTabLoading"
         :show-pagination="!isUsersTabLoading"
         :labelled-by="usersHeadingId"
+        wide-last-column
       >
         <template #displayName-data="{ row: labUser }">
           <div class="flex items-center">

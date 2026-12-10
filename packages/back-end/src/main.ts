@@ -10,6 +10,7 @@ import { TestUserDetails, VpcPeering } from '@easy-genomics/shared-lib/src/infra
 import { App, Aspects } from 'aws-cdk-lib';
 import { AwsSolutionsChecks } from 'cdk-nag';
 import { cognitoPasswordRegex } from './infra/constants/cognito';
+import { checkBucketNamesAreAccountScoped } from './infra/guardrails/account-scoped-bucket-names';
 import { checkStackResourceBudget } from './infra/guardrails/stack-resource-budget';
 import { ApiDomainStack } from './infra/stacks/api-domain-stack';
 import { BackEndStack } from './infra/stacks/back-end-stack';
@@ -390,9 +391,11 @@ if (process.env.CDK_AUDIT === 'true') {
   Aspects.of(app).add(new AwsSolutionsChecks({ verbose: false }));
 }
 
-// Synth-time guardrail: fail the build if any stack approaches the
-// CloudFormation 500-resource hard limit. See stack-resource-budget.ts for
-// the threshold and opt-out controls.
+// Synth-time guardrail: fail the build if any stack approaches a CloudFormation
+// per-template limit (500 resources, 1 MB template size, 200 outputs). See
+// stack-resource-budget.ts for the thresholds and opt-out controls.
 checkStackResourceBudget(app);
+// S3 bucket names are global; see account-scoped-bucket-names.ts.
+checkBucketNamesAreAccountScoped(app, awsAccountId);
 
 app.synth();

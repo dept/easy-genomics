@@ -449,6 +449,7 @@ that appears in any of the intermediate steps.
 | v1.3.1 → v1.4   | 2    | New `laboratory-data-tagging-table`; DynamoDB stream on `laboratory-run-table`                                                                                           | —                                                                                                   |
 | v1.4 → v1.5     | 3    | Back-end CloudFormation stack split; DynamoDB table re-parenting                                                                                                         | [EASY_GENOMICS_PROD_MIGRATION.md](../operations/migration-runbooks/EASY_GENOMICS_PROD_MIGRATION.md) |
 | v1.5 → v1.5.1   | 1    | `org-email-assets` bucket made private, served via a new CloudFront distribution (OAC); no data migration, no configuration change — drop any local BPA workaround patch | [§7.1](#71-recovering-from-a-failed-deploy) if your v1.5 deploy failed                              |
+| v1.7 → v1.7.1   | 1    | `org-email-assets` bucket renamed to `{aws-account-id}-{namePrefix}-org-email-assets-bucket` so its name is globally unique; copy step if upgrading from v1.5 or later   | [CHANGELOG v1.7.1 migration](../../CHANGELOG.md#v171--account-scoped-org-email-assets-bucket)       |
 
 > **Maintainers:** When a new release ships, add a row to this table, classify its tier, and — for Tier 3 releases — add
 > the runbook to `docs/operations/migration-runbooks/` before tagging.

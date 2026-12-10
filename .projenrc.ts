@@ -811,7 +811,7 @@ root.addFields({
       // Also forces any transitive js-yaml 3.x to resolve to the safe 4.x line
       // Capped at <5: js-yaml 5.x ESM build drops the default export, which breaks
       // openapi-typescript@6 (`import yaml from 'js-yaml'`) in shared-lib generate:api-types
-      'js-yaml': '>=4.3.2 <5.0.0',
+      'js-yaml': '>=4.3.3 <5.0.0',
 
       // --- PR3: CRITICAL severity ---
       // CVE-2024-55565: newline injection in quoted shell args (RCE in shell pipelines)
