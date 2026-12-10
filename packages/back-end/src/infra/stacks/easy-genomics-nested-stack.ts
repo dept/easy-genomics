@@ -7,6 +7,7 @@ import { DynamoEventSource, SqsDlq, SqsEventSource } from 'aws-cdk-lib/aws-lambd
 import { Queue } from 'aws-cdk-lib/aws-sqs';
 import { NagSuppressions } from 'cdk-nag';
 import { Construct } from 'constructs';
+import { DOMAIN_STACK_FOLDERS } from './domain-stack-folders';
 import { IamConstruct, IamConstructProps } from '../constructs/iam-construct';
 import { LambdaConstruct } from '../constructs/lambda-construct';
 import { OrgEmailAssetsBucketConstruct } from '../constructs/org-email-assets-bucket-construct';
@@ -268,7 +269,7 @@ export class EasyGenomicsNestedStack extends NestedStack {
       ...this.props,
       iamPolicyStatements: this.iam.policyStatements, // Pass declared Easy Genomics IAM policies for attaching to respective Lambda function
       lambdaFunctionsDir: 'src/app/controllers/easy-genomics',
-      excludeDirs: ['usage'], // Built by UsageNestedStack
+      excludeDirs: DOMAIN_STACK_FOLDERS,
       lambdaFunctionsNamespace: `${this.props.constructNamespace}`,
       lambdaFunctionsResources: {
         // Used for setting specific resources for a given Lambda function (e.g. environment settings, trigger events)

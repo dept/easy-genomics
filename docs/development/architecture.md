@@ -270,6 +270,32 @@ graph TB
 `AuthNestedStack`, `AwsHealthOmicsNestedStack`, and `NFTowerNestedStack` are children of `BackEndStack`.
 `EasyGenomicsNestedStack` and `DataProvisioningNestedStack` are children of `EasyGenomicsApiStack`.
 
+### Domain stacks
+
+Each top-level folder under `controllers/easy-genomics/` is a domain. Every CloudFormation template has its own limits
+(500 resources, 200 outputs, 1 MB), and the synth-time guardrail in `stack-resource-budget.ts` fails the build before
+any of them is reached. `EasyGenomicsNestedStack` is the closest to those limits, so new domains go elsewhere.
+
+**When.** A new domain folder starts in its own nested stack. A few handlers that extend an existing domain stay in that
+domain's folder and stack. An existing domain moves out of the core stack only when the core stack passes 400 resources
+or 160 outputs, or when a plan adds 10 or more handlers to it. Each move is its own ticket and follows the domain nested
+stack runbook in the stack scaling spec.
+
+**How.** `domain-stack-folders.test.ts` fails CI when a domain folder isn't listed in
+`src/infra/stacks/domain-stack-folders.ts`, and when a folder is added to `CORE_DOMAIN_FOLDERS`: the core list can only
+shrink. To add a domain:
+
+1. Copy `usage-nested-stack.ts` and point its `LambdaConstruct` at `src/app/controllers/easy-genomics/<domain>`.
+2. Add the folder to `DOMAIN_STACK_FOLDERS`. The core stack reads its `excludeDirs` from that list, so it stops building
+   the folder.
+3. Create the stack in `easy-genomics-api-stack.ts` and spread its `lambda.lambdaFunctions` and `lambda.logGroupNames`
+   into the API and log-retention maps next to the usage stack's.
+4. Declare the domain's IAM statements in the new stack's own `setupIamPolicies`.
+
+**The IAM gotcha.** A missing IAM statement passes every local test, because the local server runs with your admin
+credentials. It only fails with AccessDenied once deployed, so check the new stack declares every permission its
+handlers use.
+
 ---
 
 ## 5. Back-End: Lambda Domains
