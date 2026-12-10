@@ -11,7 +11,7 @@ export class GithubActionsCICDRelease extends Component {
   private readonly onPushBranch?: string;
   private readonly onPullRequestHeadBranchPrefix?: string;
   private readonly onPullRequestBaseBranch?: string;
-  private readonly requireOrganizationMember: boolean;
+  private readonly requireSameRepository: boolean;
   private readonly roleName: string;
 
   constructor(
@@ -33,11 +33,12 @@ export class GithubActionsCICDRelease extends Component {
        */
       onPullRequestBaseBranch?: string;
       /**
-       * Requires onPullRequestHeadBranchPrefix. Deploy only when the PR author is a
-       * member of the organization that owns the repo, and the head branch is in that
-       * repo rather than a fork.
+       * Requires onPullRequestHeadBranchPrefix. Deploy only when the head branch is in
+       * this repository, not a fork. Pushing that branch already requires write access.
+       * Do not also require author_association MEMBER: private org members are reported
+       * as CONTRIBUTOR, so that check skips every deploy.
        */
-      requireOrganizationMember?: boolean;
+      requireSameRepository?: boolean;
       e2e: boolean;
       /**
        * When true, the workflow gets no push trigger and can only be started manually from
@@ -60,7 +61,7 @@ export class GithubActionsCICDRelease extends Component {
     this.onPushBranch = options.onPushBranch;
     this.onPullRequestHeadBranchPrefix = options.onPullRequestHeadBranchPrefix;
     this.onPullRequestBaseBranch = options.onPullRequestBaseBranch;
-    this.requireOrganizationMember = options.requireOrganizationMember === true;
+    this.requireSameRepository = options.requireSameRepository === true;
     this.e2e = options.e2e;
     this.roleName = options.roleName ?? DEFAULT_DEPLOY_ROLE_NAME;
 
@@ -90,7 +91,6 @@ export class GithubActionsCICDRelease extends Component {
 
     // GitHub's pull_request.branches filter matches the base branch, not the head.
     // The head check lives only on the first job: later jobs are skipped with it via `needs`.
-    // A repeated `if` would replace the implicit success() check and could run them anyway.
     const headBranchIf = this.pullRequestDeployCondition();
 
     const jobs: Record<string, github.workflows.Job> = {
@@ -188,7 +188,7 @@ export class GithubActionsCICDRelease extends Component {
     onPushBranch?: string;
     onPullRequestHeadBranchPrefix?: string;
     onPullRequestBaseBranch?: string;
-    requireOrganizationMember?: boolean;
+    requireSameRepository?: boolean;
     manualDispatchOnly?: boolean;
   }): void {
     const selected = [
@@ -201,12 +201,9 @@ export class GithubActionsCICDRelease extends Component {
         `GithubActionsCICDRelease(${options.environment}): ${selected.join(', ')} are mutually exclusive`,
       );
     }
-    if (
-      (options.onPullRequestBaseBranch || options.requireOrganizationMember) &&
-      !options.onPullRequestHeadBranchPrefix
-    ) {
+    if ((options.onPullRequestBaseBranch || options.requireSameRepository) && !options.onPullRequestHeadBranchPrefix) {
       throw new Error(
-        `GithubActionsCICDRelease(${options.environment}): onPullRequestBaseBranch and requireOrganizationMember require onPullRequestHeadBranchPrefix`,
+        `GithubActionsCICDRelease(${options.environment}): onPullRequestBaseBranch and requireSameRepository require onPullRequestHeadBranchPrefix`,
       );
     }
   }
@@ -234,8 +231,7 @@ export class GithubActionsCICDRelease extends Component {
     if (this.onPullRequestBaseBranch) {
       parts.push(`github.base_ref == '${this.onPullRequestBaseBranch}'`);
     }
-    if (this.requireOrganizationMember) {
-      parts.push(`github.event.pull_request.author_association == 'MEMBER'`);
+    if (this.requireSameRepository) {
       parts.push(`github.event.pull_request.head.repo.full_name == github.repository`);
     }
     return parts.join(' && ');

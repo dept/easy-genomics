@@ -753,15 +753,17 @@ new GithubActionsCICDRelease(root, {
 //     Vars: ENV_NAME=hotfix, ENV_TYPE=pre-prod, APP_DOMAIN_NAME,
 //     SYSTEM_ADMIN_EMAIL, ORG_ADMIN_EMAIL, LAB_MANAGER_EMAIL, LAB_TECHNICIAN_EMAIL,
 //     ANALYTICS_ENABLED=false, ANALYTICS_ALLOW_DEV=false.
-// Deploys only when the PR author is a member of the org that owns the repo
-// (author_association MEMBER) and the head branch is in this repo, not a fork.
+// Deploys only when the head branch is in this repo, not a fork. Write access is
+// what that push requires. author_association MEMBER is not used: private org
+// members are reported as CONTRIBUTOR, so that check would skip every deploy.
 // Required reviewers are a setting on the GitHub Environment, not in this workflow.
+// Turn them on before the OIDC trust for this role can be used.
 new GithubActionsCICDRelease(root, {
   environment: 'hotfix',
   pnpmVersion: pnpmVersion,
   onPullRequestHeadBranchPrefix: 'hotfix/',
   onPullRequestBaseBranch: 'main',
-  requireOrganizationMember: true,
+  requireSameRepository: true,
   roleName: 'GitHub_to_AWS_Hotfix_via_FederatedOIDC',
   e2e: false,
 });
