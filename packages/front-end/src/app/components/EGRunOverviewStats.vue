@@ -102,7 +102,7 @@
     aria-label="Run summary"
   >
     <div class="sm:border-stroke-light sm:border-r sm:pr-5">
-      <p class="text-muted text-xs font-medium uppercase tracking-wide">Status</p>
+      <p class="text-muted text-xs font-medium">Status</p>
       <div class="mt-2">
         <EGStatusChip :status="labRun.Status" />
       </div>
@@ -110,7 +110,7 @@
     </div>
 
     <div class="sm:border-stroke-light sm:border-r sm:px-5">
-      <p class="text-muted text-xs font-medium uppercase tracking-wide">Samples</p>
+      <p class="text-muted text-xs font-medium">Samples</p>
       <p class="mt-2 text-lg font-semibold text-black">
         {{ sampleCount != null ? sampleCount.toLocaleString() : '—' }}
       </p>
@@ -119,13 +119,13 @@
     </div>
 
     <div class="sm:border-stroke-light sm:border-r sm:px-5">
-      <p class="text-muted text-xs font-medium uppercase tracking-wide">Runtime</p>
+      <p class="text-muted text-xs font-medium">Runtime</p>
       <p class="mt-2 text-lg font-semibold text-black">{{ runtime || '—' }}</p>
       <p v-if="runtimeSubtext" class="text-muted mt-1 text-sm">{{ runtimeSubtext }}</p>
     </div>
 
     <div class="sm:pl-5">
-      <p class="text-muted flex items-center gap-1 text-xs font-medium uppercase tracking-wide">
+      <p class="text-muted flex items-center gap-1 text-xs font-medium">
         {{ costLabel }}
         <UTooltip
           v-if="showCost"

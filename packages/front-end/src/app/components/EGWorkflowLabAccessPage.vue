@@ -7,6 +7,7 @@
     type UnifiedWorkflowCatalogEntry,
   } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/laboratory-workflow-access';
   import { parseWorkflowAccessSortKey } from '@easy-genomics/shared-lib/src/app/utils/laboratory-workflow-access-key';
+  import { initialWorkflowAccessLabId } from '@FE/utils/org-lab-navigation';
 
   const props = withDefaults(
     defineProps<{
@@ -16,11 +17,14 @@
       embedded?: boolean;
       /** Optional id for the page heading when embedded in a tab panel. */
       headingId?: string;
+      /** Lab to select on load; one the org doesn't have falls back to the first lab. */
+      initialLabId?: string | null;
     }>(),
     {
       backPath: '',
       embedded: false,
       headingId: 'workflow-lab-access-heading',
+      initialLabId: null,
     },
   );
 
@@ -214,8 +218,11 @@
       const base = assignmentsToGrantedKeys(assignRes.assignments, laboratories.value, catalog.value);
       baselineKeys.value = base;
       pendingKeys.value = new Set(base);
-      if (laboratories.value.length && !selectedLabId.value) {
-        selectedLabId.value = laboratories.value[0].LaboratoryId;
+      if (!selectedLabId.value) {
+        selectedLabId.value = initialWorkflowAccessLabId(
+          laboratories.value.map((lab) => lab.LaboratoryId),
+          props.initialLabId,
+        );
       }
     } catch (e) {
       console.error(e);

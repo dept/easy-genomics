@@ -71,7 +71,8 @@ export function endpointKeyForPath(routePath: string): string {
  *  - converts the bearer security scheme into a Cognito User Pools authorizer,
  *  - adds an `aws_proxy` Lambda integration to every operation in scope,
  *  - adds a mock CORS preflight `OPTIONS` to every in-scope path,
- *  - drops paths owned by the other API (by prefix).
+ *  - drops paths owned by the other API (by prefix),
+ *  - drops documentation-only schemas (see {@link stripDocumentationSchemas}).
  *
  * Throws when any in-scope operation has no backing Lambda — this is what turns
  * a typo in the spec (or a renamed/removed controller) into a synth-time failure
@@ -82,13 +83,6 @@ export function enrichSpecForApiGateway(spec: Record<string, any>, opts: EnrichS
   // Deep clone — the spec contains only strings/objects (CDK tokens are strings),
   // so structured cloning via JSON is safe and keeps the source file untouched.
   const document: Record<string, any> = JSON.parse(JSON.stringify(spec));
-
-  // API Gateway's OpenAPI importer supports 3.0.x, but the committed spec is
-  // 3.1.0 and uses 3.1 union-type syntax (`type: [T, 'null']`). These schemas are
-  // inert for AWS_PROXY integrations without request validators, but the importer
-  // still parses the document, so downgrade it to valid 3.0 to avoid a deploy-time
-  // rejection. Runtime behaviour is unchanged.
-  downgradeToOpenApi30(document);
 
   // Name and describe THIS API. The shared spec gives every API the same
   // `info.title`, and API Gateway names the imported API from it, so without this
@@ -169,7 +163,42 @@ export function enrichSpecForApiGateway(spec: Record<string, any>, opts: EnrichS
   }
 
   document.paths = keptPaths;
+  stripDocumentationSchemas(document);
+
+  // API Gateway's OpenAPI importer supports 3.0.x, but the committed spec is
+  // 3.1.0 and uses 3.1 union-type syntax (`type: [T, 'null']`), which survives in
+  // parameter schemas. The importer parses the whole document, so downgrade it to
+  // valid 3.0 to avoid a deploy-time rejection. Runtime behaviour is unchanged.
+  downgradeToOpenApi30(document);
   return { document, usedEndpoints };
+}
+
+/**
+ * Removes the schemas API Gateway would only turn into unused models: component
+ * schemas and responses, request bodies, and response content. With AWS_PROXY
+ * integrations and no request validators nothing reads them, yet they cost
+ * template bytes against CloudFormation's 1 MB limit. Operations keep their
+ * status codes and descriptions; the committed spec stays complete for docs and
+ * generated types.
+ */
+export function stripDocumentationSchemas(document: Record<string, any>): void {
+  if (document.components) {
+    delete document.components.schemas;
+    delete document.components.responses;
+  }
+  for (const pathItem of Object.values<Record<string, any>>(document.paths ?? {})) {
+    for (const [method, operation] of Object.entries<Record<string, any>>(pathItem)) {
+      if (!HTTP_METHODS.includes(method.toLowerCase()) || method.toLowerCase() === 'options') {
+        continue; // The generated CORS preflight needs its response headers.
+      }
+      delete operation.requestBody;
+      const leanResponses: Record<string, { description: string }> = {};
+      for (const [statusCode, response] of Object.entries<Record<string, any>>(operation.responses ?? {})) {
+        leanResponses[statusCode] = { description: response.description ?? '' };
+      }
+      operation.responses = leanResponses;
+    }
+  }
 }
 
 /**

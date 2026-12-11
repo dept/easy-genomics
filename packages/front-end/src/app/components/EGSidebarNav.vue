@@ -273,7 +273,6 @@
     padding: 1.5rem 0.75rem 5rem;
     overflow: hidden;
     border-right: 1px solid #e5e5e5;
-    border-top: 1px solid #e5e5e5;
     transition:
       width 0.2s ease,
       padding 0.2s ease;
@@ -316,7 +315,6 @@
   .sidebar-nav--dark {
     background-color: #1b1a29;
     border-right-color: #1b1a29;
-    border-top-color: #1b1a29;
   }
 
   .sidebar-callout {

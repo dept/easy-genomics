@@ -22,7 +22,7 @@
 
   const labId = $route.params.labId as string;
   const pipelineId = $route.params.pipelineId as string;
-  const { labTab } = useLabBreadcrumbs(labId);
+  const { labTab, sectionCrumbs } = useLabBreadcrumbs(labId);
 
   // check permissions to be on this page
   if (!userStore.canViewLab(labId)) {
@@ -349,7 +349,14 @@
 <template>
   <EGLabSidebar :lab-id="labId" active-key="seqeraPipelines" />
 
-  <EGPageHeader title="Run Pipeline" :description="labName" :show-back="false" />
+  <EGPageHeader
+    title="Run Pipeline"
+    :description="labName"
+    :show-back="true"
+    back-button-label="Back to Seqera pipelines"
+    :back-action="() => $router.push(labTab('Seqera Pipelines'))"
+    :breadcrumbs="sectionCrumbs('Seqera Pipelines', 'Run Pipeline')"
+  />
 
   <template v-if="uiStore.isRequestPending('loadSeqeraPipeline') || !seqeraRunTempId">
     <EGLoadingSpinner label="Loading pipeline" />

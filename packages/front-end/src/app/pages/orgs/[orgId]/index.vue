@@ -14,5 +14,5 @@
 </script>
 
 <template>
-  <EGOrgView v-if="canManageOrg" :org-id="orgId" :org-admin="userStore.isOrgAdminForOrg(orgId)" />
+  <EGOrgView v-if="canManageOrg" :key="orgId" :org-id="orgId" :org-admin="userStore.isOrgAdminForOrg(orgId)" />
 </template>

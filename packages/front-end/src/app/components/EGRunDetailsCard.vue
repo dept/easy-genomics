@@ -33,7 +33,7 @@
 
 <template>
   <section class="stroke-light flex flex-col rounded-2xl border border-solid bg-white p-6 max-md:px-5">
-    <h3 class="text-muted mb-4 text-xs font-medium uppercase tracking-wide">Details</h3>
+    <h3 class="text-muted mb-4 text-xs font-medium">Details</h3>
 
     <dl class="space-y-0">
       <div v-if="labRun.Owner" class="flex items-baseline justify-between gap-4 border-b py-3">

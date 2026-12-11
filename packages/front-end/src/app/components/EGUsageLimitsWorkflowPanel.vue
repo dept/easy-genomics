@@ -11,7 +11,9 @@
     typicalCostText,
     typicalCostTooltip,
     workflowDraftError,
+    workflowLimitErrorId,
     workflowLimitsToDraft,
+    type WorkflowCostField,
     type WorkflowLimitsDraft,
   } from '@FE/utils/workflow-limits-form';
 
@@ -36,14 +38,9 @@
   // Reads lab.RunLimits on every render, so a lab save made while this panel is open applies straight away.
   const errorFor = (row: LaboratoryWorkflowCostRow) =>
     workflowDraftError(draftFor(row), props.lab.RunLimits, row.WorkflowName);
-
-  const firstDraftError = computed<string | null>(() => {
-    for (const row of rows.value) {
-      const error = errorFor(row);
-      if (error) return error;
-    }
-    return null;
-  });
+  const isFieldInError = (row: LaboratoryWorkflowCostRow, field: WorkflowCostField) =>
+    errorFor(row)?.fields.includes(field) ?? false;
+  const errorIdFor = (row: LaboratoryWorkflowCostRow) => workflowLimitErrorId(props.lab.LaboratoryId, row);
 
   watch(
     rows,
@@ -110,96 +107,109 @@
           </tr>
         </thead>
         <tbody>
-          <tr
-            v-for="(row, index) in rows"
-            :key="rowKey(row)"
-            :class="{ 'border-background-dark-grey border-t': index > 0 }"
-          >
-            <th scope="row" class="px-3 py-2 font-normal">
-              <div class="flex items-center gap-2">
-                <span>
-                  {{ row.WorkflowName }}
-                  <span v-if="row.LatestVersionName" class="text-muted">{{ row.LatestVersionName }}</span>
-                </span>
-                <span
-                  v-if="savedKey === rowKey(row)"
-                  class="bg-alert-success-muted text-alert-success-text rounded-full px-2 py-0.5 text-xs"
+          <template v-for="(row, index) in rows" :key="rowKey(row)">
+            <tr :class="{ 'border-background-dark-grey border-t': index > 0 }">
+              <th scope="row" class="px-3 py-2 font-normal">
+                <div class="flex items-center gap-2">
+                  <span>
+                    {{ row.WorkflowName }}
+                    <span v-if="row.LatestVersionName" class="text-muted">{{ row.LatestVersionName }}</span>
+                  </span>
+                  <span
+                    v-if="savedKey === rowKey(row)"
+                    class="bg-alert-success-muted text-alert-success-text rounded-full px-2 py-0.5 text-xs"
+                  >
+                    Saved
+                  </span>
+                </div>
+                <!-- The tooltip's own wrapper is inline, so this keeps the typical cost on its own line. -->
+                <div class="mt-0.5">
+                  <UTooltip :delay-duration="0" :ui="{ base: 'h-auto w-auto max-w-sm whitespace-normal text-left' }">
+                    <template #text>
+                      <p>{{ typicalCostTooltip(row) }}</p>
+                    </template>
+                    <button type="button" class="text-muted text-xs underline decoration-dotted">
+                      {{ typicalCostText(row) }}
+                    </button>
+                  </UTooltip>
+                </div>
+              </th>
+              <td class="px-3 py-2">
+                <UInput
+                  type="text"
+                  inputmode="decimal"
+                  autocomplete="off"
+                  :placeholder="labAmountPlaceholder(lab.RunLimits?.CostWarnAboveUsd)"
+                  :aria-label="`Cost warn above for ${row.WorkflowName}`"
+                  :aria-invalid="isFieldInError(row, 'CostWarnAboveUsd')"
+                  :aria-describedby="errorIdFor(row)"
+                  :model-value="draftFor(row).CostWarnAboveUsd"
+                  :disabled="disabled || savingKey !== null"
+                  :color="isFieldInError(row, 'CostWarnAboveUsd') ? 'red' : undefined"
+                  @update:model-value="(value: unknown) => setDraftField(row, 'CostWarnAboveUsd', value)"
                 >
-                  Saved
-                </span>
-              </div>
-              <!-- The tooltip's own wrapper is inline, so this keeps the typical cost on its own line. -->
-              <div class="mt-0.5">
-                <UTooltip :delay-duration="0" :ui="{ base: 'h-auto w-auto max-w-sm whitespace-normal text-left' }">
-                  <template #text>
-                    <p>{{ typicalCostTooltip(row) }}</p>
+                  <template #leading>
+                    <span class="text-muted text-xs">US$</span>
                   </template>
-                  <button type="button" class="text-muted text-xs underline decoration-dotted">
-                    {{ typicalCostText(row) }}
-                  </button>
-                </UTooltip>
-              </div>
-            </th>
-            <td class="px-3 py-2">
-              <UInput
-                type="number"
-                min="0"
-                step="0.01"
-                :placeholder="labAmountPlaceholder(lab.RunLimits?.CostWarnAboveUsd)"
-                :aria-label="`Cost warn above for ${row.WorkflowName}`"
-                :model-value="draftFor(row).CostWarnAboveUsd"
-                :disabled="disabled || savingKey !== null"
-                :color="errorFor(row) ? 'red' : undefined"
-                @update:model-value="(value: unknown) => setDraftField(row, 'CostWarnAboveUsd', value)"
-              >
-                <template #leading>
-                  <span class="text-muted text-xs">US$</span>
-                </template>
-              </UInput>
-            </td>
-            <td class="px-3 py-2">
-              <UInput
-                type="number"
-                min="0"
-                step="0.01"
-                :placeholder="labAmountPlaceholder(lab.RunLimits?.CostBlockAboveUsd)"
-                :aria-label="`Cost block above for ${row.WorkflowName}`"
-                :model-value="draftFor(row).CostBlockAboveUsd"
-                :disabled="disabled || savingKey !== null"
-                :color="errorFor(row) ? 'red' : undefined"
-                @update:model-value="(value: unknown) => setDraftField(row, 'CostBlockAboveUsd', value)"
-              >
-                <template #leading>
-                  <span class="text-muted text-xs">US$</span>
-                </template>
-              </UInput>
-            </td>
-            <td class="text-muted px-3 py-2">Uses the lab's sample limits</td>
-            <td class="px-3 py-2">
-              <div v-if="isWorkflowDraftChanged(row, draftFor(row))" class="flex justify-end gap-2">
-                <EGButton
-                  u-button-type="button"
-                  size="sm"
-                  variant="secondary"
-                  label="Cancel"
-                  :disabled="savingKey !== null"
-                  @click="cancel(row)"
-                />
-                <EGButton
-                  u-button-type="button"
-                  size="sm"
-                  label="Save"
-                  :disabled="!!errorFor(row) || disabled || savingKey !== null"
-                  :loading="savingKey === rowKey(row)"
-                  @click="save(row)"
-                />
-              </div>
-            </td>
-          </tr>
+                </UInput>
+              </td>
+              <td class="px-3 py-2">
+                <UInput
+                  type="text"
+                  inputmode="decimal"
+                  autocomplete="off"
+                  :placeholder="labAmountPlaceholder(lab.RunLimits?.CostBlockAboveUsd)"
+                  :aria-label="`Cost block above for ${row.WorkflowName}`"
+                  :aria-invalid="isFieldInError(row, 'CostBlockAboveUsd')"
+                  :aria-describedby="errorIdFor(row)"
+                  :model-value="draftFor(row).CostBlockAboveUsd"
+                  :disabled="disabled || savingKey !== null"
+                  :color="isFieldInError(row, 'CostBlockAboveUsd') ? 'red' : undefined"
+                  @update:model-value="(value: unknown) => setDraftField(row, 'CostBlockAboveUsd', value)"
+                >
+                  <template #leading>
+                    <span class="text-muted text-xs">US$</span>
+                  </template>
+                </UInput>
+              </td>
+              <td class="text-muted px-3 py-2">Uses the lab's sample limits</td>
+              <td class="px-3 py-2">
+                <div v-if="isWorkflowDraftChanged(row, draftFor(row))" class="flex justify-end gap-2">
+                  <EGButton
+                    u-button-type="button"
+                    size="sm"
+                    variant="secondary"
+                    label="Cancel"
+                    :disabled="savingKey !== null"
+                    @click="cancel(row)"
+                  />
+                  <EGButton
+                    u-button-type="button"
+                    size="sm"
+                    label="Save"
+                    :disabled="!!errorFor(row) || disabled || savingKey !== null"
+                    :loading="savingKey === rowKey(row)"
+                    @click="save(row)"
+                  />
+                </div>
+              </td>
+            </tr>
+            <!-- Always rendered so the live region exists before its message does; padding only while it has one. -->
+            <tr>
+              <td colspan="5" class="p-0">
+                <p
+                  :id="errorIdFor(row)"
+                  aria-live="polite"
+                  class="text-alert-danger px-3 text-sm"
+                  :class="{ 'pb-2': errorFor(row) }"
+                >
+                  {{ errorFor(row)?.message ?? '' }}
+                </p>
+              </td>
+            </tr>
+          </template>
         </tbody>
       </table>
     </template>
-
-    <p class="text-alert-danger mt-2 text-sm" aria-live="polite">{{ firstDraftError ?? '' }}</p>
   </div>
 </template>

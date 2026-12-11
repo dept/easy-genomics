@@ -63,6 +63,8 @@
   const labName = computed<string>(() => lab.value?.Name || '');
   const workflow = computed(() => omicsWorkflowsStore.workflows[workflowId]);
   const workflowTitle = computed(() => workflowName.value || workflow.value?.name || 'Workflow');
+  const { labTab, sectionCrumbs } = useLabBreadcrumbs(labId);
+  const workflowBreadcrumbs = computed(() => sectionCrumbs('HealthOmics Workflows', workflowTitle.value));
   const workflowSourceLabel = computed(() => (workflow.value?.source === 'SHARED' ? 'Shared' : 'Private'));
   // loadWorkflowKeyOutputs is set again by the output-files editor; following it unmounts that editor and restarts the fetch.
   const isLoading = computed(() => !pageReady.value);
@@ -110,7 +112,10 @@
 
   <EGPageHeader
     :title="workflowTitle"
-    :show-back="false"
+    :show-back="true"
+    back-button-label="Back to HealthOmics workflows"
+    :back-action="() => $router.push(labTab('HealthOmics Workflows'))"
+    :breadcrumbs="workflowBreadcrumbs"
     :is-loading="isLoading && !workflowTitle"
   >
     <template #titleSuffix>

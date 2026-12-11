@@ -8,6 +8,7 @@
   import type { FormSubmitEvent } from '#ui/types';
   import { OrgDetailsForm, OrgEmailBrandingForm } from '@FE/types/forms';
   import { VALIDATION_MESSAGES } from '@FE/constants/validation';
+  import { orgSettingsBackLink } from '@FE/utils/org-lab-navigation';
 
   const props = defineProps<{
     orgId: string;
@@ -19,6 +20,18 @@
   const router = useRouter();
   const route = useRoute();
   const { resendInvite, labsCount } = useUser();
+  const userStore = useUserStore();
+  const labsStore = useLabsStore();
+
+  const requestedWorkflowAccessLabId = computed(() => (typeof route.query.lab === 'string' ? route.query.lab : null));
+  // System admins arrive from the org list; everyone else returns to the lab they were working in.
+  const backLink = computed(() => {
+    if (props.superuser) {
+      return { label: 'Back', path: '/orgs' };
+    }
+    const workingLabId = userStore.mostRecentLabId;
+    return orgSettingsBackLink(workingLabId, workingLabId ? labsStore.labs[workingLabId]?.Name : undefined);
+  });
 
   const disabledButtons = ref<Record<number, boolean>>({});
   const buttonRequestPending = ref<Record<number, boolean>>({});
@@ -112,6 +125,12 @@
         tabIndex.value = idx;
         usagePanelMounted.value = true;
       }
+      return;
+    }
+    // Tabs that load with the page need no panel mounting.
+    const idx = tabItems.value.findIndex((t) => t.key === tab);
+    if (idx >= 0) {
+      tabIndex.value = idx;
     }
   }
 
@@ -478,12 +497,16 @@
   <EGPageHeader
     :title="pageTitle"
     :description="pageDescription"
-    :back-action="() => $router.push('/orgs')"
+    :back-action="() => $router.push(backLink.path)"
+    :back-button-label="backLink.label"
     :show-back="true"
     :is-loading="isLoading"
     :skeleton-config="{ titleLines: 1, descriptionLines: 1 }"
     show-org-breadcrumb
   >
+    <template v-if="!props.superuser" #orgBreadcrumb>
+      <EGManagedOrgPicker :org-id="props.orgId" :current-tab="activeTabKey" />
+    </template>
     <EGButton
       v-if="activeTabKey === 'users'"
       u-button-type="button"
@@ -559,6 +582,7 @@
       :org-id="props.orgId"
       embedded
       :heading-id="workflowAccessHeadingId"
+      :initial-lab-id="requestedWorkflowAccessLabId"
     />
   </div>
 
@@ -624,7 +648,7 @@
         <EGSearchInput
           @input-event="updateSearchOutput"
           label="Search users"
-          placeholder="Search user"
+          placeholder="Search users"
           class="my-6 w-[408px]"
           :disabled="isLoading"
         />

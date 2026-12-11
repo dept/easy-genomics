@@ -512,7 +512,7 @@ test('13 - Check HealthOmics Run All files if files exist', async ({ page, baseU
     await page.getByRole('tab', { name: 'Pipeline Runs' }).click();
     await page.waitForLoadState('networkidle');
 
-    // Go to All files (HealthOmics run overview pills)
+    // Go to All files on the HealthOmics run overview
     await page
       .getByRole('row', { name: omicsRunNameVar })
       .filter({ has: page.locator('button') })

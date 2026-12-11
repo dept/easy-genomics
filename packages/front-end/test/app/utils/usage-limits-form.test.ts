@@ -28,6 +28,7 @@ describe('draftToRunLimits', () => {
 
   it('keeps cents on cost amounts', () => {
     expect(draftToRunLimits(draft({ CostWarnAboveUsd: '149.50' }))).toEqual({ CostWarnAboveUsd: 149.5 });
+    expect(draftToRunLimits(draft({ CostBlockAboveUsd: '0.01' }))).toEqual({ CostBlockAboveUsd: 0.01 });
   });
 });
 
@@ -52,6 +53,7 @@ describe('runLimitsDraftError', () => {
     [{ SamplesBlockAbove: '-5' }, 'SamplesBlockAbove', 'Amounts need to be more than 0.'],
     [{ SamplesWarnAbove: '2.5' }, 'SamplesWarnAbove', 'Sample amounts need to be whole numbers.'],
     [{ CostBlockAboveUsd: 'abc' }, 'CostBlockAboveUsd', 'Amounts need to be more than 0.'],
+    [{ CostWarnAboveUsd: '12,50' }, 'CostWarnAboveUsd', 'Amounts need to be more than 0.'],
   ])('rejects %j', (fields, field, message) => {
     expect(runLimitsDraftError(draft(fields))).toEqual({ field, message });
   });
@@ -59,6 +61,11 @@ describe('runLimitsDraftError', () => {
   it.each([
     {},
     { CostBlockAboveUsd: '400' },
+    { CostBlockAboveUsd: '0.01' },
+    { CostBlockAboveUsd: '12.5' },
+    { CostBlockAboveUsd: '12.50' },
+    { CostBlockAboveUsd: '12.' },
+    { CostBlockAboveUsd: '1e3' },
     { SamplesWarnAbove: '300' },
     { CostWarnAboveUsd: '150', CostBlockAboveUsd: '400', SamplesWarnAbove: '300', SamplesBlockAbove: '500' },
   ])('accepts %j', (fields) => {
