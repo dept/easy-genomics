@@ -1011,7 +1011,6 @@
       :class="{ 'shrink-0': activeTabKey === 'dataCollections' }"
       :title="pageTitle"
       :description="pageDescription"
-      :description-class="activeTabKey === 'storage' ? 'max-w-xl text-sm' : undefined"
       :show-back="false"
       :is-loading="uiStore.isRequestPending('loadLabData')"
     >
@@ -1143,8 +1142,7 @@
       </div>
       <p class="text-muted mt-1 text-xs">
         Search by all run fields or use queries like
-        <span class="font-mono">"status"=completed</span>
-        .
+        <span class="font-mono">"status"=completed</span>.
       </p>
     </div>
 
@@ -1398,7 +1396,7 @@
       <EGSearchInput
         @input-event="updateSearchOutput"
         label="Search users"
-        placeholder="Search user"
+        placeholder="Search users"
         :disabled="useUiStore().anyRequestPending(['loadLabData', 'getLabUsers', 'addUserToLab'])"
         class="my-6 w-full max-w-[408px]"
       />

@@ -19,7 +19,13 @@
     <EGPageHeader
       title="Create a new lab"
       description="You can change any of this later in the lab's settings."
-      :show-back="false"
+      :show-back="true"
+      back-button-label="Back to organizations and labs"
+      :back-action="() => router.push('/labs')"
+      :breadcrumbs="[
+        { label: 'Organizations and labs', to: '/labs' },
+        { label: 'Create a new lab' },
+      ]"
     />
 
     <EGFormLabDetails :form-mode="LabDetailsFormModeEnum.enum.Create" />

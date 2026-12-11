@@ -6,7 +6,7 @@
   const labsStore = useLabsStore();
   const uiStore = useUiStore();
   const userStore = useUserStore();
-  const { labTab } = useLabBreadcrumbs(labId);
+  const { labTab, sectionCrumbs } = useLabBreadcrumbs(labId);
 
   // only lab managers and above can create workflows
   if (!userStore.canEditLabUsers(labId)) {
@@ -42,7 +42,14 @@
 <template>
   <EGLabSidebar :lab-id="labId" active-key="omicsWorkflows" />
 
-  <EGPageHeader title="Create Workflow" :description="labName" :show-back="false" />
+  <EGPageHeader
+    title="Create Workflow"
+    :description="labName"
+    :show-back="true"
+    back-button-label="Back to HealthOmics workflows"
+    :back-action="backToWorkflowsTab"
+    :breadcrumbs="sectionCrumbs('HealthOmics Workflows', 'Create Workflow')"
+  />
 
   <template v-if="uiStore.isRequestPending('loadLabData')">
     <EGLoadingSpinner />

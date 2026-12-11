@@ -2,8 +2,14 @@
  * Builds lab-scoped breadcrumb destinations that preserve the current route prefix
  * (e.g. `/labs/:labId` or `/orgs/:orgId/labs/:labId`).
  */
+type SectionCrumb = {
+  label: string;
+  to?: string | { path: string; query: { tab: string } };
+};
+
 export function useLabBreadcrumbs(labId: MaybeRefOrGetter<string>) {
   const route = useRoute();
+  const labsStore = useLabsStore();
 
   const labBasePath = computed(() => {
     const id = toValue(labId);
@@ -28,10 +34,23 @@ export function useLabBreadcrumbs(labId: MaybeRefOrGetter<string>) {
     return `${labBasePath.value}?tab=${encodeURIComponent(tab)}`;
   }
 
+  const labName = computed(() => labsStore.labs[toValue(labId)]?.Name ?? '');
+
+  /** Lab / section / current page, matching the run detail trail. The current page is not a link. */
+  function sectionCrumbs(section: string, current = ''): SectionCrumb[] {
+    const crumbs: SectionCrumb[] = [];
+    if (labName.value) crumbs.push({ label: labName.value, to: labBasePath.value });
+    crumbs.push({ label: section, to: labTab(section) });
+    if (current) crumbs.push({ label: current });
+    return crumbs;
+  }
+
   return {
     labBasePath,
+    labName,
     labPath,
     labTab,
     labTabHref,
+    sectionCrumbs,
   };
 }
