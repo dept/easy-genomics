@@ -674,7 +674,6 @@
     <div class="mb-2 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
       <div class="min-w-0">
         <EGText tag="h1" class="mb-0">{{ labName }}</EGText>
-        <EGText tag="p" class="text-muted mt-4">Recent runs, favorite workflows, and how this lab is doing.</EGText>
       </div>
       <div class="relative w-full max-w-[320px] sm:shrink-0">
         <label :for="searchInputId" class="sr-only">Search runs, workflows, and results</label>
