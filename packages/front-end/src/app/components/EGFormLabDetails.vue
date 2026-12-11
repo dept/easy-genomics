@@ -92,7 +92,6 @@
 
   const isEditing = computed<boolean>(() => formMode.value !== LabDetailsFormModeEnum.enum.ReadOnly);
   const isCreateMode = computed<boolean>(() => formMode.value === LabDetailsFormModeEnum.enum.Create);
-  const sectionLayout = computed(() => (isCreateMode.value ? 'grid' : 'collapsible'));
 
   const hasTriedToCreate = ref(false);
   const createValidationErrors = ref<FormError[]>([]);
@@ -1292,10 +1291,7 @@
       Lab settings
     </EGText>
 
-    <div
-      v-if="formMode !== LabDetailsFormModeEnum.enum.Create"
-      class="mb-3 flex items-center justify-end gap-3 text-sm"
-    >
+    <div class="mb-3 flex items-center justify-end gap-3 text-sm">
       <button
         type="button"
         class="text-primary hover:text-primary-dark appearance-none border-0 bg-transparent p-0 font-medium"
@@ -1312,10 +1308,9 @@
       </button>
     </div>
 
-    <div class="flex flex-col" :class="isCreateMode ? 'border-stroke-light rounded-2xl border bg-white' : 'gap-6'">
+    <div class="flex flex-col gap-6">
       <!-- General: name + description only -->
-      <EGLabFormSection
-        :layout="sectionLayout"
+      <EGCollapsibleSection
         heading-id="lab-settings-general-heading"
         title="General"
         :description="isCreateMode ? 'How this lab appears to its members.' : 'How this lab appears to its members'"
@@ -1354,11 +1349,10 @@
             />
           </EGFormGroup>
         </template>
-      </EGLabFormSection>
+      </EGCollapsibleSection>
 
       <!-- Storage and runs: S3, retention, poll intervals -->
-      <EGLabFormSection
-        :layout="sectionLayout"
+      <EGCollapsibleSection
         heading-id="lab-settings-storage-heading"
         title="Storage and runs"
         :description="
@@ -1540,11 +1534,10 @@
             </div>
           </template>
         </template>
-      </EGLabFormSection>
+      </EGCollapsibleSection>
 
       <!-- Connections: HealthOmics (+ networking), GitHub, Seqera when already enabled -->
-      <EGLabFormSection
-        :layout="sectionLayout"
+      <EGCollapsibleSection
         heading-id="lab-settings-connections-heading"
         title="Connections"
         :description="
@@ -1993,11 +1986,10 @@
             </div>
           </template>
         </template>
-      </EGLabFormSection>
+      </EGCollapsibleSection>
 
       <!-- AI failure analysis -->
-      <EGLabFormSection
-        :layout="sectionLayout"
+      <EGCollapsibleSection
         heading-id="lab-settings-ai-failure-analysis-heading"
         title="AI failure analysis"
         :description="
@@ -2244,7 +2236,7 @@
             </EGFormGroup>
           </div>
         </template>
-      </EGLabFormSection>
+      </EGCollapsibleSection>
 
       <!-- Notifications: per-user prefs only -->
       <EGCollapsibleSection

@@ -34,15 +34,17 @@
 
 <template>
   <div class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-t-xl border border-gray-200 bg-white">
-    <div class="flex items-center gap-2 border-b border-gray-200 p-3">
+    <div class="flex flex-wrap items-center gap-2 border-b border-gray-200 p-3">
       <UInput
         :model-value="search"
         placeholder="Search sequence collections…"
-        class="max-w-xs"
+        class="w-80 max-w-full shrink-0"
         @update:model-value="emit('update:search', String($event ?? ''))"
       />
-      <div class="flex-1" />
-      <UButton variant="outline" @click="emit('new-collection')">+ New Sequence Collection</UButton>
+      <div class="min-w-[1rem] flex-1" />
+      <UButton class="shrink-0 whitespace-nowrap" variant="outline" @click="emit('new-collection')">
+        + New Sequence Collection
+      </UButton>
     </div>
 
     <div class="flex-1 overflow-y-auto">

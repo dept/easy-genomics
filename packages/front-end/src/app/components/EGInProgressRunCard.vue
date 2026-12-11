@@ -47,7 +47,10 @@
       <div class="min-w-0 flex-1">
         <div class="flex flex-wrap items-center gap-2.5 text-[14.5px] font-semibold leading-snug">
           <span class="text-body">{{ run.RunName }}</span>
-          <EGStatusChip :status="run.Status" />
+          <EGStatusChip
+            :status="run.Status"
+            class="!rounded-md !px-2 !py-0.5 !text-[11px] !font-semibold uppercase !tracking-wide"
+          />
         </div>
 
         <div class="mt-0.5">
@@ -65,8 +68,7 @@
       <div class="flex shrink-0 items-center gap-3">
         <button
           type="button"
-          class="text-primary hover:bg-primary-muted focus-visible:outline-primary-500 flex items-center gap-1 rounded-md border-0 bg-transparent px-2.5 py-1.5 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
-          :class="{ 'bg-primary-muted': expanded }"
+          class="text-primary hover:text-primary-dark focus-visible:outline-primary-500 flex items-center gap-1 border-0 bg-transparent p-0 text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
           :aria-expanded="expanded"
           :aria-controls="detailsId"
           @click="toggleDetails"
