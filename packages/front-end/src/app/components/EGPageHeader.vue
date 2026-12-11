@@ -84,6 +84,12 @@
     return labId ? (labsStore.labs[labId]?.Name ?? '') : '';
   });
 
+  const hasBackOrBreadcrumbs = computed(
+    () => props.showBack || props.showOrgBreadcrumb || props.showLabBreadcrumb || breadcrumbs.value.length > 0,
+  );
+
+  const hasTopChrome = computed(() => hasBackOrBreadcrumbs.value || userStore.isSuperuser);
+
   onBeforeMount(async () => {
     // Signing in straight to a deep lab URL can leave the lab out of the store.
     const labId = routeParam('labId');
@@ -95,8 +101,8 @@
 
 <template>
   <div class="mb-6 flex flex-col justify-between">
-    <div class="min-h-[40px]">
-      <div class="mb-4 flex flex-row items-center gap-6">
+    <div v-if="hasTopChrome" class="min-h-[40px]">
+      <div v-if="hasBackOrBreadcrumbs" class="mb-4 flex flex-row items-center gap-6">
         <EGBack v-if="showBack" :label="backButtonLabel" :back-action="backAction" />
 
         <nav v-if="showOrgBreadcrumb || showLabBreadcrumb || breadcrumbs.length" aria-label="Breadcrumb">

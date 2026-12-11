@@ -322,7 +322,7 @@
                 <EGButton
                   class="min-w-[7.5rem] justify-center"
                   :label="lab.actionLabel"
-                  :variant="lab.isCurrent ? ButtonVariantEnum.enum.primary : ButtonVariantEnum.enum.secondary"
+                  :variant="ButtonVariantEnum.enum.secondary"
                   :size="ButtonSizeEnum.enum.sm"
                   :aria-label="`${lab.isCurrent ? 'Open' : 'Select'} ${lab.name}`"
                   :disabled="isSwitching"
