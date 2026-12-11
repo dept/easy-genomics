@@ -125,9 +125,9 @@ Run against a deployed environment with at least two completed runs in one lab. 
 Lab managers declare selected-result patterns per HealthOmics workflow. Lab Settings → Connections turns Copy to S3 and
 Microreact on/off for the lab (plus S3 destinations and the Microreact token). Completed runs send from Selected
 results: download, or Send to… S3 / Microreact. When Copy to S3 is on and a results bucket is set, every completed
-HealthOmics run also auto-copies all declared results into `<run name>-<run id>/` under that bucket. Microreact is
-never automatic. Unit tests cover pattern matching, enqueue/copy, destination validation, and technician access.
-Playwright E2E for the send path is still outstanding.
+HealthOmics run also auto-copies all declared results into `<run name>-<run id>/` under that bucket. Microreact is never
+automatic. Unit tests cover pattern matching, enqueue/copy, destination validation, and technician access. Playwright
+E2E for the send path is still outstanding.
 
 ### Manual steps
 
@@ -136,8 +136,8 @@ Run against a deployed environment with a completed HealthOmics run that has out
 - [ ] **Declare** — on a completed HealthOmics run All files → Mark results (or Selected results → Mark more); save;
       patterns appear for later runs of the same workflow.
 - [ ] **Technician declare** — a technician can save selected results.
-- [ ] **Connections Copy to S3** — Lab Settings → Connections: turn Copy to S3 on, set a results bucket and at least
-      one named destination; reload keeps them.
+- [ ] **Connections Copy to S3** — Lab Settings → Connections: turn Copy to S3 on, set a results bucket and at least one
+      named destination; reload keeps them.
 - [ ] **Connections Microreact** — turn Microreact on with a token saved; without a token the Send dialog disables
       Microreact and links to Connections.
 - [ ] **Invalid destination URI** — a non-`s3://` URI in Connections is rejected and not saved.
@@ -625,9 +625,9 @@ Test Laboratory's limits were cleared afterwards, as they were before the run.
 
 ## Remove files from a sample and delete a sample
 
-Permanent samples stay protected: Manage files and Delete are hidden, and the API rejects both until **Keep permanently**
-is turned off. Removing files uses each file's own bucket. Freed files show on the Files tab without waiting for the
-scan cache to expire.
+Permanent samples stay protected: Manage files and Delete are hidden, and the API rejects both until **Keep
+permanently** is turned off. Removing files uses each file's own bucket. Freed files show on the Files tab without
+waiting for the scan cache to expire.
 
 ### Automated checks
 
@@ -662,17 +662,58 @@ Space, or a click navigates. The content gutter follows the route, including an 
 
 ### Automated checks
 
-- `packages/front-end/test/app/utils/lab-section-nav.test.ts` covers the admin lab route, `/labs/create/` with a trailing
-  slash, an organization page, and a lab with only one platform enabled.
+- `packages/front-end/test/app/utils/lab-section-nav.test.ts` covers the admin lab route, `/labs/create/` with a
+  trailing slash, an organization page, and a lab with only one platform enabled.
 
 ### Manual steps
 
 Checked on 9 Dec 2026 on localhost, signed in as the QA admin, Post migration sample Lab, run `quick_run5`.
 
 - [x] **Sidebar, no Back** — the run page shows the lab sections. No Back control.
-- [x] **Arrow keys stay** — Down from Pipeline Runs moved focus to HealthOmics Workflows. The run page stayed open and no
-      dialog appeared. Pipeline Runs stayed the selected section.
+- [x] **Arrow keys stay** — Down from Pipeline Runs moved focus to HealthOmics Workflows. The run page stayed open and
+      no dialog appeared. Pipeline Runs stayed the selected section.
 - [x] **Enter navigates** — Enter on HealthOmics Workflows opened that lab section.
 - [x] **Click navigates** — from the run page, clicking Pipeline Runs opened that lab section.
 - [x] **Lab page arrows** — on the lab page, Down still switches the section. Up, Home, End, and Space were not pressed.
 
+---
+
+## Data Collections — grouping regex preview rejects unsafe patterns (EGV-371)
+
+The grouping regex preview ran every pattern it was given in the browser. A catastrophic-backtracking pattern such as
+`(a|a)*$`, run against a filename like `aaaaaaaaaaaaaaaaaaaaaaaaaaa!.fastq.gz`, froze the tab. The preview now checks
+the pattern with `isFilenameRegexSafe`, the same guard the server applies, before grouping. A rejected pattern shows a
+message under the Regex field, clears the preview, and blocks continuing. An invalid pattern gets its own message, and
+an empty one gets none. This applies to the import wizard's **Group files** step and the Files tab's **Group with
+regex** modal.
+
+### Automated checks
+
+| Check                   | Result                                                                                  |
+| ----------------------- | --------------------------------------------------------------------------------------- |
+| `pnpm lint` (front-end) | Passes                                                                                  |
+| `pnpm test` (front-end) | 668 tests pass, including `useRegexGroupingPreview.test.ts` (16 tests)                  |
+| Unsafe pattern not run  | `(a\|a)*$`, `(a\|a)*ass`, `^(a\|aa)+$` and `(a+)+$` never reach `groupFilenamesByRegex` |
+
+### Manual steps
+
+Run on 10 Dec 2026 with Playwright, against the branch's front-end and local back-end (`dev-demo` stack). Signed in as
+the lab-manager test user, in Test Laboratory. Nothing was created or uploaded: the wizard used the existing
+`abcdefg-hijklmn-opqrstuv-wxyz/` folder (an `_R1_001`/`_R2_001` pair) and the modal used two files already on the Files
+tab.
+
+- [x] **Wizard, unsafe pattern** — Import data, Amazon S3, that folder, Continue to pattern. Typing `(a|a)*$` shows
+      "This pattern isn't allowed. Simplify any repeated group, such as (a|b)* or (a+)+, and keep it under 256
+      characters." under Regex, the count reads 0 samples, and **Continue to tags** is disabled.
+- [x] **Wizard, invalid pattern** — `(?<sample>` shows "This isn't a valid regular expression." and **Continue to tags**
+      stays disabled.
+- [x] **Wizard, preset after a rejected pattern** — `(a|a)*$`, then **\_R1 and \_R2**. The message clears, the count
+      reads "From 3 files → 1 samples", and **Continue to tags** is enabled.
+- [x] **Modal, unsafe pattern** — Files tab, two files selected, Group with regex. `(a+)+$` shows the same message, the
+      "did not match" notice disappears, and **Continue to review** is disabled.
+- [x] **Modal, invalid pattern** — `(?<sample>` shows the invalid message and **Continue to review** stays disabled.
+- [ ] **Freeze reproduction** — not run, as it needs the ticket's `aaaa…!.fastq.gz` files uploaded to the shared lab
+      bucket. The unit tests cover that filename.
+
+Found during this run, not changed here: clicking the preset that is already highlighted after typing a custom pattern
+does nothing, because presets apply only when the selection changes. Choosing a different preset works.

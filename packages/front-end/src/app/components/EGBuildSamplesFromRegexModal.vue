@@ -32,7 +32,10 @@
   const presetKey = ref<RegexGroupingPresetKey>(DEFAULT_REGEX_GROUPING_PRESET_KEY);
   const regexPattern = ref(REGEX_GROUPING_PRESETS[DEFAULT_REGEX_GROUPING_PRESET_KEY].pattern);
   const fileKeys = toRef(props, 'fileKeys');
-  const { proposedSets, unmatchedFiles, refreshPreview } = useRegexGroupingPreview(fileKeys, regexPattern);
+  const { proposedSets, unmatchedFiles, patternError, refreshPreview } = useRegexGroupingPreview(
+    fileKeys,
+    regexPattern,
+  );
   const excludedSamples = ref<Set<string>>(new Set());
   const submitting = ref(false);
 
@@ -173,7 +176,7 @@
             {{ preset.label }}
           </UButton>
         </div>
-        <UFormGroup label="Regex" class="mb-4">
+        <UFormGroup label="Regex" class="mb-4" :error="patternError">
           <UInput v-model="regexPattern" class="font-mono text-xs" />
         </UFormGroup>
         <p class="mb-2 text-sm text-gray-600">
