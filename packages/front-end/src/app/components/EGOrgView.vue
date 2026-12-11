@@ -648,7 +648,7 @@
         <EGSearchInput
           @input-event="updateSearchOutput"
           label="Search users"
-          placeholder="Search user"
+          placeholder="Search users"
           class="my-6 w-[408px]"
           :disabled="isLoading"
         />

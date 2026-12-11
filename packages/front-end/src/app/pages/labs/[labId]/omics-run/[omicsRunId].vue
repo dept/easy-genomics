@@ -9,6 +9,7 @@
 
   const labId = $route.params.labId as string;
   const omicsRunId = $route.params.omicsRunId as string;
+  const { labTab, sectionCrumbs } = useLabBreadcrumbs(labId);
   const tabIndex = ref(0);
 
   if (!useUserStore().canViewLab(labId)) {
@@ -27,6 +28,7 @@
   ]);
 
   const omicsRun = computed<OmicsRun | null>(() => runStore.omicsRuns[labId][omicsRunId]);
+  const runBreadcrumbs = computed(() => sectionCrumbs('Pipeline Runs', omicsRun.value?.name ?? ''));
 
   useInitialPendingRequests('loadOmicsRun');
 
@@ -67,7 +69,10 @@
 
   <EGPageHeader
     :title="omicsRun?.name || ''"
-    :show-back="false"
+    :show-back="true"
+    back-button-label="Back to pipeline runs"
+    :back-action="() => $router.push(labTab('Pipeline Runs'))"
+    :breadcrumbs="runBreadcrumbs"
     :is-loading="useUiStore().isRequestPending('loadOmicsRun')"
     :skeleton-config="{ titleLines: 2, descriptionLines: 1 }"
   />

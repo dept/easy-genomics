@@ -20,7 +20,7 @@
 
   const labId = $route.params.labId as string;
   const workflowId = $route.params.workflowId as string;
-  const { labTab } = useLabBreadcrumbs(labId);
+  const { labTab, sectionCrumbs } = useLabBreadcrumbs(labId);
 
   // check permissions to be on this page
   if (!userStore.canViewLab(labId)) {
@@ -432,7 +432,14 @@
 <template>
   <EGLabSidebar :lab-id="labId" active-key="omicsWorkflows" />
 
-  <EGPageHeader title="Run Workflow" :description="labName" :show-back="false" />
+  <EGPageHeader
+    title="Run Workflow"
+    :description="labName"
+    :show-back="true"
+    back-button-label="Back to HealthOmics workflows"
+    :back-action="() => $router.push(labTab('HealthOmics Workflows'))"
+    :breadcrumbs="sectionCrumbs('HealthOmics Workflows', 'Run Workflow')"
+  />
 
   <template v-if="uiStore.isRequestPending('loadOmicsWorkflow') || !omicsRunTempId">
     <EGLoadingSpinner label="Loading workflow" />

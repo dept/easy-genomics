@@ -10,6 +10,7 @@
 
   const labId = $route.params.labId as string;
   const seqeraRunId = $route.params.seqeraRunId as string;
+  const { labTab, sectionCrumbs } = useLabBreadcrumbs(labId);
   const seqeraRunReports = ref([]);
   const tabIndex = ref(0);
 
@@ -33,6 +34,7 @@
     { key: 'fileManager', label: 'File Manager' },
   ]);
   const seqeraRun = computed(() => runStore.seqeraRuns[labId]?.[seqeraRunId] || null);
+  const runBreadcrumbs = computed(() => sectionCrumbs('Pipeline Runs', seqeraRun.value?.runName ?? ''));
 
   useInitialPendingRequests('loadSeqeraRun', 'loadRunReports');
 
@@ -108,7 +110,10 @@
   <EGPageHeader
     :title="seqeraRun?.runName || ''"
     :description="seqeraRun?.projectName || ''"
-    :show-back="false"
+    :show-back="true"
+    back-button-label="Back to pipeline runs"
+    :back-action="() => $router.push(labTab('Pipeline Runs'))"
+    :breadcrumbs="runBreadcrumbs"
     :is-loading="useUiStore().isRequestPending('loadSeqeraRun')"
     :skeleton-config="{ titleLines: 2, descriptionLines: 1 }"
   />

@@ -32,11 +32,17 @@
 
   const labId = $route.params.labId as string;
   const labRunId = $route.params.labRunId as string;
+  const { labTab, sectionCrumbs } = useLabBreadcrumbs(labId);
   const lab = computed<Laboratory | null>(() => labsStore.labs[labId] ?? null);
   const detailProgressPollIntervalMs = computed<number>(() =>
     getRunDetailProgressPollIntervalMs(lab.value?.RunDetailProgressPollIntervalSeconds),
   );
   const labRun = computed<LaboratoryRun | null>(() => runStore.labRuns[labRunId] ?? null);
+  const runBreadcrumbs = computed(() => sectionCrumbs('Pipeline Runs', labRun.value?.RunName ?? ''));
+
+  function backToPipelineRuns() {
+    void $router.push(labTab('Pipeline Runs'));
+  }
   const isDeclaringKeyOutputs = ref(false);
   const isMarkingResults = ref(false);
   const keyOutputsStore = useWorkflowKeyOutputsStore();
@@ -502,7 +508,10 @@
 
   <EGPageHeader
     :title="labRun?.RunName || ''"
-    :show-back="false"
+    :show-back="true"
+    back-button-label="Back to pipeline runs"
+    :back-action="backToPipelineRuns"
+    :breadcrumbs="runBreadcrumbs"
     :is-loading="isLoading"
     :skeleton-config="{ titleLines: 2, descriptionLines: 1 }"
   >
@@ -527,7 +536,6 @@
   <EGDetailTabs
     :model-value="tabIndex"
     :items="tabItems"
-    :variant="isHealthOmics ? 'pills' : 'underline'"
     aria-label="Laboratory run sections"
     @update:model-value="handleTabChange"
   >
