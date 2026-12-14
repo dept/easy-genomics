@@ -95,12 +95,19 @@ async function captureSeqeraCost(laboratoryRun: LaboratoryRun): Promise<RunCostO
 
   const accessToken = getParameterResponse.Parameter.Value;
   const apiQueryParameters = getNextFlowApiQueryParameters(undefined, laboratory.NextFlowTowerWorkspaceId);
-  const baseUrl = laboratoryRun.PlatformApiBaseUrl || process.env.SEQERA_API_BASE_URL;
-  const progress = await httpRequest<{
-    progress?: { workflowProgress?: { cost?: number } };
-  }>(`${baseUrl}/workflow/${laboratoryRun.ExternalRunId}/progress?${apiQueryParameters}`, REST_API_METHOD.GET, {
-    Authorization: `Bearer ${accessToken}`,
-  });
+  // The lab record is the source of truth for its Seqera address.
+  const baseUrl = laboratory.NextFlowTowerApiBaseUrl || process.env.SEQERA_API_BASE_URL;
+  let progress: { progress?: { workflowProgress?: { cost?: number } } };
+  try {
+    progress = await httpRequest(
+      `${baseUrl}/workflow/${laboratoryRun.ExternalRunId}/progress?${apiQueryParameters}`,
+      REST_API_METHOD.GET,
+      { Authorization: `Bearer ${accessToken}` },
+    );
+  } catch (error) {
+    // Keep the Seqera response body out of the persisted RunCostCaptureError.
+    throw seqeraErrorWithoutBody(error);
+  }
 
   const cost = progress?.progress?.workflowProgress?.cost;
   if (typeof cost !== 'number' || !Number.isFinite(cost) || cost < 0) {
@@ -112,4 +119,14 @@ async function captureSeqeraCost(laboratoryRun: LaboratoryRun): Promise<RunCostO
     CostSource: 'SEQERA_PROGRESS',
     CostCapturedAt: new Date().toISOString(),
   };
+}
+
+/**
+ * httpRequest formats an HTTP failure as `${status} ${statusText}: ${body}`. Persisting the whole
+ * message to RunCostCaptureError would store the Seqera response body, so keep only the status line.
+ */
+function seqeraErrorWithoutBody(error: unknown): Error {
+  const message = error instanceof Error ? error.message : String(error);
+  const statusLine = message.match(/^\d{3} [^:]*/);
+  return new Error(statusLine ? statusLine[0] : message);
 }
