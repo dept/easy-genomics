@@ -258,6 +258,7 @@ describe('captureRunCostOutcome', () => {
         LaboratoryId: 'lab-1',
         OrganizationId: 'org-1',
         NextFlowTowerWorkspaceId: 'ws-1',
+        NextFlowTowerApiBaseUrl: 'https://seqera.lab.example',
       });
     (SsmService as jest.MockedClass<typeof SsmService>).prototype.getParameter = jest.fn().mockResolvedValue({
       Parameter: { Value: 'token' },
@@ -275,5 +276,85 @@ describe('captureRunCostOutcome', () => {
 
     expect(result?.CostSource).toBe('SEQERA_PROGRESS');
     expect(result?.ActualComputeCostUsd).toBe(12.3457);
+  });
+
+  it("builds the progress URL from the lab's Seqera address, ignoring the run record", async () => {
+    (LaboratoryService as jest.MockedClass<typeof LaboratoryService>).prototype.queryByLaboratoryId = jest
+      .fn()
+      .mockResolvedValue({
+        LaboratoryId: 'lab-1',
+        OrganizationId: 'org-1',
+        NextFlowTowerWorkspaceId: 'ws-1',
+        NextFlowTowerApiBaseUrl: 'https://seqera.lab.example',
+      });
+    (SsmService as jest.MockedClass<typeof SsmService>).prototype.getParameter = jest.fn().mockResolvedValue({
+      Parameter: { Value: 'token' },
+    });
+    (httpRequest as jest.Mock).mockResolvedValue({ progress: { workflowProgress: { cost: 1 } } });
+
+    await captureRunCostOutcome({
+      Platform: 'Seqera Cloud',
+      ExternalRunId: 'wf-1',
+      LaboratoryId: 'lab-1',
+      PlatformApiBaseUrl: 'https://run-record.example',
+    } as LaboratoryRun);
+
+    const calledUrl: string = (httpRequest as jest.Mock).mock.calls[0][0];
+    expect(calledUrl).toContain('https://seqera.lab.example/workflow/wf-1/progress');
+    expect(calledUrl).not.toContain('run-record.example');
+  });
+
+  it('falls back to the default Seqera base URL when the lab has none', async () => {
+    process.env.SEQERA_API_BASE_URL = 'https://api.cloud.seqera.io';
+    (LaboratoryService as jest.MockedClass<typeof LaboratoryService>).prototype.queryByLaboratoryId = jest
+      .fn()
+      .mockResolvedValue({
+        LaboratoryId: 'lab-1',
+        OrganizationId: 'org-1',
+        NextFlowTowerWorkspaceId: 'ws-1',
+      });
+    (SsmService as jest.MockedClass<typeof SsmService>).prototype.getParameter = jest.fn().mockResolvedValue({
+      Parameter: { Value: 'token' },
+    });
+    (httpRequest as jest.Mock).mockResolvedValue({ progress: { workflowProgress: { cost: 1 } } });
+
+    await captureRunCostOutcome({
+      Platform: 'Seqera Cloud',
+      ExternalRunId: 'wf-1',
+      LaboratoryId: 'lab-1',
+      PlatformApiBaseUrl: 'https://run-record.example',
+    } as LaboratoryRun);
+
+    const calledUrl: string = (httpRequest as jest.Mock).mock.calls[0][0];
+    expect(calledUrl).toContain('https://api.cloud.seqera.io/workflow/wf-1/progress');
+  });
+
+  it('keeps the Seqera response body out of the recorded error', async () => {
+    (LaboratoryService as jest.MockedClass<typeof LaboratoryService>).prototype.queryByLaboratoryId = jest
+      .fn()
+      .mockResolvedValue({
+        LaboratoryId: 'lab-1',
+        OrganizationId: 'org-1',
+        NextFlowTowerWorkspaceId: 'ws-1',
+        NextFlowTowerApiBaseUrl: 'https://seqera.lab.example',
+      });
+    (SsmService as jest.MockedClass<typeof SsmService>).prototype.getParameter = jest.fn().mockResolvedValue({
+      Parameter: { Value: 'token' },
+    });
+    (httpRequest as jest.Mock).mockRejectedValue(new Error('500 Internal Server Error: {"detail":"response-body"}'));
+
+    let message = '';
+    try {
+      await captureRunCostOutcome({
+        Platform: 'Seqera Cloud',
+        ExternalRunId: 'wf-1',
+        LaboratoryId: 'lab-1',
+      } as LaboratoryRun);
+    } catch (err) {
+      message = err instanceof Error ? err.message : String(err);
+    }
+
+    expect(message).toContain('500');
+    expect(message).not.toContain('response-body');
   });
 });
