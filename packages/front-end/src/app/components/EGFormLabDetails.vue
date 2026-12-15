@@ -41,6 +41,7 @@
     DEFAULT_RUN_LIST_STATUS_POLL_INTERVAL_SECONDS,
   } from '@easy-genomics/shared-lib/src/app/utils/laboratory-run-progress-polling';
   import { fetchLabS3BucketOptions } from '@FE/utils/lab-s3-bucket-options';
+  import { labSettingsBucketSaveState } from '@FE/utils/lab-settings-bucket-save-state';
   import { createLabFooterMessage } from '@FE/utils/create-lab-footer';
   import { labSettingsFormValues } from '@FE/utils/lab-settings-form-values';
   import {
@@ -659,26 +660,21 @@
     },
   });
 
-  /**
-   * Submit requires a usable S3 directory for org admins: the bucket must be one the lab is
-   * currently granted access to (present in the loaded list). A previously persisted bucket that
-   * is no longer granted (e.g. access revoked) is not accepted, so the admin must pick a valid one.
-   */
-  const isS3BucketValidForSubmit = computed(() => {
-    if (!useUserStore().isOrgAdmin()) {
-      return true;
-    }
+  const bucketSaveState = computed(() =>
+    labSettingsBucketSaveState({
+      isOrgAdmin: useUserStore().isOrgAdmin(),
+      isLoadingBuckets: isLoadingBuckets.value,
+      selectedBucket: state.value.S3Bucket,
+      grantedBuckets: s3Directories.value,
+    }),
+  );
+  const isS3BucketValidForSubmit = computed(() => bucketSaveState.value === 'ready');
 
-    const bucket = state.value.S3Bucket;
-    if (bucket == null || String(bucket).trim() === '') {
-      return false;
-    }
-    if (isLoadingBuckets.value) {
-      return false;
-    }
-
-    return s3Directories.value.some((dir) => dir === bucket);
-  });
+  async function revealDefaultBucketField(): Promise<void> {
+    sectionOpen.storage = true;
+    await nextTick();
+    document.getElementById('lab-settings-default-s3-bucket')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
 
   /**
    * True when the lab has a persisted default bucket that is no longer in the granted list
@@ -1372,6 +1368,7 @@
         </div>
         <template v-else>
           <EGFormGroup
+            id="lab-settings-default-s3-bucket"
             v-if="useUserStore().isOrgAdmin()"
             label="Default S3 bucket"
             name="S3Bucket"
@@ -2397,7 +2394,11 @@
       v-if="formMode === LabDetailsFormModeEnum.enum.Edit"
       class="border-stroke-light sticky bottom-0 z-10 mt-6 flex items-center justify-between gap-4 rounded-2xl border bg-white px-6 py-4"
     >
-      <p v-if="hasUnsavedChanges" class="text-muted text-sm">You have unsaved changes</p>
+      <p v-if="hasUnsavedChanges && bucketSaveState === 'blocked'" class="text-alert-caution-text text-sm">
+        Save needs a default S3 bucket this lab can access.
+        <button type="button" class="font-medium underline" @click="revealDefaultBucketField">Review Storage</button>
+      </p>
+      <p v-else-if="hasUnsavedChanges" class="text-muted text-sm">You have unsaved changes</p>
       <span v-else />
       <div class="flex shrink-0 gap-2">
         <EGButton
