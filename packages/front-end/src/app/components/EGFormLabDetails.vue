@@ -44,6 +44,10 @@
   import { createLabFooterMessage } from '@FE/utils/create-lab-footer';
   import { labSettingsFormValues } from '@FE/utils/lab-settings-form-values';
   import {
+    buildAiFailureAnalysisBadge,
+    showsAiFailureAnalysisProviderHint,
+  } from '@FE/utils/lab-settings-ai-failure-analysis';
+  import {
     networkingMenuOptions,
     networkingMenuText,
     networkingMenuValue,
@@ -231,12 +235,8 @@
   const storageAndRunsSummary = computed(() => {
     return state.value.S3Bucket?.trim() || 'No bucket set';
   });
-  const aiFailureAnalysisBadge = computed(() => {
-    const configured = !!state.value.HealthOmicsLlmProvider || !!state.value.SeqeraLlmProvider;
-    // `!== false` mirrors the back end: an unset field means enabled, no data migration needed.
-    const active = configured && state.value.FailureAnalysisEnabled !== false;
-    return { label: active ? 'On' : 'Off', tone: active ? 'positive' : 'neutral' } as const;
-  });
+  const aiFailureAnalysisBadge = computed(() => buildAiFailureAnalysisBadge(state.value));
+  const showAiFailureAnalysisProviderHint = computed(() => showsAiFailureAnalysisProviderHint(state.value));
   // Notifications badge reflects the current user's personal prefs (this section is per-user).
   const runNotificationsBadge = computed(() => {
     const active = notifyOnOwnRunsEnabled.value || notifyOnLabRunsEnabled.value;
@@ -2069,6 +2069,9 @@
                     />
                   </UTooltip>
                 </div>
+                <p v-if="showAiFailureAnalysisProviderHint" class="text-alert-caution-text mt-1 text-xs">
+                  Choose an LLM provider below to analyse failed runs.
+                </p>
               </div>
               <UToggle
                 class="mt-0.5 shrink-0"
