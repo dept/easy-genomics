@@ -717,3 +717,37 @@ tab.
 
 Found during this run, not changed here: clicking the preset that is already highlighted after typing a custom pattern
 does nothing, because presets apply only when the selection changes. Choosing a different preset works.
+
+---
+
+## Data Collections — import wizard Folder help no longer covers the Folder input (EGV-410)
+
+The info popover beside the import wizard's **Folder** label used to open below its icon, over the Folder input and the
+"Searches …" line, and stay open while the pointer was on it, so a typed path was hidden. It now opens above the label
+and no longer flips below. Before the fix this only showed in windows tall enough for the panel to fit under the label
+(about 1050px); in shorter windows the browser already flipped it above.
+
+### Automated checks
+
+| Check                   | Result                                                                    |
+| ----------------------- | ------------------------------------------------------------------------- |
+| `pnpm lint` (front-end) | Passes                                                                    |
+| `pnpm test` (front-end) | 676 tests pass. Nothing renders `.vue` files, so none cover this popover. |
+
+### Manual steps
+
+Run on 15 Dec 2026 with Playwright, against the branch's front-end and local back-end (`dev-demo` stack). Signed in as
+the org-admin test user, in Test Laboratory: Data Collections, Import data, Amazon S3, the lab bucket, Folder field
+focused. Nothing was imported, uploaded or created; the wizard stayed on the Source step. Window 1440×1400 unless
+stated. Narrow and scrolled windows were not checked.
+
+- [x] **Reproduced before the fix** — hovering the icon opened the panel at y 705–1067, over the Folder input (y
+      702–734) and the "Searches …" line (y 766–782). At 1440×1000 the panel was already above the label (y 311–673), so
+      the bug did not show there.
+- [x] **Hover, typing visible** — after the fix, with the input focused, hovering the icon and typing
+      `sequencing/run-1/`: the panel sat at y 311–673, above the input (y 702) and the "Searches …" line (y 738), and
+      the typed text stayed visible. Same boxes at 1440×1000.
+- [x] **Pointer path into the panel** — moving the pointer straight up from the icon into the panel kept it open. Moving
+      the pointer away closed it.
+- [x] **Keyboard open** — Focusing the icon (by script, not by Tabbing) and pressing Enter opened the panel in the same
+      place, above the input; a second Enter closed it. Space was not pressed.
