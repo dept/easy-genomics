@@ -10,6 +10,8 @@ export const OrganizationSchema = z
     NextFlowTowerEnabled: z.boolean().optional(),
     NextFlowTowerApiBaseUrl: z.string().optional(),
     EmailBrandingLogoUrl: z.string().url().optional().or(z.literal('')),
+    /** Absent means off. Epidemiologists cannot open Reports until this is true. */
+    ReportsEnabled: z.boolean().optional(),
     CreatedAt: z.string().optional(),
     CreatedBy: z.string().optional(),
     ModifiedAt: z.string().optional(),
@@ -26,6 +28,7 @@ export const CreateOrganizationSchema = z
     NextFlowTowerEnabled: z.boolean().optional(),
     NextFlowTowerApiBaseUrl: z.string().optional(),
     EmailBrandingLogoUrl: z.string().url().optional().or(z.literal('')),
+    ReportsEnabled: z.boolean().optional(),
   })
   .strict();
 
@@ -38,5 +41,6 @@ export const UpdateOrganizationSchema = z
     NextFlowTowerEnabled: z.boolean().optional(),
     NextFlowTowerApiBaseUrl: z.string().optional(),
     EmailBrandingLogoUrl: z.string().url().optional().or(z.literal('')),
+    ReportsEnabled: z.boolean().optional(),
   })
   .strict();

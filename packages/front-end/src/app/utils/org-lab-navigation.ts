@@ -135,10 +135,18 @@ export function orgsYouCanOpen(orgs: Organization[], orgPermissions: Organizatio
   });
 }
 
-export function contextChipText(opts: { orgName: string | null; labName: string | null; inOrgSettings: boolean }): {
+export function contextChipText(opts: {
+  orgName: string | null;
+  labName: string | null;
+  inOrgSettings: boolean;
+  inReports?: boolean;
+}): {
   orgLine: string | null;
   mainLine: string;
 } {
+  if (opts.inReports) {
+    return { orgLine: opts.orgName, mainLine: 'Reports' };
+  }
   if (opts.inOrgSettings) {
     return { orgLine: opts.orgName, mainLine: 'Organization settings' };
   }

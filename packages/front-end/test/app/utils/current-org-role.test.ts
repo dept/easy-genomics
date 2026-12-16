@@ -63,6 +63,22 @@ describe('currentOrgRole', () => {
     ).toBeNull();
   });
 
+  it('is Epidemiologist when that is the only active role', () => {
+    const permissions = access({ 'org-a': { Status: 'Active', Epidemiologist: true, LaboratoryAccess: {} } });
+    expect(currentOrgRole(false, permissions, 'org-a')).toBe('Epidemiologist');
+  });
+
+  it('keeps Lab manager when that person is also an epidemiologist', () => {
+    const permissions = access({
+      'org-a': {
+        Status: 'Active',
+        Epidemiologist: true,
+        LaboratoryAccess: { l1: lab(true, false) },
+      },
+    });
+    expect(currentOrgRole(false, permissions, 'org-a')).toBe('Lab manager');
+  });
+
   it('is null with no current org', () => {
     expect(currentOrgRole(false, access({ 'org-a': { Status: 'Active', OrganizationAdmin: true } }), null)).toBeNull();
   });

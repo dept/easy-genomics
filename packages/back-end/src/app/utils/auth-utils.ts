@@ -193,6 +193,63 @@ export function validateLaboratoryTechnicianAccess(
  * @param organizationId
  * @param laboratoryId
  */
+/**
+ * Active epidemiologist for this organization, from the JWT.
+ * This does not grant laboratory access. Callers that open Reports must also
+ * read the organization record: ReportsEnabled is not in the token, and a
+ * stale token can still say Epidemiologist after the role is removed.
+ */
+export function validateEpidemiologistAccess(event: APIGatewayProxyEvent, organizationId: string): boolean {
+  try {
+    const orgAccessMetadata: string | undefined = event.requestContext.authorizer?.claims.OrganizationAccess;
+    if (!orgAccessMetadata) {
+      return false;
+    }
+
+    const organizationAccess: OrganizationAccess = JSON.parse(orgAccessMetadata);
+    const organizationAccessDetails: OrganizationAccessDetails | undefined = organizationAccess[organizationId];
+    return organizationAccessDetails?.Status === 'Active' && organizationAccessDetails.Epidemiologist === true;
+  } catch (error) {
+    console.error(error);
+    return false;
+  }
+}
+
+/** Active lab manager of any laboratory in the organization. */
+export function validateAnyLaboratoryManagerAccess(event: APIGatewayProxyEvent, organizationId: string): boolean {
+  try {
+    const orgAccessMetadata: string | undefined = event.requestContext.authorizer?.claims?.OrganizationAccess;
+    if (!orgAccessMetadata) {
+      return false;
+    }
+
+    const organizationAccess: OrganizationAccess = JSON.parse(orgAccessMetadata);
+    const organizationAccessDetails: OrganizationAccessDetails | undefined = organizationAccess[organizationId];
+    if (!organizationAccessDetails?.LaboratoryAccess) {
+      return false;
+    }
+
+    return Object.values(organizationAccessDetails.LaboratoryAccess).some(
+      (lab: LaboratoryAccessDetails) => lab.Status === 'Active' && lab.LabManager === true,
+    );
+  } catch (error) {
+    console.error(error);
+    return false;
+  }
+}
+
+/**
+ * Who may add or remove epidemiologists: a system admin, an organization admin,
+ * or a lab manager of any lab in the organization.
+ */
+export function validateEpidemiologistManagerAccess(event: APIGatewayProxyEvent, organizationId: string): boolean {
+  return (
+    !!validateSystemAdminAccess(event as APIGatewayProxyWithCognitoAuthorizerEvent) ||
+    !!validateOrganizationAdminAccess(event, organizationId) ||
+    validateAnyLaboratoryManagerAccess(event, organizationId)
+  );
+}
+
 export function validateOrganizationAccess(
   event: APIGatewayProxyEvent,
   organizationId: string,

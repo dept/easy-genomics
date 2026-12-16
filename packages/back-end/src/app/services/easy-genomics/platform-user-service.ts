@@ -43,11 +43,11 @@ export class PlatformUserService extends DynamoDBService {
       ...newUser,
       DefaultOrganization: organizationUser.OrganizationId,
       OrganizationAccess: {
-        [organizationUser.OrganizationId]: {
+        [organizationUser.OrganizationId]: this.withEpidemiologist(organizationUser, {
           Status: organizationUser.Status,
           LaboratoryAccess: {},
           OrganizationAdmin: false,
-        },
+        }),
       },
     };
 
@@ -128,11 +128,11 @@ export class PlatformUserService extends DynamoDBService {
       DefaultOrganization: defaultOrganization,
       OrganizationAccess: <OrganizationAccess>{
         ...existingUser.OrganizationAccess,
-        [organizationUser.OrganizationId]: <OrganizationAccessDetails>{
+        [organizationUser.OrganizationId]: this.withEpidemiologist(organizationUser, {
           Status: organizationUser.Status,
           OrganizationAdmin: organizationUser.OrganizationAdmin,
           LaboratoryAccess: <LaboratoryAccess>{},
-        },
+        }),
       },
     };
 
@@ -297,11 +297,11 @@ export class PlatformUserService extends DynamoDBService {
       ...existingUser,
       OrganizationAccess: <OrganizationAccess>{
         ...organizationAccess,
-        [organizationUser.OrganizationId]: <OrganizationAccessDetails>{
+        [organizationUser.OrganizationId]: this.withEpidemiologist(organizationUser, {
           ...organizationAccessDetails,
           Status: organizationUser.Status,
           OrganizationAdmin: organizationUser.OrganizationAdmin,
-        },
+        }),
       },
     };
 
@@ -419,6 +419,17 @@ export class PlatformUserService extends DynamoDBService {
    * @param organizationUsers
    * @private
    */
+  /** Copies Epidemiologist onto the token only when the membership record has the field. */
+  private withEpidemiologist(
+    organizationUser: OrganizationUser,
+    details: OrganizationAccessDetails,
+  ): OrganizationAccessDetails {
+    if (organizationUser.Epidemiologist === undefined) {
+      return details;
+    }
+    return { ...details, Epidemiologist: organizationUser.Epidemiologist };
+  }
+
   private updateUserOrganizationAccess(
     existingUserOrganizationAccess: OrganizationAccess,
     organizationUsers: OrganizationUser[],

@@ -1151,5 +1151,39 @@ describe('EasyGenomicsNestedStack environment wiring', () => {
         ]),
       );
     });
+
+    it('grants Reports access reads and epidemiologist edits on the membership tables', () => {
+      const app = new App();
+      const parentStack = new Stack(app, 'parent-stack');
+      const nestedStack = new EasyGenomicsNestedStack(parentStack, 'easy-genomics-test-stack', createProps());
+
+      expect(statementsFor(nestedStack, '/easy-genomics/organization/read-organization-reports')).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            Action: 'dynamodb:GetItem',
+            Resource: expect.stringContaining('organization-table'),
+          }),
+          expect.objectContaining({
+            Action: 'dynamodb:GetItem',
+            Resource: expect.stringContaining('organization-user-table'),
+          }),
+        ]),
+      );
+
+      expect(
+        statementsFor(nestedStack, '/easy-genomics/organization/user/edit-organization-epidemiologist'),
+      ).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            Action: 'dynamodb:Query',
+            Resource: expect.stringContaining('user-table/index/'),
+          }),
+          expect.objectContaining({
+            Action: expect.arrayContaining(['dynamodb:GetItem', 'dynamodb:PutItem', 'dynamodb:DeleteItem']),
+            Resource: expect.stringContaining('organization-user-table'),
+          }),
+        ]),
+      );
+    });
   });
 });

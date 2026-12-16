@@ -354,6 +354,10 @@ export interface paths {
     /** List Organizations */
     get: operations["listOrganizations"];
   };
+  "/easy-genomics/organization/read-organization-reports/{id}": {
+    /** Read Organization Reports */
+    get: operations["readOrganizationReports"];
+  };
   "/easy-genomics/organization/read-organization/{id}": {
     /** Read Organization */
     get: operations["readOrganization"];
@@ -385,6 +389,10 @@ export interface paths {
   "/easy-genomics/organization/user/add-organization-user": {
     /** Add Organization User */
     post: operations["addOrganizationUser"];
+  };
+  "/easy-genomics/organization/user/edit-organization-epidemiologist": {
+    /** Edit Organization Epidemiologist */
+    post: operations["editOrganizationEpidemiologist"];
   };
   "/easy-genomics/organization/user/edit-organization-user": {
     /** Edit Organization User */
@@ -2039,6 +2047,7 @@ export interface components {
       NextFlowTowerEnabled?: boolean;
       NextFlowTowerApiBaseUrl?: string;
       EmailBrandingLogoUrl?: unknown;
+      ReportsEnabled?: boolean;
     };
     Organization: {
       OrganizationId: string;
@@ -2049,12 +2058,20 @@ export interface components {
       NextFlowTowerEnabled?: boolean;
       NextFlowTowerApiBaseUrl?: string;
       EmailBrandingLogoUrl?: string;
+      /** @description Absent means Reports is off for this organization. */
+      ReportsEnabled?: boolean;
       BillingContact?: string;
       BillingMethod?: string;
       CreatedAt?: string;
       CreatedBy?: string;
       ModifiedAt?: string;
       ModifiedBy?: string;
+    };
+    /** @description Returned when an active epidemiologist opens Reports for an organization that has it switched on. */
+    OrganizationReportsAccess: {
+      OrganizationId: string;
+      /** @constant */
+      ReportsEnabled: true;
     };
     RequestOrganizationBrandingTestEmailRequest: {
       OrganizationId: string;
@@ -2110,6 +2127,7 @@ export interface components {
       NextFlowTowerEnabled?: boolean;
       NextFlowTowerApiBaseUrl?: string;
       EmailBrandingLogoUrl?: unknown;
+      ReportsEnabled?: boolean;
     };
     AddOrganizationUserRequest: {
       /** Format: uuid */
@@ -2127,10 +2145,21 @@ export interface components {
       UserId: string;
       Status: components["schemas"]["OrgUserStatus"];
       OrganizationAdmin: boolean;
+      /** @description Reports access for this organization. Independent of OrganizationAdmin. */
+      Epidemiologist?: boolean;
       CreatedAt?: string;
       CreatedBy?: string;
       ModifiedAt?: string;
       ModifiedBy?: string;
+    };
+    EditOrganizationEpidemiologistRequest: {
+      /** Format: uuid */
+      OrganizationId: string;
+      /** Format: uuid */
+      UserId?: string;
+      /** Format: email */
+      Email?: string;
+      Epidemiologist: boolean;
     };
     EditOrganizationUserRequest: {
       /** Format: uuid */
@@ -2149,6 +2178,7 @@ export interface components {
       UserStatus: "Active" | "Inactive" | "Invited";
       /** @enum {string} */
       OrganizationUserStatus: "Active" | "Inactive" | "Invited";
+      Epidemiologist?: boolean;
       UserEmail?: string;
       PreferredName?: string;
       FirstName?: string;
@@ -6295,6 +6325,27 @@ export interface operations {
       500: components["responses"]["InternalError"];
     };
   };
+  /** Read Organization Reports */
+  readOrganizationReports: {
+    parameters: {
+      path: {
+        id: string;
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        content: {
+          "application/json": components["schemas"]["OrganizationReportsAccess"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      500: components["responses"]["InternalError"];
+    };
+  };
   /** Read Organization */
   readOrganization: {
     parameters: {
@@ -6462,6 +6513,27 @@ export interface operations {
       200: {
         content: {
           "application/json": components["schemas"]["OrganizationUser"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      500: components["responses"]["InternalError"];
+    };
+  };
+  /** Edit Organization Epidemiologist */
+  editOrganizationEpidemiologist: {
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["EditOrganizationEpidemiologistRequest"];
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        content: {
+          "application/json": unknown;
         };
       };
       400: components["responses"]["BadRequest"];
