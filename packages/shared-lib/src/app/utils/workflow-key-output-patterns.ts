@@ -8,6 +8,7 @@ import {
 export type KeyOutputPatternDraft = Pick<WorkflowKeyOutput, 'Label' | 'Pattern'> & {
   Description?: string;
   ExamplePath?: string;
+  DistanceMatrix?: boolean;
 };
 
 export interface InferredKeyOutputPattern extends KeyOutputPatternDraft {
@@ -325,6 +326,8 @@ export function scoreKeyOutputPatterns(
       Label: draft.Label,
       Pattern: pattern,
       ExamplePath: draft.ExamplePath,
+      ...(draft.Description ? { Description: draft.Description } : {}),
+      ...(draft.DistanceMatrix ? { DistanceMatrix: true } : {}),
       MatchCount: countKeyOutputMatches(pattern, allRelativePaths),
     };
   });
@@ -388,6 +391,7 @@ export function parseKeyOutputsJson(text: string): ParseKeyOutputsJsonResult {
       Pattern: pattern,
       ExamplePath: examplePath,
       ...(descriptionRaw ? { Description: descriptionRaw } : {}),
+      ...(record.distanceMatrix === true ? { DistanceMatrix: true } : {}),
     });
   }
 
@@ -410,6 +414,7 @@ export function formatKeyOutputsJson(outputs: KeyOutputPatternDraft[]): string {
         label: output.Label,
         pattern: output.Pattern,
         ...(output.Description ? { description: output.Description } : {}),
+        ...(output.DistanceMatrix ? { distanceMatrix: true } : {}),
       })),
     },
     null,

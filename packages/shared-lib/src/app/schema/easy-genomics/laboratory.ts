@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { EpidemiologistSharingSchema } from './epidemiologist-sharing';
 import { LaboratoryRunLimitsSchema, WorkflowRunLimitsSchema } from './laboratory-run-limits';
 import { isProtectedLabDataDestination, parseKeyOutputDeliveryUri } from '../../utils/workflow-key-output-delivery';
 
@@ -115,6 +116,8 @@ export const LaboratorySchema = z
     RunLimits: LaboratoryRunLimitsSchema.optional(),
     /** Saved only through update-laboratory-workflow-run-limits, never through Create / Update. */
     WorkflowRunLimits: WorkflowRunLimitsSchema.optional(),
+    /** Saved only through edit-laboratory-epidemiologist-sharing. Absent means nothing is shared. */
+    EpidemiologistSharing: EpidemiologistSharingSchema.optional(),
     CreatedAt: z.string().optional(),
     CreatedBy: z.string().optional(),
     ModifiedAt: z.string().optional(),
@@ -217,6 +220,8 @@ export const ReadLaboratorySchema = z
     RunLimits: LaboratoryRunLimitsSchema.optional(),
     /** Saved only through update-laboratory-workflow-run-limits, never through Create / Update. */
     WorkflowRunLimits: WorkflowRunLimitsSchema.optional(),
+    /** Saved only through edit-laboratory-epidemiologist-sharing. Absent means nothing is shared. */
+    EpidemiologistSharing: EpidemiologistSharingSchema.optional(),
     CreatedAt: z.string().optional(),
     CreatedBy: z.string().optional(),
     ModifiedAt: z.string().optional(),

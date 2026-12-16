@@ -1461,6 +1461,7 @@
     tabindex="0"
     class="outline-none focus:outline-none"
   >
+    <EGLaboratoryEpidemiologistSharing :lab-id="props.labId" :runs="runsTableItems" />
     <EGFormLabDetails @updated="handleDetailsUpdated" />
   </div>
 
