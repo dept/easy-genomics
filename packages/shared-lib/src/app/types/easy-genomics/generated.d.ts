@@ -210,6 +210,10 @@ export interface paths {
     /** Delete Laboratory */
     delete: operations["deleteLaboratory"];
   };
+  "/easy-genomics/laboratory/edit-laboratory-epidemiologist-sharing": {
+    /** Edit Laboratory Epidemiologist Sharing */
+    post: operations["editLaboratoryEpidemiologistSharing"];
+  };
   "/easy-genomics/laboratory/list-laboratories": {
     /** List Laboratories */
     get: operations["listLaboratories"];
@@ -265,6 +269,10 @@ export interface paths {
   "/easy-genomics/laboratory/run/request-run-export-preview": {
     /** Request Run Export Preview */
     post: operations["requestRunExportPreview"];
+  };
+  "/easy-genomics/laboratory/run/request-shared-laboratory-run": {
+    /** Request Shared Laboratory Run */
+    post: operations["requestSharedLaboratoryRun"];
   };
   "/easy-genomics/laboratory/run/update-laboratory-run/{id}": {
     /** Update Laboratory Run */
@@ -1223,6 +1231,19 @@ export interface components {
       SamplesWarnAbove?: number;
       SamplesBlockAbove?: number;
     };
+    /**
+     * @description Which completed runs a lab shares with epidemiologists in its organization.
+     * A run is shared when any one grant covers it. Stored on the laboratory.
+     * Absent means nothing is shared.
+     */
+    EpidemiologistSharing: {
+      /** @description Every completed run in the lab, including runs that finish later. */
+      ShareCompletedRuns: boolean;
+      /** @description Every completed run of these workflows, including runs that finish later. */
+      WorkflowIds: string[];
+      /** @description These runs only. */
+      RunIds: string[];
+    };
     Laboratory: {
       OrganizationId: string;
       LaboratoryId: string;
@@ -1339,10 +1360,21 @@ export interface components {
        * Keyed `${Platform}#${WorkflowId}`. Missing or empty means no workflow has its own limits.
        */
       WorkflowRunLimits?: Record<string, never>;
+      /** @description Which completed runs epidemiologists can see. Missing means nothing is shared. */
+      EpidemiologistSharing?: components["schemas"]["EpidemiologistSharing"];
       CreatedAt?: string;
       CreatedBy?: string;
       ModifiedAt?: string;
       ModifiedBy?: string;
+    };
+    EditLaboratoryEpidemiologistSharingRequest: {
+      /** Format: uuid */
+      OrganizationId: string;
+      /** Format: uuid */
+      LaboratoryId: string;
+      ShareCompletedRuns: boolean;
+      WorkflowIds: string[];
+      RunIds: string[];
     };
     ReadLaboratory: {
       LaboratoryId: string;
@@ -1398,6 +1430,12 @@ export interface components {
       };
       /** @description Saved only through update-laboratory-workflow-run-limits, never through Create / Update. */
       WorkflowRunLimits?: Record<string, never>;
+      /** @description Saved only through edit-laboratory-epidemiologist-sharing. Absent means nothing is shared. */
+      EpidemiologistSharing?: {
+        RunIds: string[];
+        ShareCompletedRuns: boolean;
+        WorkflowIds: string[];
+      };
       CreatedAt?: string;
       CreatedBy?: string;
       ModifiedAt?: string;
@@ -1878,6 +1916,44 @@ export interface components {
     RequestRunExportPreviewRequest: {
       LaboratoryId: string;
       RunIds: string[];
+    };
+    RequestSharedLaboratoryRunRequest: {
+      /** Format: uuid */
+      OrganizationId: string;
+      /** Format: uuid */
+      LaboratoryId: string;
+      /** Format: uuid */
+      RunId: string;
+      /** Format: uuid */
+      KeyOutputId?: string;
+    };
+    /** @enum {string} */
+    EpidemiologistShareThrough: "everything" | "run" | "workflow";
+    /** @description A tree or distance-matrix key output an epidemiologist is allowed to see. */
+    SharedLaboratoryRunFile: {
+      KeyOutputId: string;
+      Label: string;
+      /** @description Example path or pattern. This is not a live listing of the run folder. */
+      RelativePath: string;
+    };
+    /**
+     * @description What an epidemiologist receives for one shared run.
+     * Trees are Newick key outputs. Distance matrices are key outputs the lab marked.
+     */
+    SharedLaboratoryRun: {
+      OrganizationId: string;
+      LaboratoryId: string;
+      LaboratoryName: string;
+      RunId: string;
+      RunName: string;
+      WorkflowName?: string;
+      WorkflowId?: string;
+      CompletedAt?: string;
+      SharedThrough: components["schemas"]["EpidemiologistShareThrough"];
+      Trees: components["schemas"]["SharedLaboratoryRunFile"][];
+      DistanceMatrices: components["schemas"]["SharedLaboratoryRunFile"][];
+      TreeMissing: boolean;
+      DistanceMatrixMissing: boolean;
     };
     UpdateLaboratoryRunRequest: {
       Status: string;
@@ -2497,6 +2573,7 @@ export interface components {
           Description?: string;
           Pattern: string;
           ExamplePath?: string;
+          DistanceMatrix?: boolean;
         }[];
     };
     /**
@@ -2511,6 +2588,8 @@ export interface components {
       Pattern: string;
       /** @description Relative path of the file the user ticked when this role was inferred. */
       ExamplePath?: string;
+      /** @description Distance matrix shared with epidemiologists. Trees are recognized by Newick extension. */
+      DistanceMatrix?: boolean;
     };
     WorkflowKeyOutputs: {
       LaboratoryId: string;
@@ -2547,6 +2626,7 @@ export interface components {
           Description?: string;
           Pattern: string;
           ExamplePath?: string;
+          DistanceMatrix?: boolean;
         }[];
     };
     /** @description A role returned by preview, including how many files on this run match. */
@@ -2559,6 +2639,8 @@ export interface components {
       Pattern: string;
       /** @description Relative path of the file the user ticked when this role was inferred. */
       ExamplePath?: string;
+      /** @description Distance matrix shared with epidemiologists. Trees are recognized by Newick extension. */
+      DistanceMatrix?: boolean;
     };
     PreviewWorkflowKeyOutputsResponse: {
       KeyOutputs: components["schemas"]["PreviewWorkflowKeyOutput"][];
@@ -2603,6 +2685,8 @@ export interface components {
       Pattern: string;
       /** @description Relative path of the file the user ticked when this role was inferred. */
       ExamplePath?: string;
+      /** @description Distance matrix shared with epidemiologists. Trees are recognized by Newick extension. */
+      DistanceMatrix?: boolean;
     };
     /** @description One file on a run that matches a declared key-output pattern. */
     RunWorkflowKeyOutputMatch: {
@@ -5567,6 +5651,27 @@ export interface operations {
       500: components["responses"]["InternalError"];
     };
   };
+  /** Edit Laboratory Epidemiologist Sharing */
+  editLaboratoryEpidemiologistSharing: {
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["EditLaboratoryEpidemiologistSharingRequest"];
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        content: {
+          "application/json": components["schemas"]["EpidemiologistSharing"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      500: components["responses"]["InternalError"];
+    };
+  };
   /** List Laboratories */
   listLaboratories: {
     responses: {
@@ -5839,6 +5944,27 @@ export interface operations {
       200: {
         content: {
           "application/json": unknown;
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      500: components["responses"]["InternalError"];
+    };
+  };
+  /** Request Shared Laboratory Run */
+  requestSharedLaboratoryRun: {
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["RequestSharedLaboratoryRunRequest"];
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        content: {
+          "application/json": components["schemas"]["SharedLaboratoryRun"];
         };
       };
       400: components["responses"]["BadRequest"];

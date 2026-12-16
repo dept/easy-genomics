@@ -1725,6 +1725,30 @@ components:
           type: number
         SamplesBlockAbove:
           type: number
+    EpidemiologistSharing:
+      description: |-
+        Which completed runs a lab shares with epidemiologists in its organization.
+        A run is shared when any one grant covers it. Stored on the laboratory.
+        Absent means nothing is shared.
+      type: object
+      properties:
+        ShareCompletedRuns:
+          description: Every completed run in the lab, including runs that finish later.
+          type: boolean
+        WorkflowIds:
+          description: Every completed run of these workflows, including runs that finish later.
+          type: array
+          items:
+            type: string
+        RunIds:
+          description: These runs only.
+          type: array
+          items:
+            type: string
+      required:
+        - RunIds
+        - ShareCompletedRuns
+        - WorkflowIds
     Laboratory:
       type: object
       properties:
@@ -1882,6 +1906,9 @@ components:
           description: |-
             Saved only through update-laboratory-workflow-run-limits, never through Create / Update.
             Keyed `${Platform}#${WorkflowId}`. Missing or empty means no workflow has its own limits.
+        EpidemiologistSharing:
+          description: Which completed runs epidemiologists can see. Missing means nothing is shared.
+          $ref: '#/components/schemas/EpidemiologistSharing'
         CreatedAt:
           type: string
         CreatedBy:
@@ -1895,6 +1922,37 @@ components:
         - Name
         - OrganizationId
         - Status
+    EditLaboratoryEpidemiologistSharingRequest:
+      type: object
+      properties:
+        OrganizationId:
+          type: string
+          format: uuid
+        LaboratoryId:
+          type: string
+          format: uuid
+        ShareCompletedRuns:
+          type: boolean
+        WorkflowIds:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 200
+          maxItems: 100
+        RunIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+          maxItems: 200
+      required:
+        - OrganizationId
+        - LaboratoryId
+        - ShareCompletedRuns
+        - WorkflowIds
+        - RunIds
+      additionalProperties: false
     ReadLaboratory:
       type: object
       properties:
@@ -2010,6 +2068,24 @@ components:
         WorkflowRunLimits:
           type: object
           description: Saved only through update-laboratory-workflow-run-limits, never through Create / Update.
+        EpidemiologistSharing:
+          type: object
+          properties:
+            RunIds:
+              type: array
+              items:
+                type: string
+            ShareCompletedRuns:
+              type: boolean
+            WorkflowIds:
+              type: array
+              items:
+                type: string
+          required:
+            - RunIds
+            - ShareCompletedRuns
+            - WorkflowIds
+          description: Saved only through edit-laboratory-epidemiologist-sharing. Absent means nothing is shared.
         CreatedAt:
           type: string
         CreatedBy:
@@ -3016,6 +3092,94 @@ components:
         - LaboratoryId
         - RunIds
       additionalProperties: false
+    RequestSharedLaboratoryRunRequest:
+      type: object
+      properties:
+        OrganizationId:
+          type: string
+          format: uuid
+        LaboratoryId:
+          type: string
+          format: uuid
+        RunId:
+          type: string
+          format: uuid
+        KeyOutputId:
+          type: string
+          format: uuid
+      required:
+        - OrganizationId
+        - LaboratoryId
+        - RunId
+      additionalProperties: false
+    EpidemiologistShareThrough:
+      enum:
+        - everything
+        - run
+        - workflow
+      type: string
+    SharedLaboratoryRunFile:
+      description: A tree or distance-matrix key output an epidemiologist is allowed to see.
+      type: object
+      properties:
+        KeyOutputId:
+          type: string
+        Label:
+          type: string
+        RelativePath:
+          description: Example path or pattern. This is not a live listing of the run folder.
+          type: string
+      required:
+        - KeyOutputId
+        - Label
+        - RelativePath
+    SharedLaboratoryRun:
+      description: |-
+        What an epidemiologist receives for one shared run.
+        Trees are Newick key outputs. Distance matrices are key outputs the lab marked.
+      type: object
+      properties:
+        OrganizationId:
+          type: string
+        LaboratoryId:
+          type: string
+        LaboratoryName:
+          type: string
+        RunId:
+          type: string
+        RunName:
+          type: string
+        WorkflowName:
+          type: string
+        WorkflowId:
+          type: string
+        CompletedAt:
+          type: string
+        SharedThrough:
+          $ref: '#/components/schemas/EpidemiologistShareThrough'
+        Trees:
+          type: array
+          items:
+            $ref: '#/components/schemas/SharedLaboratoryRunFile'
+        DistanceMatrices:
+          type: array
+          items:
+            $ref: '#/components/schemas/SharedLaboratoryRunFile'
+        TreeMissing:
+          type: boolean
+        DistanceMatrixMissing:
+          type: boolean
+      required:
+        - DistanceMatrices
+        - DistanceMatrixMissing
+        - LaboratoryId
+        - LaboratoryName
+        - OrganizationId
+        - RunId
+        - RunName
+        - SharedThrough
+        - TreeMissing
+        - Trees
     UpdateLaboratoryRunRequest:
       type: object
       properties:
@@ -4598,6 +4762,8 @@ components:
                 type: string
                 minLength: 1
                 maxLength: 1024
+              DistanceMatrix:
+                type: boolean
             required:
               - Label
               - Pattern
@@ -4626,6 +4792,9 @@ components:
         ExamplePath:
           description: Relative path of the file the user ticked when this role was inferred.
           type: string
+        DistanceMatrix:
+          description: Distance matrix shared with epidemiologists. Trees are recognized by Newick extension.
+          type: boolean
       required:
         - KeyOutputId
         - Label
@@ -4725,6 +4894,8 @@ components:
                 type: string
                 minLength: 1
                 maxLength: 1024
+              DistanceMatrix:
+                type: boolean
             required:
               - Label
               - Pattern
@@ -4752,6 +4923,9 @@ components:
         ExamplePath:
           description: Relative path of the file the user ticked when this role was inferred.
           type: string
+        DistanceMatrix:
+          description: Distance matrix shared with epidemiologists. Trees are recognized by Newick extension.
+          type: boolean
       required:
         - KeyOutputId
         - Label
@@ -4856,6 +5030,9 @@ components:
         ExamplePath:
           description: Relative path of the file the user ticked when this role was inferred.
           type: string
+        DistanceMatrix:
+          description: Distance matrix shared with epidemiologists. Trees are recognized by Newick extension.
+          type: boolean
       required:
         - KeyOutputId
         - Label
@@ -10355,6 +10532,33 @@ paths:
           $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/InternalError'
+  /easy-genomics/laboratory/edit-laboratory-epidemiologist-sharing:
+    post:
+      operationId: editLaboratoryEpidemiologistSharing
+      summary: Edit Laboratory Epidemiologist Sharing
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EditLaboratoryEpidemiologistSharingRequest'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EpidemiologistSharing'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /easy-genomics/laboratory/list-laboratories:
     get:
       operationId: listLaboratories
@@ -10700,6 +10904,33 @@ paths:
           content:
             application/json:
               schema: {}
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /easy-genomics/laboratory/run/request-shared-laboratory-run:
+    post:
+      operationId: requestSharedLaboratoryRun
+      summary: Request Shared Laboratory Run
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestSharedLaboratoryRunRequest'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SharedLaboratoryRun'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
