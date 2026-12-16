@@ -188,6 +188,13 @@
     syncJsonFromDraft();
   }
 
+  function setDistanceMatrix(pattern: string, enabled: boolean): void {
+    const item = draft.value.find((entry) => entry.Pattern === pattern);
+    if (!item) return;
+    item.DistanceMatrix = enabled;
+    syncJsonFromDraft();
+  }
+
   function applyJson(): void {
     const parsed = parseKeyOutputsJson(jsonText.value);
     if (!parsed.ok) {
@@ -228,6 +235,7 @@
         Description: item.Description,
         Pattern: item.Pattern,
         ExamplePath: item.ExamplePath,
+        DistanceMatrix: item.DistanceMatrix,
         MatchCount: item.MatchCount,
       }));
       if (draft.value.length === 0) {
@@ -265,6 +273,7 @@
         Description: item.Description?.trim() || undefined,
         Pattern: item.Pattern.trim(),
         ExamplePath: item.ExamplePath,
+        DistanceMatrix: draft.value.find((entry) => entry.Pattern.trim() === item.Pattern.trim())?.DistanceMatrix,
       })),
       {
         WorkflowName: run.WorkflowName,
@@ -444,6 +453,14 @@
                       <p class="text-alert-success-text mt-2 text-xs font-medium">
                         {{ isPreviewing ? 'Matching files…' : matchCountLabel(item.MatchCount) }}
                       </p>
+                      <label class="mt-2 flex items-center gap-2 text-xs">
+                        <input
+                          type="checkbox"
+                          :checked="item.DistanceMatrix === true"
+                          @change="setDistanceMatrix(item.Pattern, ($event.target as HTMLInputElement).checked)"
+                        />
+                        Distance matrix
+                      </label>
                     </div>
                   </div>
                 </li>

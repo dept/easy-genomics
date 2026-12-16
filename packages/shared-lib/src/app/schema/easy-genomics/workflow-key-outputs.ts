@@ -37,6 +37,8 @@ export const WorkflowKeyOutputSchema = z
       .max(WORKFLOW_KEY_OUTPUT_PATTERN_MAX_LENGTH)
       .regex(relativePathPattern, 'Pattern must be a relative path without a leading slash'),
     ExamplePath: z.string().min(1).max(WORKFLOW_KEY_OUTPUT_PATTERN_MAX_LENGTH).optional(),
+    /** The distance matrix shared with epidemiologists. A Newick file is the tree without this flag. */
+    DistanceMatrix: z.boolean().optional(),
   })
   .strict()
   .superRefine((value, ctx) => refineKeyOutputPattern(value.Pattern, ctx));
@@ -68,6 +70,7 @@ const EditableKeyOutputSchema = z
       .max(WORKFLOW_KEY_OUTPUT_PATTERN_MAX_LENGTH)
       .regex(relativePathPattern, 'Pattern must be a relative path without a leading slash'),
     ExamplePath: z.string().min(1).max(WORKFLOW_KEY_OUTPUT_PATTERN_MAX_LENGTH).optional(),
+    DistanceMatrix: z.boolean().optional(),
   })
   .strict()
   .superRefine((value, ctx) => refineKeyOutputPattern(value.Pattern, ctx));
