@@ -1,6 +1,7 @@
 import {
   InvalidRequestError,
   S3BucketAccessDeniedError,
+  S3KeyOutOfPrefixError,
   UnauthorizedAccessError,
 } from '@easy-genomics/shared-lib/lib/app/utils/HttpError';
 import type { Laboratory } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/laboratory';
@@ -11,7 +12,7 @@ import type {
 } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/laboratory-s3-access';
 import { LaboratoryS3AccessService } from '@BE/services/easy-genomics/laboratory-s3-access-service';
 import { isDataTaggedS3Bucket } from '@BE/services/easy-genomics/s3-bucket-catalog-service';
-import { normalizeS3Prefix } from '@BE/utils/s3-uri-utils';
+import { isInsideLaboratoryReadablePrefix, normalizeS3Prefix } from '@BE/utils/s3-uri-utils';
 
 /** Legacy rows and explicit ALLOW. */
 export function rowIsAllow(row: LaboratoryS3Access): boolean {
@@ -134,6 +135,31 @@ export async function assertLaboratoryHasS3BucketAccess(
   }
   return rows;
 }
+
+/**
+ * Every object must sit where the lab may read: its own folder, or the allowed folder or whole-bucket grant stored for
+ * that bucket. Each bucket is checked once, however many of its objects are listed.
+ */
+export async function assertLaboratoryCanReadS3Objects(
+  laboratory: Pick<Laboratory, 'OrganizationId' | 'LaboratoryId' | 'EnableNewBucketsByDefault' | 'S3Bucket'>,
+  objects: { Bucket: string; Key: string }[],
+  accessService: LaboratoryS3AccessService,
+): Promise<void> {
+  const bucketNames = new Set(objects.map((object) => object.Bucket));
+  for (const bucketName of bucketNames) {
+    const accessRows = await assertLaboratoryHasS3BucketAccess(laboratory, bucketName, accessService);
+    const allowedPrefix = findAllowedPrefix(accessRows, bucketName);
+    const allowsWholeBucket = hasWholeBucketGrant(accessRows, bucketName);
+    const keysInBucket = objects.filter((object) => object.Bucket === bucketName).map((object) => object.Key);
+    const allReadable = keysInBucket.every((key) =>
+      isInsideLaboratoryReadablePrefix(key, laboratory, allowedPrefix, allowsWholeBucket),
+    );
+    if (!allReadable) {
+      throw new S3KeyOutOfPrefixError();
+    }
+  }
+}
+
 /**
  * An allowed prefix or a whole-bucket grant moves a lab's read boundary outside its own folder, so setting, changing or
  * clearing either is a system-admin decision. Callers without that role may only re-send a grant carrying the prefix
