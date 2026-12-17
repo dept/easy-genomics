@@ -717,3 +717,31 @@ tab.
 
 Found during this run, not changed here: clicking the preset that is already highlighted after typing a custom pattern
 does nothing, because presets apply only when the selection changes. Choosing a different preset works.
+
+---
+
+## Invitations — same org admin check as bulk invitations (EGV-460)
+
+`create-user-invitation-request` now runs the check `create-bulk-user-invitation-requests` already uses: the caller must
+be a system admin or an org admin of the organization in the request, otherwise 403. The check runs before the
+organization is loaded, so the answer is the same whether or not the organization exists.
+
+### Automated checks
+
+| Check                                | Result                                                                    |
+| ------------------------------------ | ------------------------------------------------------------------------- |
+| `pnpm lint` (back-end)               | Passes                                                                    |
+| `pnpm test` (back-end)               | 1949 tests pass, including the new invitation handler test file (4 tests) |
+| `openapi-guard.test.ts` (shared-lib) | Passes                                                                    |
+
+### Manual steps
+
+Run on 17 Dec 2026 by calling the branch's local back-end directly (`dev-demo` stack), signed in as the lab-technician
+test user, who isn't an org admin. Both calls used an `example.com` address and were refused before any lookup, so no
+user or invitation was created.
+
+- [x] **Unknown organization** — a random `OrganizationId` returns 403 "Unauthorized access" (EG-103).
+- [x] **Technician's own organization** — Test Laboratory's organization returns 403 "Unauthorized access" (EG-103).
+- [ ] **Org admin** — on the organization's Users tab, invite an address you control. The invitation arrives, and
+      **Resend invite** works on the pending row.
+- [ ] **System admin** — the same from **Admin view → Organizations**.
