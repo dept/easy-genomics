@@ -159,16 +159,15 @@
   /** When true, submit sends MicroreactAccessToken: '' so the back-end deletes the SSM parameter. */
   const shouldClearMicroreactAccessToken = ref(false);
 
-  // Accordion open state for Expand all / Collapse all. Defaults match the settings redesign;
-  // Create mode opens Storage so the required S3 bucket isn't hidden behind a collapsed card.
+  // Sections start collapsed. Create mode opens Storage so the required S3 bucket stays visible.
   const sectionOpen = reactive({
-    general: true,
+    general: false,
     storage: props.formMode === LabDetailsFormModeEnum.enum.Create,
-    connections: true,
-    ai: true,
-    notifications: true,
+    connections: false,
+    ai: false,
+    notifications: false,
   });
-  const statusRefreshOpen = ref(true);
+  const statusRefreshOpen = ref(false);
   const hasUnsavedChanges = ref(false);
 
   type ConnectionRow = 's3' | 'microreact';
@@ -195,6 +194,16 @@
     sectionOpen.notifications = false;
     statusRefreshOpen.value = false;
   }
+
+  // Notifications is hidden while creating a lab, so it does not count toward "all expanded" there.
+  const allSectionsExpanded = computed(
+    () =>
+      sectionOpen.general &&
+      sectionOpen.storage &&
+      sectionOpen.connections &&
+      sectionOpen.ai &&
+      (isCreateMode.value || sectionOpen.notifications),
+  );
 
   // BYOK provider dropdown options + per-provider hints/placeholders for the
   // Model ID input. The leading option lets users reset back to "no provider".
@@ -1291,20 +1300,13 @@
       Lab settings
     </EGText>
 
-    <div class="mb-3 flex items-center justify-end gap-3 text-sm">
+    <div class="mb-3 flex items-center justify-end text-sm">
       <button
         type="button"
         class="text-primary hover:text-primary-dark appearance-none border-0 bg-transparent p-0 font-medium"
-        @click="expandAllSections"
+        @click="allSectionsExpanded ? collapseAllSections() : expandAllSections()"
       >
-        Expand all
-      </button>
-      <button
-        type="button"
-        class="text-primary hover:text-primary-dark appearance-none border-0 bg-transparent p-0 font-medium"
-        @click="collapseAllSections"
-      >
-        Collapse all
+        {{ allSectionsExpanded ? 'Collapse all' : 'Expand all' }}
       </button>
     </div>
 
