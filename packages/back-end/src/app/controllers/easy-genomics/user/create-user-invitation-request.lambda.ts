@@ -1,4 +1,5 @@
 import { buildErrorResponse, buildResponse } from '@easy-genomics/shared-lib/lib/app/utils/common';
+import { UnauthorizedAccessError } from '@easy-genomics/shared-lib/lib/app/utils/HttpError';
 import { CreateUserInvitationRequestSchema } from '@easy-genomics/shared-lib/src/app/schema/easy-genomics/user-invitation';
 import { CreateUserInvitationRequest } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/easy-genomics-api';
 import { Organization } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/organization';
@@ -7,6 +8,7 @@ import { APIGatewayProxyResult, APIGatewayProxyWithCognitoAuthorizerEvent, Handl
 import { OrganizationService } from '@BE/services/easy-genomics/organization-service';
 import { UserInviteService } from '@BE/services/easy-genomics/user-invite-service';
 import { UserService } from '@BE/services/easy-genomics/user-service';
+import { validateOrganizationAdminAccess, validateSystemAdminAccess } from '@BE/utils/auth-utils';
 
 const organizationService = new OrganizationService();
 const userInviteService = new UserInviteService();
@@ -25,6 +27,11 @@ export const handler: Handler = async (
 
     // Data validation safety check
     if (!CreateUserInvitationRequestSchema.safeParse(request).success) throw new Error('Invalid request');
+
+    // Only available for System Admins or Organization Admins of the Organization
+    if (!(validateSystemAdminAccess(event) || validateOrganizationAdminAccess(event, request.OrganizationId))) {
+      throw new UnauthorizedAccessError();
+    }
 
     // Check if Organization & User records exists
     const organization: Organization = await organizationService.get(request.OrganizationId); // Throws error if not found
