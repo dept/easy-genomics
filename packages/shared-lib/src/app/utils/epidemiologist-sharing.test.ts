@@ -1,4 +1,10 @@
-import { epidemiologistShareThrough, isTreeKeyOutput, sharedResultFiles } from './epidemiologist-sharing';
+import {
+  SHARED_RESULT_FILE_BYTE_LIMIT,
+  chooseSharedResultFiles,
+  epidemiologistShareThrough,
+  isTreeKeyOutput,
+  sharedResultFiles,
+} from './epidemiologist-sharing';
 
 const sharing = {
   ShareCompletedRuns: false,
@@ -45,5 +51,24 @@ describe('epidemiologist sharing', () => {
       DistanceMatrices: [{ KeyOutputId: 'matrix', Label: 'Distances', RelativePath: 'results/distances.tsv' }],
     });
     expect(sharedResultFiles([outputs[2]])).toEqual({ Trees: [], DistanceMatrices: [] });
+  });
+
+  it('loads the example tree from the run folder and skips every other file', () => {
+    const outputs = [
+      { KeyOutputId: 'tree', Label: 'Tree', Pattern: 'results/*.nwk', ExamplePath: 'results/core.nwk' },
+      { KeyOutputId: 'matrix', Label: 'Distances', Pattern: 'results/distances.tsv', DistanceMatrix: true },
+      { KeyOutputId: 'reads', Label: 'Reads', Pattern: 'reads/*.fastq.gz' },
+    ];
+    const files = [
+      { RelativePath: 'results/other.nwk', Size: 20 },
+      { RelativePath: 'results/core.nwk', Size: 11 },
+      { RelativePath: 'reads/sample.fastq.gz', Size: 99 },
+      { RelativePath: 'results/distances.tsv', Size: SHARED_RESULT_FILE_BYTE_LIMIT + 1 },
+    ];
+
+    expect(chooseSharedResultFiles(outputs, files)).toEqual({
+      Trees: [{ KeyOutputId: 'tree', Label: 'Tree', RelativePath: 'results/core.nwk' }],
+      DistanceMatrices: [],
+    });
   });
 });

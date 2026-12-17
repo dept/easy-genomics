@@ -30,7 +30,7 @@
     return typeof value === 'string' && value.length > 0 ? value : null;
   }
 
-  const inReports = computed<boolean>(() => /\/orgs\/[^/]+\/reports\/?$/.test($route.path));
+  const inReports = computed<boolean>(() => /\/orgs\/[^/]+\/reports(\/|$)/.test($route.path));
   const inOrgSettings = computed<boolean>(() => $route.path.startsWith(`${orgsPath}/`) && !inReports.value);
 
   const chipOrgName = computed<string | null>(() => {

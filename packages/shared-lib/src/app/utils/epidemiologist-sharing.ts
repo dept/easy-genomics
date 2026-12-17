@@ -1,7 +1,9 @@
+import { listKeyOutputMatches } from './workflow-key-output-patterns';
 import type {
   EpidemiologistShareThrough,
   EpidemiologistSharing,
   SharedLaboratoryRunFile,
+  SharedResultFileChoice,
 } from '../types/easy-genomics/epidemiologist-sharing';
 import { MICROREACT_TREE_FILE_EXTENSIONS } from '../types/easy-genomics/workflow-key-outputs';
 import type { WorkflowKeyOutput } from '../types/easy-genomics/workflow-key-outputs';
@@ -55,3 +57,39 @@ export function sharedResultFiles(outputs: WorkflowKeyOutput[]): {
   };
 }
 
+/** shortcut: a larger result file is left unloaded. Upgrade when the report can stream it. */
+export const SHARED_RESULT_FILE_BYTE_LIMIT = 2_000_000;
+
+/**
+ * One file per declared tree or distance-matrix output, taken from the run folder.
+ * The example path wins when that file is present. Other files are ignored.
+ */
+export function chooseSharedResultFiles(
+  outputs: WorkflowKeyOutput[],
+  files: { RelativePath: string; Size: number }[],
+): { Trees: SharedResultFileChoice[]; DistanceMatrices: SharedResultFileChoice[] } {
+  return {
+    Trees: chooseKind(outputs.filter((output) => isTreeKeyOutput(output)), files),
+    DistanceMatrices: chooseKind(outputs.filter((output) => isDistanceMatrixKeyOutput(output)), files),
+  };
+}
+
+function chooseKind(
+  outputs: WorkflowKeyOutput[],
+  files: { RelativePath: string; Size: number }[],
+): SharedResultFileChoice[] {
+  const listed = files.map((file) => ({ Key: file.RelativePath, RelativePath: file.RelativePath, Size: file.Size }));
+  const used = new Set<string>();
+  const choices: SharedResultFileChoice[] = [];
+  for (const output of outputs) {
+    const matches = listKeyOutputMatches(output.Pattern, listed).filter(
+      (match) => match.Size <= SHARED_RESULT_FILE_BYTE_LIMIT && !used.has(match.RelativePath),
+    );
+    const preferred =
+      matches.find((match) => output.ExamplePath && match.RelativePath === output.ExamplePath) ?? matches[0];
+    if (!preferred) continue;
+    used.add(preferred.RelativePath);
+    choices.push({ KeyOutputId: output.KeyOutputId, Label: output.Label, RelativePath: preferred.RelativePath });
+  }
+  return choices;
+}
