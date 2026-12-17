@@ -31,10 +31,13 @@
 <template>
   <EGPageHeader
     title="New report"
-    description="Choose the shared runs to include. Only their trees and distance matrices are loaded."
+    description="Choose the shared runs and a case line list. The line list stays in this browser."
     :show-back="true"
     back-button-label="Shared by labs"
     :back-action="backToSharedRuns"
   />
-  <EGReportRunPicker v-if="allowed" class="mt-6" :org-id="orgId" />
+  <template v-if="allowed">
+    <EGReportRunPicker class="mt-6" :org-id="orgId" />
+    <EGCaseLineList />
+  </template>
 </template>
