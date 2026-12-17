@@ -750,3 +750,38 @@ upload request only returns presigned URLs and writes nothing.
       access" (EG-103).
 - [ ] **Quality** — as a lab technician, upload files and launch a run in your own lab. The upload and sample-sheet
       steps behave as before.
+
+---
+
+## Sample sheets — files limited to locations the lab can read (EGV-459)
+
+`create-file-upload-sample-sheet` now checks every R1/R2 file against the locations the lab can read before it looks any
+file up or writes the sheet: the lab's own folder, plus the allowed folder or whole-bucket grant stored for that bucket.
+It uses the same rule as import and bucket listing. A bucket the lab has no grant for returns 403 (EG-333); a file
+outside the lab's readable locations in a granted bucket returns 400 (EG-327). The check runs with or without
+`validate=true`.
+
+### Automated checks
+
+| Check                                | Result                                                                      |
+| ------------------------------------ | --------------------------------------------------------------------------- |
+| `pnpm lint` (back-end)               | Passes                                                                      |
+| `pnpm test` (back-end)               | 1965 tests pass, including 8 new ones (6 for the helper, 2 for the handler) |
+| `openapi-guard.test.ts` (shared-lib) | Passes                                                                      |
+
+### Manual steps
+
+Run on 17 Dec 2026 by calling the branch's local back-end directly (`dev-demo` stack), signed in as the lab-technician
+test user, for their own lab, Test Laboratory. The two sheets written by the own-lab calls were deleted afterwards.
+
+- [x] **Bucket without a grant** — `R1` in `851725267090-dev-demo-org-email-assets-bucket`, with and without
+      `validate=true`, for an existing key and a missing one. All return 403 "S3 bucket access denied" (EG-333).
+- [x] **Another lab's folder** — `R1` under Influenza Genomics' folder in the lab bucket, `validate=true`. Returns 400
+      "S3 key is outside the laboratory prefix" (EG-327).
+- [x] **Own lab, validate on** — `R1` set to an existing FASTQ in Test Laboratory's folder, `validate=true`. Returns 200
+      and the sheet is written in Test Laboratory's folder.
+- [x] **Own lab, upload-style key** — `R1` under `aws-healthomics/<transaction>/` in Test Laboratory's folder, no
+      `validate`. Returns 200.
+- [ ] **Run setup in the UI** — upload two FASTQ files in a new run in Test Laboratory and continue past the upload
+      step. The sample sheet is generated as before.
+- [ ] **Quality** — the same run-setup flow as a lab technician.
