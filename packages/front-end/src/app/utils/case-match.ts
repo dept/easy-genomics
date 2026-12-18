@@ -16,12 +16,17 @@ export type ReviewedIsolate = {
   ambiguous: boolean;
 };
 
-/** Leaf names, in order. Internal node labels and branch lengths are not sample IDs. */
-export function newickLeafNames(input: string): string[] {
+export type NewickNode = {
+  name: string;
+  length: number;
+  children: NewickNode[];
+};
+
+/** One tree. Internal names stay on their node and are not leaves. */
+export function parseNewick(input: string): NewickNode | null {
   const text = input.trim();
-  if (!text) return [];
+  if (!text) return null;
   let index = 0;
-  const leaves: string[] = [];
 
   function skip() {
     while (index < text.length) {
@@ -62,36 +67,50 @@ export function newickLeafNames(input: string): string[] {
     return name;
   }
 
-  function readLength() {
+  function readLength(): number {
     skip();
-    if (text[index] !== ':') return;
+    if (text[index] !== ':') return 0;
     index += 1;
+    const start = index;
     while (index < text.length && !/[(),;[]/.test(text[index] ?? '')) index += 1;
+    const value = Number(text.slice(start, index));
+    return Number.isFinite(value) ? value : 0;
   }
 
-  function subtree() {
+  function subtree(): NewickNode {
     skip();
     if (text[index] === '(') {
       index += 1;
-      subtree();
+      const children = [subtree()];
       skip();
       while (text[index] === ',') {
         index += 1;
-        subtree();
+        children.push(subtree());
         skip();
       }
       if (text[index] === ')') index += 1;
-      readName();
-      readLength();
-      return;
+      return { name: readName().trim(), length: readLength(), children };
     }
-    const name = readName().trim();
-    if (name) leaves.push(name);
-    readLength();
+    return { name: readName().trim(), length: readLength(), children: [] };
   }
 
-  subtree();
-  return leaves;
+  return subtree();
+}
+
+/** Leaf names, in order. Internal node labels and branch lengths are not sample IDs. */
+export function newickLeafNames(input: string): string[] {
+  const root = parseNewick(input);
+  if (!root) return [];
+  const names: string[] = [];
+  const walk = (node: NewickNode) => {
+    if (node.children.length === 0) {
+      if (node.name) names.push(node.name);
+      return;
+    }
+    node.children.forEach(walk);
+  };
+  walk(root);
+  return names;
 }
 
 /**
@@ -157,7 +176,7 @@ export function sampleIdsFromSharedResults(results: SharedLaboratoryRunResults):
   return ids;
 }
 
-function isolateKey(runId: string, sampleId: string): string {
+export function isolateKey(runId: string, sampleId: string): string {
   return `${runId}\n${sampleId}`;
 }
 

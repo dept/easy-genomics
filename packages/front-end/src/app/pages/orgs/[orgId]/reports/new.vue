@@ -1,6 +1,10 @@
 <script setup lang="ts">
-  import { SharedLaboratoryRun } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/epidemiologist-sharing';
+  import {
+    SharedLaboratoryRun,
+    SharedLaboratoryRunResults,
+  } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/epidemiologist-sharing';
   import { KeptCaseColumns } from '@FE/utils/case-line-list';
+  import { ReviewedIsolate } from '@FE/utils/case-match';
 
   const route = useRoute();
   const router = useRouter();
@@ -11,6 +15,11 @@
   const allowed = ref(false);
   const selectedRuns = ref<SharedLaboratoryRun[]>([]);
   const lineList = ref<KeptCaseColumns | null>(null);
+  const review = ref<{
+    reviewed: ReviewedIsolate[];
+    resultsByRun: Record<string, SharedLaboratoryRunResults | null>;
+    loading: boolean;
+  }>({ reviewed: [], resultsByRun: {}, loading: false });
 
   onBeforeMount(async () => {
     if (!userStore.isEpidemiologistForOrg(orgId.value)) {
@@ -44,6 +53,13 @@
   <template v-if="allowed">
     <EGReportRunPicker class="mt-6" :org-id="orgId" @select="selectedRuns = $event" />
     <EGCaseLineList @change="lineList = $event" />
-    <EGCaseMatches :runs="selectedRuns" :line-list="lineList" />
+    <EGCaseMatches :runs="selectedRuns" :line-list="lineList" @review="review = $event" />
+    <EGSideBySide
+      :runs="selectedRuns"
+      :line-list="lineList"
+      :reviewed="review.reviewed"
+      :results-by-run="review.resultsByRun"
+      :loading="review.loading"
+    />
   </template>
 </template>
