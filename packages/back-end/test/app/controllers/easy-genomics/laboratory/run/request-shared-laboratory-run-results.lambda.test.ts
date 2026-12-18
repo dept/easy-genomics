@@ -1,3 +1,4 @@
+import { S3BucketAccessDeniedError } from '@easy-genomics/shared-lib/lib/app/utils/HttpError';
 import { APIGatewayProxyWithCognitoAuthorizerEvent, Context } from 'aws-lambda';
 
 import { handler } from '../../../../../../src/app/controllers/easy-genomics/laboratory/run/request-shared-laboratory-run-results.lambda';
@@ -39,7 +40,7 @@ const LAB_ID = '00000000-0000-0000-0000-000000000002';
 const RUN_ID = '00000000-0000-0000-0000-000000000010';
 const TREE_ID = '00000000-0000-0000-0000-000000000020';
 const READS_ID = '00000000-0000-0000-0000-000000000021';
-const PREFIX = `${ORG_ID}/${LAB_ID}/results/`;
+const PREFIX = `${ORG_ID}/${LAB_ID}/seqera/${RUN_ID}/`;
 
 describe('request-shared-laboratory-run-results.lambda', () => {
   const run = {
@@ -132,6 +133,12 @@ describe('request-shared-laboratory-run-results.lambda', () => {
       Bucket: 'lab-bucket',
       Key: `${PREFIX}results/core.nwk`,
     });
+    expect(s3Service.listAllObjectsUnderPrefix).toHaveBeenCalledWith('lab-bucket', PREFIX, 25000);
+    expect(assertLaboratoryHasS3BucketAccess).toHaveBeenCalledWith(
+      expect.objectContaining({ OrganizationId: ORG_ID, LaboratoryId: LAB_ID }),
+      'lab-bucket',
+      expect.anything(),
+    );
   });
 
   it('does not list the run folder when the workflow declares neither result', async () => {
@@ -149,5 +156,113 @@ describe('request-shared-laboratory-run-results.lambda', () => {
       DistanceMatrices: [],
     });
     expect(s3Service.listAllObjectsUnderPrefix).not.toHaveBeenCalled();
+  });
+
+  it('rejects the read when Reports is off', async () => {
+    organizationService.get = jest.fn().mockResolvedValue({ OrganizationId: ORG_ID, ReportsEnabled: false }) as never;
+
+    const result = await handler(event(body), context, () => undefined);
+
+    expect(result?.statusCode).toBe(403);
+    expect(laboratoryRunService.get).not.toHaveBeenCalled();
+  });
+
+  it('rejects a membership row whose epidemiologist flag is off while the token still says yes', async () => {
+    organizationUserService.get = jest.fn().mockResolvedValue({ Status: 'Active', Epidemiologist: false }) as never;
+
+    const result = await handler(event(body), context, () => undefined);
+
+    expect(result?.statusCode).toBe(403);
+    expect(laboratoryRunService.get).not.toHaveBeenCalled();
+  });
+
+  it('rejects a membership row that is no longer active', async () => {
+    organizationUserService.get = jest.fn().mockResolvedValue({ Status: 'Inactive', Epidemiologist: true }) as never;
+
+    const result = await handler(event(body), context, () => undefined);
+
+    expect(result?.statusCode).toBe(403);
+    expect(laboratoryRunService.get).not.toHaveBeenCalled();
+  });
+
+  it('returns not found when the run belongs to another organization', async () => {
+    laboratoryRunService.get = jest.fn().mockResolvedValue({ ...run, OrganizationId: '00000000-0000-0000-0000-000000000099' }) as never;
+
+    const result = await handler(event(body), context, () => undefined);
+
+    expect(result?.statusCode).toBe(404);
+    expect(laboratoryService.get).not.toHaveBeenCalled();
+    expect(s3Service.listAllObjectsUnderPrefix).not.toHaveBeenCalled();
+  });
+
+  it('rejects the bucket when the lab has no access to it', async () => {
+    (assertLaboratoryHasS3BucketAccess as jest.Mock).mockRejectedValue(new S3BucketAccessDeniedError());
+
+    const result = await handler(event(body), context, () => undefined);
+
+    expect(result?.statusCode).toBe(403);
+    expect(JSON.parse(result?.body ?? '{}').ErrorCode).toBe('EG-333');
+    expect(assertLaboratoryHasS3BucketAccess).toHaveBeenCalledWith(
+      expect.objectContaining({ OrganizationId: ORG_ID, LaboratoryId: LAB_ID }),
+      'lab-bucket',
+      expect.anything(),
+    );
+    expect(s3Service.listAllObjectsUnderPrefix).not.toHaveBeenCalled();
+  });
+
+  it('never reads a csv when the example tree is missing', async () => {
+    workflowKeyOutputsService.get = jest.fn().mockResolvedValue({
+      KeyOutputs: [{ KeyOutputId: TREE_ID, Label: 'Tree', Pattern: 'results/*', ExamplePath: 'results/core.nwk' }],
+    }) as never;
+    s3Service.listAllObjectsUnderPrefix = jest.fn().mockResolvedValue([
+      { Key: `${PREFIX}results/patients.csv`, Size: 40 },
+    ]) as never;
+
+    const result = await handler(event(body), context, () => undefined);
+
+    expect(result?.statusCode).toBe(200);
+    expect(JSON.parse(result?.body ?? '{}')).toMatchObject({ Trees: [], TreeMissing: true });
+    expect(s3Service.getObject).not.toHaveBeenCalled();
+  });
+
+  it('does not read an input folder or another run folder', async () => {
+    laboratoryRunService.get = jest.fn().mockResolvedValue({
+      ...run,
+      OutputS3Url: undefined,
+      InputS3Url: `s3://lab-bucket/${PREFIX}`,
+    }) as never;
+
+    const inputOnly = await handler(event(body), context, () => undefined);
+
+    expect(JSON.parse(inputOnly?.body ?? '{}')).toMatchObject({ TreeMissing: true });
+    expect(s3Service.listAllObjectsUnderPrefix).not.toHaveBeenCalled();
+
+    laboratoryRunService.get = jest.fn().mockResolvedValue({
+      ...run,
+      OutputS3Url: `s3://lab-bucket/${ORG_ID}/${LAB_ID}/seqera/00000000-0000-0000-0000-000000000099/`,
+    }) as never;
+
+    const otherRun = await handler(event(body), context, () => undefined);
+
+    expect(JSON.parse(otherRun?.body ?? '{}')).toMatchObject({ TreeMissing: true });
+    expect(s3Service.listAllObjectsUnderPrefix).not.toHaveBeenCalled();
+  });
+
+  it('classifies an S3 access failure instead of leaving it untyped', async () => {
+    s3Service.listAllObjectsUnderPrefix = jest.fn().mockRejectedValue(Object.assign(new Error('denied'), { name: 'AccessDenied' })) as never;
+
+    const result = await handler(event(body), context, () => undefined);
+
+    expect(result?.statusCode).toBe(403);
+    expect(JSON.parse(result?.body ?? '{}').ErrorCode).toBe('EG-333');
+  });
+
+  it('classifies a missing result file instead of leaving it untyped', async () => {
+    s3Service.getObject = jest.fn().mockRejectedValue(Object.assign(new Error('missing'), { name: 'NoSuchKey' })) as never;
+
+    const result = await handler(event(body), context, () => undefined);
+
+    expect(result?.statusCode).toBe(404);
+    expect(JSON.parse(result?.body ?? '{}').ErrorCode).toBe('EG-101');
   });
 });

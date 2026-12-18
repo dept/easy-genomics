@@ -10,7 +10,10 @@ import {
   validateOrganizationAdminAccess,
   validateSystemAdminAccess,
 } from '@BE/utils/auth-utils';
-import { laboratoryPrefix, normalizeS3Prefix, parseS3Uri, type ParsedS3Uri } from '@BE/utils/s3-uri-utils';
+import { isWithinRunFolder, laboratoryPrefix, normalizeS3Prefix, parseS3Uri, type ParsedS3Uri } from '@BE/utils/s3-uri-utils';
+
+/** shortcut: listing stops here. Upgrade when a match can be queried instead of listed. */
+export const MAX_LISTED_RUN_FILES = 25000;
 
 /**
  * File Manager root used when declaring key outputs. Matches the run detail
@@ -31,6 +34,18 @@ export function runKeyOutputsRoot(run: LaboratoryRun): ParsedS3Uri | null {
     }
   }
   if (!prefix || !prefix.startsWith(laboratoryPrefix(run))) return null;
+  return { bucket: parsed.bucket, prefix };
+}
+
+/**
+ * Folder an epidemiologist may read. OutputS3Url only, and only when that prefix
+ * is inside this run's own folder. InputS3Url is not a result folder.
+ */
+export function sharedRunOutputRoot(run: LaboratoryRun): ParsedS3Uri | null {
+  const parsed = parseS3Uri(run.OutputS3Url);
+  if (!parsed?.bucket || !parsed.prefix) return null;
+  const prefix = normalizeS3Prefix(parsed.prefix);
+  if (!isWithinRunFolder(prefix, run, run.RunId)) return null;
   return { bucket: parsed.bucket, prefix };
 }
 

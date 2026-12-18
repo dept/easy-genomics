@@ -11,12 +11,8 @@
   const search = ref('');
   const searchInputId = useId();
 
-  type LoadedFile = { relativePath: string; contents: string };
   type SelectedRun = {
     run: SharedLaboratoryRun;
-    state: 'loading' | 'loaded' | 'failed';
-    trees: LoadedFile[];
-    matrices: LoadedFile[];
     treeMissing: boolean;
     distanceMatrixMissing: boolean;
   };
@@ -66,46 +62,19 @@
     return selected.value.some((item) => runKey(item.run) === runKey(run));
   }
 
-  async function toggle(run: SharedLaboratoryRun) {
+  function toggle(run: SharedLaboratoryRun) {
     if (isSelected(run)) {
       selected.value = selected.value.filter((item) => runKey(item.run) !== runKey(run));
       return;
     }
-
     selected.value = [
       ...selected.value,
-      { run, state: 'loading', trees: [], matrices: [], treeMissing: true, distanceMatrixMissing: true },
+      { run, treeMissing: run.TreeMissing, distanceMatrixMissing: run.DistanceMatrixMissing },
     ];
-    try {
-      const results = await $api.labs.requestSharedLaboratoryRunResults(props.orgId, run.LaboratoryId, run.RunId);
-      selected.value = selected.value.map((item) =>
-        runKey(item.run) === runKey(run)
-          ? {
-              run,
-              state: 'loaded',
-              trees: results.Trees.map((file) => ({ relativePath: file.RelativePath, contents: file.Contents })),
-              matrices: results.DistanceMatrices.map((file) => ({
-                relativePath: file.RelativePath,
-                contents: file.Contents,
-              })),
-              treeMissing: results.TreeMissing,
-              distanceMatrixMissing: results.DistanceMatrixMissing,
-            }
-          : item,
-      );
-    } catch (error) {
-      console.error(error);
-      selected.value = selected.value.map((item) =>
-        runKey(item.run) === runKey(run) ? { ...item, state: 'failed' } : item,
-      );
-      useToastStore().error(`Failed to load results for ${run.RunName}.`);
-    }
   }
 
-  function resultLabel(item: SelectedRun, missing: boolean): string {
-    if (item.state === 'loading') return 'Loading';
-    if (item.state === 'failed') return 'Could not load';
-    return missing ? 'Missing' : 'Loaded';
+  function resultLabel(missing: boolean): string {
+    return missing ? 'Missing' : 'Included';
   }
 </script>
 
@@ -125,8 +94,8 @@
           <p class="text-xs text-gray-500">{{ item.run.LaboratoryName }}</p>
         </div>
         <p class="text-sm text-gray-600">
-          Tree: {{ resultLabel(item, item.treeMissing) }}. Distance matrix:
-          {{ resultLabel(item, item.distanceMatrixMissing) }}.
+          Tree: {{ resultLabel(item.treeMissing) }}. Distance matrix:
+          {{ resultLabel(item.distanceMatrixMissing) }}.
         </p>
       </li>
     </ul>

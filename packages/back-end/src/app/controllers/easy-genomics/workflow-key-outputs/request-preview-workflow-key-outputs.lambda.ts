@@ -18,6 +18,7 @@ import { S3Service } from '@BE/services/s3-service';
 import { assertLaboratoryHasS3BucketAccess } from '@BE/utils/laboratory-s3-access-utils';
 import {
   authorizeLaboratoryKeyOutputsAccess,
+  MAX_LISTED_RUN_FILES,
   runKeyOutputsRoot,
   toRunRelativePath,
 } from '@BE/utils/workflow-key-output-utils';
@@ -26,8 +27,6 @@ const laboratoryService = new LaboratoryService();
 const laboratoryRunService = new LaboratoryRunService();
 const s3Service = new S3Service();
 const s3AccessService = new LaboratoryS3AccessService();
-
-const MAX_LISTED_FILES = 25000;
 
 /**
  * POST /easy-genomics/workflow-key-outputs/request-preview-workflow-key-outputs
@@ -56,9 +55,8 @@ export const handler: Handler = async (
 
     await assertLaboratoryHasS3BucketAccess(laboratory, root.bucket, s3AccessService);
 
-    const listed = await s3Service.listAllObjectKeysUnderPrefix(root.bucket, root.prefix);
+    const listed = await s3Service.listAllObjectKeysUnderPrefix(root.bucket, root.prefix, MAX_LISTED_RUN_FILES);
     const allRelativePaths = listed
-      .slice(0, MAX_LISTED_FILES)
       .map((key) => toRunRelativePath(key, root.prefix))
       .filter((path): path is string => !!path);
 

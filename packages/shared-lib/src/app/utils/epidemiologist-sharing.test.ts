@@ -71,4 +71,42 @@ describe('epidemiologist sharing', () => {
       DistanceMatrices: [],
     });
   });
+
+  it('never chooses a csv as the tree, and does not replace an oversized example', () => {
+    const broad = [{ KeyOutputId: 'tree', Label: 'Tree', Pattern: 'results/*', ExamplePath: 'results/core.nwk' }];
+    expect(chooseSharedResultFiles(broad, [{ RelativePath: 'results/patients.csv', Size: 10 }]).Trees).toEqual([]);
+
+    const oversized = [{ KeyOutputId: 'tree', Label: 'Tree', Pattern: 'results/*.nwk', ExamplePath: 'results/core.nwk' }];
+    expect(
+      chooseSharedResultFiles(oversized, [
+        { RelativePath: 'results/core.nwk', Size: SHARED_RESULT_FILE_BYTE_LIMIT + 1 },
+        { RelativePath: 'results/other.nwk', Size: 20 },
+      ]).Trees,
+    ).toEqual([]);
+  });
+
+  it('serves a distance matrix only when its own extension is allow-listed', () => {
+    const outputs = [{ KeyOutputId: 'matrix', Label: 'Distances', Pattern: 'results/*', DistanceMatrix: true }];
+    expect(
+      chooseSharedResultFiles(outputs, [
+        { RelativePath: 'results/patients.fastq.gz', Size: 10 },
+        { RelativePath: 'results/distances.tsv', Size: 12 },
+      ]).DistanceMatrices,
+    ).toEqual([{ KeyOutputId: 'matrix', Label: 'Distances', RelativePath: 'results/distances.tsv' }]);
+  });
+
+  it('leaves later files out once the combined size would pass the response limit', () => {
+    const outputs = [
+      { KeyOutputId: 'a', Label: 'A', Pattern: 'a.nwk' },
+      { KeyOutputId: 'b', Label: 'B', Pattern: 'b.nwk' },
+      { KeyOutputId: 'c', Label: 'C', Pattern: 'c.nwk' },
+    ];
+    const files = [
+      { RelativePath: 'a.nwk', Size: 1_500_000 },
+      { RelativePath: 'b.nwk', Size: 1_500_000 },
+      { RelativePath: 'c.nwk', Size: 1_500_000 },
+    ];
+
+    expect(chooseSharedResultFiles(outputs, files).Trees.map((file) => file.KeyOutputId)).toEqual(['a', 'b']);
+  });
 });

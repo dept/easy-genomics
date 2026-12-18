@@ -1,8 +1,8 @@
 import { buildErrorResponse, buildResponse } from '@easy-genomics/shared-lib/lib/app/utils/common';
-import {
+import HttpError, {
   InvalidRequestError,
   NotFoundError,
-  OrganizationUserNotFoundError,
+  S3BucketAccessDeniedError,
   UnauthorizedAccessError,
 } from '@easy-genomics/shared-lib/lib/app/utils/HttpError';
 import { RequestSharedLaboratoryRunResultsSchema } from '@easy-genomics/shared-lib/src/app/schema/easy-genomics/epidemiologist-sharing';
@@ -11,8 +11,8 @@ import {
   SharedLaboratoryRunResults,
   SharedResultFileChoice,
 } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/epidemiologist-sharing';
+import { Laboratory } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/laboratory';
 import { LaboratoryRun } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/laboratory-run';
-import { OrganizationUser } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/organization-user';
 import { WorkflowKeyOutput } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/workflow-key-outputs';
 import {
   chooseSharedResultFiles,
@@ -28,10 +28,11 @@ import { OrganizationService } from '@BE/services/easy-genomics/organization-ser
 import { OrganizationUserService } from '@BE/services/easy-genomics/organization-user-service';
 import { WorkflowKeyOutputsService } from '@BE/services/easy-genomics/workflow-key-outputs-service';
 import { S3Service } from '@BE/services/s3-service';
-import { validateEpidemiologistAccess } from '@BE/utils/auth-utils';
+import { assertActiveEpidemiologist } from '@BE/utils/epidemiologist-access';
 import { assertLaboratoryHasS3BucketAccess } from '@BE/utils/laboratory-s3-access-utils';
 import { s3BodyToString } from '@BE/utils/s3-object-body';
-import { runKeyOutputsRoot, toRunRelativePath } from '@BE/utils/workflow-key-output-utils';
+import { isWithinRunFolder } from '@BE/utils/s3-uri-utils';
+import { MAX_LISTED_RUN_FILES, sharedRunOutputRoot, toRunRelativePath } from '@BE/utils/workflow-key-output-utils';
 
 const laboratoryService = new LaboratoryService();
 const laboratoryRunService = new LaboratoryRunService();
@@ -40,9 +41,6 @@ const organizationUserService = new OrganizationUserService();
 const workflowKeyOutputsService = new WorkflowKeyOutputsService();
 const s3Service = new S3Service();
 const s3AccessService = new LaboratoryS3AccessService();
-
-/** shortcut: a run folder larger than this is read only in part. Upgrade when the match can be queried. */
-const MAX_LISTED_FILES = 25000;
 
 export const handler: Handler = async (
   event: APIGatewayProxyWithCognitoAuthorizerEvent,
@@ -54,23 +52,7 @@ export const handler: Handler = async (
     if (!parsed.success) throw new InvalidRequestError();
     const request = parsed.data;
 
-    // JWT first, then the live organization flag and membership row, so turning
-    // Reports off or removing the role takes effect before the token refreshes.
-    if (!validateEpidemiologistAccess(event, request.OrganizationId)) {
-      throw new UnauthorizedAccessError();
-    }
-
-    const organization = await organizationService.get(request.OrganizationId);
-    if (organization.ReportsEnabled !== true) {
-      throw new UnauthorizedAccessError();
-    }
-
-    const claims = event.requestContext.authorizer.claims;
-    const userId = claims.UserId || claims['cognito:username'];
-    const membership = await loadMembership(request.OrganizationId, userId);
-    if (membership.Status !== 'Active' || membership.Epidemiologist !== true) {
-      throw new UnauthorizedAccessError();
-    }
+    await assertActiveEpidemiologist(event, request.OrganizationId, organizationService, organizationUserService);
 
     const run = await laboratoryRunService.get(request.LaboratoryId, request.RunId);
     if (run.OrganizationId !== request.OrganizationId) {
@@ -101,17 +83,17 @@ export const handler: Handler = async (
 };
 
 async function readSharedFiles(
-  laboratory: { LaboratoryId: string; EnableNewBucketsByDefault?: boolean; S3Bucket?: string },
+  laboratory: Laboratory,
   run: LaboratoryRun,
   outputs: WorkflowKeyOutput[],
 ): Promise<Pick<SharedLaboratoryRunResults, 'Trees' | 'DistanceMatrices' | 'TreeMissing' | 'DistanceMatrixMissing'>> {
   const wantsFile = outputs.some((output) => isTreeKeyOutput(output) || isDistanceMatrixKeyOutput(output));
-  const root = wantsFile ? runKeyOutputsRoot(run) : null;
-  const listed = root ? await listRunFiles(laboratory, root.bucket, root.prefix) : [];
+  const root = wantsFile ? sharedRunOutputRoot(run) : null;
+  const listed = root ? await listRunFiles(laboratory, run.RunId, root.bucket, root.prefix) : [];
   const chosen = chooseSharedResultFiles(outputs, listed);
   const [trees, matrices] = await Promise.all([
-    readChoices(root, chosen.Trees),
-    readChoices(root, chosen.DistanceMatrices),
+    readChoices(laboratory, run, root, chosen.Trees),
+    readChoices(laboratory, run, root, chosen.DistanceMatrices),
   ]);
   return {
     Trees: trees,
@@ -122,39 +104,49 @@ async function readSharedFiles(
 }
 
 async function listRunFiles(
-  laboratory: { LaboratoryId: string; EnableNewBucketsByDefault?: boolean; S3Bucket?: string },
+  laboratory: Laboratory,
+  runId: string,
   bucket: string,
   prefix: string,
 ): Promise<{ RelativePath: string; Size: number }[]> {
-  await assertLaboratoryHasS3BucketAccess(laboratory, bucket, s3AccessService);
-  const objects = (await s3Service.listAllObjectsUnderPrefix(bucket, prefix)).slice(0, MAX_LISTED_FILES);
-  return objects.flatMap((object) => {
-    const relativePath = toRunRelativePath(object.Key, prefix);
-    if (!relativePath) return [];
-    return [{ RelativePath: relativePath, Size: object.Size ?? 0 }];
-  });
+  try {
+    await assertLaboratoryHasS3BucketAccess(laboratory, bucket, s3AccessService);
+    const objects = await s3Service.listAllObjectsUnderPrefix(bucket, prefix, MAX_LISTED_RUN_FILES);
+    return objects.flatMap((object) => {
+      const relativePath = toRunRelativePath(object.Key, prefix);
+      if (!relativePath || !isWithinRunFolder(`${prefix}${relativePath}`, laboratory, runId)) return [];
+      return [{ RelativePath: relativePath, Size: object.Size ?? 0 }];
+    });
+  } catch (err) {
+    throw classifyResultReadError(err);
+  }
 }
 
 async function readChoices(
+  laboratory: Laboratory,
+  run: LaboratoryRun,
   root: { bucket: string; prefix: string } | null,
   choices: SharedResultFileChoice[],
 ): Promise<SharedLaboratoryRunResultFile[]> {
   if (!root || choices.length === 0) return [];
   const files: SharedLaboratoryRunResultFile[] = [];
   for (const choice of choices) {
-    const object = await s3Service.getObject({ Bucket: root.bucket, Key: `${root.prefix}${choice.RelativePath}` });
-    files.push({ ...choice, Contents: await s3BodyToString(object.Body) });
+    const key = `${root.prefix}${choice.RelativePath}`;
+    if (!isWithinRunFolder(key, laboratory, run.RunId)) continue;
+    try {
+      const object = await s3Service.getObject({ Bucket: root.bucket, Key: key });
+      files.push({ ...choice, Contents: await s3BodyToString(object.Body) });
+    } catch (err) {
+      throw classifyResultReadError(err);
+    }
   }
   return files;
 }
 
-async function loadMembership(organizationId: string, userId: string): Promise<OrganizationUser> {
-  try {
-    return await organizationUserService.get(organizationId, userId);
-  } catch (err) {
-    if (err instanceof OrganizationUserNotFoundError) {
-      throw new UnauthorizedAccessError();
-    }
-    throw err;
-  }
+function classifyResultReadError(err: unknown): Error {
+  if (err instanceof HttpError) return err;
+  const name = err instanceof Error ? err.name : '';
+  if (name === 'AccessDenied') return new S3BucketAccessDeniedError();
+  // shortcut: other S3 failures have no code of their own. Upgrade when storage errors do.
+  return new NotFoundError('Result file not found');
 }
