@@ -9,10 +9,16 @@ export type ParsedCaseLineList = {
 
 const EXCEL_MESSAGE = 'Excel workbooks are not supported yet. Save the line list as a CSV file.';
 
-/**
- * Reads a case line list in the browser. The text never leaves this function's return value.
- * The first row is the header. Later steps show only columns given a use.
- */
+/** UTF-8 first. Excel's plain "CSV" save on Windows is windows-1252, which is not valid UTF-8. */
+export function decodeCaseLineListBytes(bytes: Uint8Array): string {
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    return new TextDecoder('windows-1252').decode(bytes);
+  }
+}
+
+/** Reads a CSV case line list. The first row is the header. */
 export function parseCaseLineList(filename: string, text: string): ParsedCaseLineList | { error: string } {
   const lower = filename.toLowerCase();
   if (lower.endsWith('.xlsx') || lower.endsWith('.xls')) {
@@ -51,7 +57,39 @@ export function parseCaseLineList(filename: string, text: string): ParsedCaseLin
 
 /** Columns the epidemiologist chose to keep. Unmapped columns are omitted. */
 export function columnsKeptForLater(headers: string[], uses: Partial<Record<string, ColumnUse>>): string[] {
-  return headers.filter((header) => uses[header] !== undefined);
+  return headers.filter((header) => Object.hasOwn(uses, header));
+}
+
+/** Rows a later step reads. Only mapped columns are copied. */
+export function rowsKeptForLater(
+  headers: string[],
+  rows: string[][],
+  uses: Partial<Record<string, ColumnUse>>,
+): { headers: string[]; rows: string[][] } {
+  const keptHeaders = columnsKeptForLater(headers, uses);
+  const indexes = keptHeaders.map((header) => headers.indexOf(header));
+  return {
+    headers: keptHeaders,
+    rows: rows.map((row) => indexes.map((index) => row[index] ?? '')),
+  };
+}
+
+/** One Case ID and one Lab sample ID. Any other column may be kept. */
+export function assignColumnUse(
+  uses: Partial<Record<string, ColumnUse>>,
+  header: string,
+  role: string,
+): Partial<Record<string, ColumnUse>> {
+  const next: Partial<Record<string, ColumnUse>> = {};
+  const exclusive = role === 'caseId' || role === 'labSampleId';
+  for (const key of Object.keys(uses)) {
+    if (key === header) continue;
+    if (exclusive && uses[key] === role) continue;
+    const current = uses[key];
+    if (current !== undefined) next[key] = current;
+  }
+  if (role === 'caseId' || role === 'labSampleId' || role === 'keep') next[header] = role;
+  return next;
 }
 
 function trimRow(row: string[]): string[] {
