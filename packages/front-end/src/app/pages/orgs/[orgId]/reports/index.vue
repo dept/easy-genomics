@@ -30,5 +30,8 @@
     description="Only trees and distance matrices come across. Raw reads, logs, and workflow settings stay in the lab."
     :show-back="false"
   />
-  <EGSharedLaboratoryRuns v-if="allowed" class="mt-6" :org-id="orgId" />
+  <template v-if="allowed">
+    <EGReportProjects class="mt-6" :org-id="orgId" />
+    <EGSharedLaboratoryRuns class="mt-10" :org-id="orgId" />
+  </template>
 </template>
