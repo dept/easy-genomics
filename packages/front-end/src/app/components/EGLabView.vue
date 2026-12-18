@@ -195,6 +195,7 @@
       dataCollections: "Your lab's samples, grouped into collections ready to run.",
       storage: 'What this lab is keeping in its bucket, grouped by run.',
       users: 'Who has access to this lab, and what each person can do.',
+      sharing: 'Choose which completed runs epidemiologists in this organization can see.',
       details: 'Lab-wide settings for everyone, plus your own notifications.',
     };
     return descriptions[activeTabKey.value] || '';
@@ -212,6 +213,7 @@
       omicsWorkflows: ['healthomics workflows'],
       storage: ['storage'],
       users: ['users', 'lab users'],
+      sharing: ['sharing'],
       details: ['settings'],
     };
 
@@ -1452,6 +1454,17 @@
     </section>
   </div>
 
+  <div
+    v-if="activeTabKey === 'sharing'"
+    role="tabpanel"
+    id="panel-sharing"
+    aria-labelledby="tab-sharing"
+    tabindex="0"
+    class="outline-none focus:outline-none"
+  >
+    <EGLaboratoryEpidemiologistSharing :lab-id="props.labId" :runs="runsTableItems" />
+  </div>
+
   <!-- Lab Details: outline suppressed on programmatic focus from sidebar tab click (see dashboard tab comment). -->
   <div
     v-if="activeTabKey === 'details'"
@@ -1461,7 +1474,6 @@
     tabindex="0"
     class="outline-none focus:outline-none"
   >
-    <EGLaboratoryEpidemiologistSharing :lab-id="props.labId" :runs="runsTableItems" />
     <EGFormLabDetails @updated="handleDetailsUpdated" />
   </div>
 

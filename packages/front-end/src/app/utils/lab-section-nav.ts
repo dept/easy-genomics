@@ -12,6 +12,7 @@ export function labSectionNavItems(opts: {
   omicsAvailable: boolean;
   showStorage: boolean;
   showSettings: boolean;
+  showSharing: boolean;
 }): LabSectionNavItem[] {
   const items: LabSectionNavItem[] = [];
 
@@ -41,6 +42,9 @@ export function labSectionNavItems(opts: {
   });
   if (opts.showStorage) {
     items.push({ key: 'storage', label: 'Storage', icon: 'i-heroicons-circle-stack' });
+  }
+  if (opts.showSharing) {
+    items.push({ key: 'sharing', label: 'Sharing', icon: 'i-heroicons-share' });
   }
   if (opts.showSettings) {
     items.push({ key: 'details', label: 'Settings', icon: 'i-heroicons-cog-6-tooth' });

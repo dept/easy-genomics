@@ -35,6 +35,10 @@
   const keyOutputsStore = useWorkflowKeyOutputsStore();
   const uiStore = useUiStore();
   const toast = useToastStore();
+  const userStore = useUserStore();
+  const canMarkDistanceMatrix = computed(
+    () => userStore.isSuperuser || userStore.isOrgAdmin() || userStore.isLabManager(props.labId),
+  );
 
   const selectedRunId = ref('');
   const draft = ref<PreviewWorkflowKeyOutput[]>([]);
@@ -90,6 +94,7 @@
         Description: item.Description?.trim() ?? '',
         Pattern: item.Pattern.trim(),
         ExamplePath: item.ExamplePath ?? '',
+        DistanceMatrix: item.DistanceMatrix === true,
       })),
     );
   }
@@ -150,7 +155,12 @@
     isPreviewing.value = true;
     try {
       const scored = await keyOutputsStore.preview(props.labId, selectedRun.value.RunId, { KeyOutputs: nextDraft });
-      draft.value = scored ?? nextDraft.map((item) => ({ ...item, MatchCount: item.MatchCount ?? 0 }));
+      const flagged = new Map(nextDraft.map((item) => [item.Pattern, item.DistanceMatrix]));
+      draft.value = (scored ?? nextDraft).map((item) => ({
+        ...item,
+        MatchCount: item.MatchCount ?? 0,
+        DistanceMatrix: flagged.get(item.Pattern),
+      }));
       syncJsonFromDraft();
     } finally {
       isPreviewing.value = false;
@@ -207,6 +217,7 @@
       Label: item.Label,
       Pattern: item.Pattern,
       ExamplePath: item.ExamplePath,
+      DistanceMatrix: item.DistanceMatrix,
       MatchCount: 0,
     }));
     void scoreDraft(nextDraft);
@@ -453,7 +464,7 @@
                       <p class="text-alert-success-text mt-2 text-xs font-medium">
                         {{ isPreviewing ? 'Matching files…' : matchCountLabel(item.MatchCount) }}
                       </p>
-                      <label class="mt-2 flex items-center gap-2 text-xs">
+                      <label v-if="canMarkDistanceMatrix" class="mt-2 flex items-center gap-2 text-xs">
                         <input
                           type="checkbox"
                           :checked="item.DistanceMatrix === true"

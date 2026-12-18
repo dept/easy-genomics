@@ -2,9 +2,10 @@ import { InvalidRequestError } from '@easy-genomics/shared-lib/lib/app/utils/Htt
 import { RunExportDestination } from '@easy-genomics/shared-lib/src/app/schema/easy-genomics/laboratory-run/request-run-export-job';
 import { Laboratory } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/laboratory';
 import { LaboratoryRun } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/laboratory-run';
+import { isCompletedRunStatus } from '@easy-genomics/shared-lib/src/app/utils/epidemiologist-sharing';
 import { laboratoryPrefix, normalizeS3Prefix, parseS3ObjectUri } from '@BE/utils/s3-uri-utils';
 
-export const COMPLETED_RUN_STATUSES = new Set(['SUCCEEDED', 'COMPLETED']);
+export { isCompletedRunStatus };
 export const RUN_EXPORT_ZIP_SIZE_LIMIT_BYTES = 5 * 1024 * 1024 * 1024; // 5GB
 export const RUN_EXPORT_JOBS_PREFIX = '.exports/jobs';
 export const RUN_EXPORT_ARCHIVES_PREFIX = '.exports/archives';
@@ -79,10 +80,6 @@ export type RemainingTimeFn = () => number;
 
 export function uniqueRunIds(runIds: string[]): string[] {
   return [...new Set(runIds)];
-}
-
-export function isCompletedRunStatus(status: string | undefined): boolean {
-  return !!status && COMPLETED_RUN_STATUSES.has(status);
 }
 
 export function assertCompletedRun(run: LaboratoryRun): void {

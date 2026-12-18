@@ -29,7 +29,9 @@ describe('edit-laboratory-epidemiologist-sharing.lambda', () => {
   beforeEach(() => {
     organizationService.get = jest.fn().mockResolvedValue({ OrganizationId: ORG_ID, ReportsEnabled: true }) as never;
     laboratoryService.get = jest.fn().mockResolvedValue(existing) as never;
-    laboratoryService.update = jest.fn().mockImplementation(async (laboratory: { EpidemiologistSharing: unknown }) => laboratory) as never;
+    laboratoryService.updateEpidemiologistSharing = jest
+      .fn()
+      .mockImplementation(async (laboratory: object, sharing: unknown) => ({ ...laboratory, EpidemiologistSharing: sharing })) as never;
     (validateLaboratoryManagerAccess as jest.Mock).mockReset();
   });
 
@@ -55,7 +57,8 @@ describe('edit-laboratory-epidemiologist-sharing.lambda', () => {
     const result = await handler(event(body), context, () => undefined);
 
     expect(result?.statusCode).toBe(403);
-    expect(laboratoryService.update).not.toHaveBeenCalled();
+    expect(validateLaboratoryManagerAccess).toHaveBeenCalledWith(expect.anything(), ORG_ID, LAB_ID);
+    expect(laboratoryService.updateEpidemiologistSharing).not.toHaveBeenCalled();
   });
 
   it('rejects the edit when Reports is off and leaves the grants stored', async () => {
@@ -65,7 +68,9 @@ describe('edit-laboratory-epidemiologist-sharing.lambda', () => {
     const result = await handler(event(body), context, () => undefined);
 
     expect(result?.statusCode).toBe(403);
-    expect(laboratoryService.update).not.toHaveBeenCalled();
+    expect(organizationService.get).toHaveBeenCalledWith(ORG_ID);
+    expect(laboratoryService.get).not.toHaveBeenCalled();
+    expect(laboratoryService.updateEpidemiologistSharing).not.toHaveBeenCalled();
   });
 
   it('saves the three grants and drops duplicate ids', async () => {
@@ -79,12 +84,11 @@ describe('edit-laboratory-epidemiologist-sharing.lambda', () => {
       WorkflowIds: ['wf-1'],
       RunIds: [RUN_ID],
     });
-    expect(laboratoryService.update).toHaveBeenCalledWith(
-      expect.objectContaining({
-        Name: 'Lab',
-        EpidemiologistSharing: { ShareCompletedRuns: false, WorkflowIds: ['wf-1'], RunIds: [RUN_ID] },
-      }),
+    expect(laboratoryService.get).toHaveBeenCalledWith(ORG_ID, LAB_ID);
+    expect(laboratoryService.updateEpidemiologistSharing).toHaveBeenCalledWith(
       existing,
+      { ShareCompletedRuns: false, WorkflowIds: ['wf-1'], RunIds: [RUN_ID] },
+      'manager-1',
     );
   });
 });
