@@ -22,7 +22,8 @@ describe('list-laboratory-users.lambda', () => {
       requestContext: {
         authorizer: {
           claims: {
-            email: 'admin@example.com',
+            'email': 'admin@example.com',
+            'cognito:groups': 'SystemAdmin',
           },
         },
       },
@@ -108,6 +109,34 @@ describe('list-laboratory-users.lambda', () => {
     );
 
     expect(result.statusCode).toBe(400);
+  });
+
+  it('returns 403 to an organization member outside the lab', async () => {
+    (mockLabUserService.prototype.queryByLaboratoryId as jest.Mock).mockResolvedValue([
+      { OrganizationId: 'org-1', LaboratoryId: 'lab-1', UserId: 'user-1', LabManager: true, LabTechnician: false },
+    ]);
+
+    const technicianOfAnotherLab = {
+      requestContext: {
+        authorizer: {
+          claims: {
+            email: 'technician@example.com',
+            OrganizationAccess: JSON.stringify({
+              'org-1': { Status: 'Active', LaboratoryAccess: { 'lab-2': { Status: 'Active', LabTechnician: true } } },
+            }),
+          },
+        },
+      },
+    };
+
+    const result = await handler(
+      createEvent({ laboratoryId: 'lab-1' }, technicianOfAnotherLab as any),
+      createContext(),
+      () => {},
+    );
+
+    expect(result.statusCode).toBe(403);
+    expect(JSON.parse(result.body).ErrorCode).toBe('EG-103');
   });
 
   describe('handler failure cases', () => {

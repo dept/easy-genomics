@@ -2,7 +2,7 @@ import { buildErrorResponse, buildResponse } from '@easy-genomics/shared-lib/lib
 import { LaboratoryUser } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/laboratory-user';
 import { APIGatewayProxyResult, APIGatewayProxyWithCognitoAuthorizerEvent, Handler } from 'aws-lambda';
 import { LaboratoryUserService } from '@BE/services/easy-genomics/laboratory-user-service';
-import { listLaboratoryUsers } from '@BE/utils/laboratory-user-access-utils';
+import { listLaboratoryUsersForCaller } from '@BE/utils/laboratory-user-access-utils';
 
 const laboratoryUserService = new LaboratoryUserService();
 
@@ -16,7 +16,8 @@ export const handler: Handler = async (
     const laboratoryId: string | undefined = event.queryStringParameters?.laboratoryId;
     const userId: string | undefined = event.queryStringParameters?.userId;
 
-    const response: LaboratoryUser[] = await listLaboratoryUsers(
+    const response: LaboratoryUser[] = await listLaboratoryUsersForCaller(
+      event,
       { organizationId, laboratoryId, userId },
       laboratoryUserService,
     );
