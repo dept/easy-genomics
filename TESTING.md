@@ -790,3 +790,27 @@ run whose tree is a Newick file inside that run's folder.
       included. The browser does not download the file text.
 - [ ] **Missing tree** — A shared run whose example tree is not in the run folder says the tree is missing. A CSV in
       that folder is not shown as the tree.
+
+---
+
+## Match lab sample IDs to cases (EGV-453)
+
+Check matches runs in the browser. A sample ID from the selected run's tree (or its distance matrix, when the tree has
+no tips) links to a case when it equals that case ID, or otherwise when it equals the whole cell of another mapped
+column. More than one case leaves the isolate unmatched. Undo drops that one link. The line list is not uploaded.
+
+Unit coverage: `case-match.test.ts`. No Playwright case.
+
+### Manual steps
+
+Not yet run. Reports is on, the signed-in person is an active epidemiologist, and a shared run has a Newick tree whose
+tip names are sample IDs.
+
+- [ ] **Same ID** — Map a Case ID column. An isolate whose sample ID equals one case ID appears under Matched, linked
+      by Same ID.
+- [ ] **Other column** — A sample ID that is not a case ID, and equals one whole cell of a mapped column, is matched
+      and the row names that column. A value that only contains the ID is not matched. `S1` does not match `s1`.
+- [ ] **Ambiguous** — A sample ID that equals two cases is listed under Unmatched, with no case, and says more than
+      one case.
+- [ ] **Undo** — Undo moves that isolate to Unmatched and does not add a Match button.
+- [ ] **No upload** — The browser requests the shared tree or matrix only. The line list is not in that request.

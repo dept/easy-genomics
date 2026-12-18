@@ -1,0 +1,230 @@
+import { SharedLaboratoryRunResults } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/epidemiologist-sharing';
+import { parseDelimitedText } from '@easy-genomics/shared-lib/src/app/utils/delimited-text';
+import { ColumnUse, KeptCaseColumns } from '@FE/utils/case-line-list';
+
+export type ReportIsolate = {
+  key: string;
+  runName: string;
+  sampleId: string;
+};
+
+export type ReviewedIsolate = {
+  isolate: ReportIsolate;
+  /** Set when exactly one case matched. Absent means the isolate stays in the report with no case. */
+  link?: { caseId: string; reason: string };
+  /** More than one case matched. The link is left unset. */
+  ambiguous: boolean;
+};
+
+/** Leaf names, in order. Internal node labels and branch lengths are not sample IDs. */
+export function newickLeafNames(input: string): string[] {
+  const text = input.trim();
+  if (!text) return [];
+  let index = 0;
+  const leaves: string[] = [];
+
+  function skip() {
+    while (index < text.length) {
+      const char = text[index];
+      if (char !== undefined && /\s/.test(char)) {
+        index += 1;
+        continue;
+      }
+      if (char !== '[') break;
+      const close = text.indexOf(']', index + 1);
+      index = close === -1 ? text.length : close + 1;
+    }
+  }
+
+  function readName(): string {
+    skip();
+    const quote = text[index];
+    if (quote === "'" || quote === '"') {
+      index += 1;
+      let name = '';
+      while (index < text.length) {
+        if (text[index] === quote && text[index + 1] === quote) {
+          name += quote;
+          index += 2;
+          continue;
+        }
+        if (text[index] === quote) {
+          index += 1;
+          break;
+        }
+        name += text[index];
+        index += 1;
+      }
+      return name;
+    }
+    let name = '';
+    while (index < text.length && !/[(),;:\s[]/.test(text[index] ?? '')) name += text[index++];
+    return name;
+  }
+
+  function readLength() {
+    skip();
+    if (text[index] !== ':') return;
+    index += 1;
+    while (index < text.length && !/[(),;[]/.test(text[index] ?? '')) index += 1;
+  }
+
+  function subtree() {
+    skip();
+    if (text[index] === '(') {
+      index += 1;
+      subtree();
+      skip();
+      while (text[index] === ',') {
+        index += 1;
+        subtree();
+        skip();
+      }
+      if (text[index] === ')') index += 1;
+      readName();
+      readLength();
+      return;
+    }
+    const name = readName().trim();
+    if (name) leaves.push(name);
+    readLength();
+  }
+
+  subtree();
+  return leaves;
+}
+
+/**
+ * Row labels from a distance matrix.
+ * shortcut: phylip is read as a non-interleaved name column. Upgrade when a matrix is interleaved.
+ */
+export function matrixSampleIds(filename: string, text: string): string[] {
+  const lines = text
+    .replace(/^\uFEFF/, '')
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line !== '');
+  if (lines.length === 0) return [];
+  const lower = filename.toLowerCase();
+  const counted = /^\d+$/.test(lines[0] ?? '');
+  const phylip = lower.endsWith('.phylip') || lower.endsWith('.phy') || (lower.endsWith('.txt') && counted);
+  if (phylip) {
+    const count = counted ? Number(lines[0]) : lines.length;
+    const body = counted ? lines.slice(1) : lines;
+    return body
+      .slice(0, count)
+      .map((line) => line.split(/\s+/)[0] ?? '')
+      .map((id) => id.trim())
+      .filter((id) => id !== '');
+  }
+
+  const delimiter = matrixDelimiter(filename, text);
+  const table = parseDelimitedText(text.replace(/^\uFEFF/, ''), delimiter).filter((row) =>
+    row.some((value) => value.trim() !== ''),
+  );
+  const data = table[0]?.[0]?.trim() === '' ? table.slice(1) : table;
+  return data.map((row) => (row[0] ?? '').trim()).filter((id) => id !== '');
+}
+
+function matrixDelimiter(filename: string, text: string): string {
+  const lower = filename.toLowerCase();
+  if (lower.endsWith('.csv')) return ',';
+  if (lower.endsWith('.tsv') || lower.endsWith('.tab')) return '\t';
+  const first = text.split(/\r?\n/, 1)[0] ?? '';
+  const tabs = first.split('\t').length;
+  const commas = first.split(',').length;
+  return tabs > commas ? '\t' : ',';
+}
+
+/** Tree tips first. A matrix is used when the tree has no leaf names. */
+export function sampleIdsFromSharedResults(results: SharedLaboratoryRunResults): string[] {
+  const ids: string[] = [];
+  const seen = new Set<string>();
+  const add = (name: string) => {
+    const sampleId = name.trim();
+    if (!sampleId || seen.has(sampleId)) return;
+    seen.add(sampleId);
+    ids.push(sampleId);
+  };
+  for (const tree of results.Trees) {
+    for (const name of newickLeafNames(tree.Contents)) add(name);
+  }
+  if (ids.length === 0) {
+    for (const matrix of results.DistanceMatrices) {
+      for (const name of matrixSampleIds(matrix.RelativePath, matrix.Contents)) add(name);
+    }
+  }
+  return ids;
+}
+
+function isolateKey(runId: string, sampleId: string): string {
+  return `${runId}\n${sampleId}`;
+}
+
+/**
+ * Same ID wins. A single same-ID match is kept even if another row repeats the ID in a different column.
+ * More than one case in the rule that applies leaves the isolate unmatched.
+ */
+export function matchSampleIds(
+  isolates: { runId: string; runName: string; sampleId: string }[],
+  lineList: KeptCaseColumns,
+  undoneKeys: readonly string[],
+): ReviewedIsolate[] {
+  const undone = new Set(undoneKeys);
+  const caseHeader = lineList.headers.find((header) => columnUse(lineList.uses, header) === 'caseId');
+  const otherHeaders = lineList.headers.filter((header) => {
+    const use = columnUse(lineList.uses, header);
+    return use !== undefined && use !== 'caseId';
+  });
+  const caseIndex = caseHeader === undefined ? -1 : lineList.headers.indexOf(caseHeader);
+
+  return isolates.map((isolate) => {
+    const sampleId = isolate.sampleId.trim();
+    const reviewed: ReviewedIsolate = {
+      isolate: { key: isolateKey(isolate.runId, sampleId), runName: isolate.runName, sampleId },
+      ambiguous: false,
+    };
+    if (undone.has(reviewed.isolate.key) || sampleId === '') return reviewed;
+
+    const sameIdRows = lineList.rows.filter((row) => cell(row, caseIndex) === sampleId);
+    if (sameIdRows.length > 1) {
+      reviewed.ambiguous = true;
+      return reviewed;
+    }
+    if (sameIdRows.length === 1) {
+      reviewed.link = { caseId: sampleId, reason: 'Same ID' };
+      return reviewed;
+    }
+
+    const columnHits: { row: string[]; header: string }[] = [];
+    for (const row of lineList.rows) {
+      for (const header of otherHeaders) {
+        const value = cell(row, lineList.headers.indexOf(header));
+        if (value !== '' && value === sampleId) {
+          columnHits.push({ row, header });
+          break;
+        }
+      }
+    }
+    const distinctRows = new Set(columnHits.map((hit) => hit.row));
+    if (distinctRows.size > 1) {
+      reviewed.ambiguous = true;
+      return reviewed;
+    }
+    const hit = columnHits[0];
+    if (distinctRows.size === 1 && hit) {
+      reviewed.link = { caseId: cell(hit.row, caseIndex), reason: hit.header };
+    }
+    return reviewed;
+  });
+}
+
+function columnUse(uses: Partial<Record<string, ColumnUse>>, header: string): ColumnUse | undefined {
+  if (!Object.hasOwn(uses, header)) return undefined;
+  return uses[header];
+}
+
+function cell(row: string[], index: number): string {
+  if (index < 0) return '';
+  return (row[index] ?? '').trim();
+}
