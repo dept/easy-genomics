@@ -16,17 +16,12 @@ export type ReviewedIsolate = {
   ambiguous: boolean;
 };
 
-export type NewickNode = {
-  name: string;
-  length: number;
-  children: NewickNode[];
-};
-
-/** One tree. Internal names stay on their node and are not leaves. */
-export function parseNewick(input: string): NewickNode | null {
+/** Leaf names, in order. Internal node labels and branch lengths are not sample IDs. */
+export function newickLeafNames(input: string): string[] {
   const text = input.trim();
-  if (!text) return null;
+  if (!text) return [];
   let index = 0;
+  const leaves: string[] = [];
 
   function skip() {
     while (index < text.length) {
@@ -67,50 +62,36 @@ export function parseNewick(input: string): NewickNode | null {
     return name;
   }
 
-  function readLength(): number {
+  function readLength() {
     skip();
-    if (text[index] !== ':') return 0;
+    if (text[index] !== ':') return;
     index += 1;
-    const start = index;
     while (index < text.length && !/[(),;[]/.test(text[index] ?? '')) index += 1;
-    const value = Number(text.slice(start, index));
-    return Number.isFinite(value) ? value : 0;
   }
 
-  function subtree(): NewickNode {
+  function subtree() {
     skip();
     if (text[index] === '(') {
       index += 1;
-      const children = [subtree()];
+      subtree();
       skip();
       while (text[index] === ',') {
         index += 1;
-        children.push(subtree());
+        subtree();
         skip();
       }
       if (text[index] === ')') index += 1;
-      return { name: readName().trim(), length: readLength(), children };
-    }
-    return { name: readName().trim(), length: readLength(), children: [] };
-  }
-
-  return subtree();
-}
-
-/** Leaf names, in order. Internal node labels and branch lengths are not sample IDs. */
-export function newickLeafNames(input: string): string[] {
-  const root = parseNewick(input);
-  if (!root) return [];
-  const names: string[] = [];
-  const walk = (node: NewickNode) => {
-    if (node.children.length === 0) {
-      if (node.name) names.push(node.name);
+      readName();
+      readLength();
       return;
     }
-    node.children.forEach(walk);
-  };
-  walk(root);
-  return names;
+    const name = readName().trim();
+    if (name) leaves.push(name);
+    readLength();
+  }
+
+  subtree();
+  return leaves;
 }
 
 /**
@@ -176,7 +157,7 @@ export function sampleIdsFromSharedResults(results: SharedLaboratoryRunResults):
   return ids;
 }
 
-export function isolateKey(runId: string, sampleId: string): string {
+function isolateKey(runId: string, sampleId: string): string {
   return `${runId}\n${sampleId}`;
 }
 
