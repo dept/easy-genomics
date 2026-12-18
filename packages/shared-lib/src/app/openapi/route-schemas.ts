@@ -69,6 +69,7 @@ import {
 } from '../schema/easy-genomics/organization-email-branding';
 import {
   AddOrganizationUserSchema,
+  EditOrganizationEpidemiologistSchema,
   EditOrganizationUserSchema,
   RemoveOrganizationUserSchema,
   RequestOrganizationUserSchema,
@@ -126,6 +127,9 @@ export const ROUTE_SCHEMAS: Record<string, RouteSchema> = {
   'GET /easy-genomics/organization/read-organization/{id}': {
     response: 'Organization',
   },
+  'GET /easy-genomics/organization/read-organization-reports/{id}': {
+    response: 'OrganizationReportsAccess',
+  },
   'PUT /easy-genomics/organization/update-organization/{id}': {
     request: UpdateOrganizationSchema,
     response: 'Organization',
@@ -158,6 +162,9 @@ export const ROUTE_SCHEMAS: Record<string, RouteSchema> = {
   'POST /easy-genomics/organization/user/edit-organization-user': {
     request: EditOrganizationUserSchema,
     response: 'OrganizationUser',
+  },
+  'POST /easy-genomics/organization/user/edit-organization-epidemiologist': {
+    request: EditOrganizationEpidemiologistSchema,
   },
   'GET /easy-genomics/organization/user/list-organization-users': {
     response: 'OrganizationUser',

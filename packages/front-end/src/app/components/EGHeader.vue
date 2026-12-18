@@ -30,7 +30,8 @@
     return typeof value === 'string' && value.length > 0 ? value : null;
   }
 
-  const inOrgSettings = computed<boolean>(() => $route.path.startsWith(`${orgsPath}/`));
+  const inReports = computed<boolean>(() => /\/orgs\/[^/]+\/reports\/?$/.test($route.path));
+  const inOrgSettings = computed<boolean>(() => $route.path.startsWith(`${orgsPath}/`) && !inReports.value);
 
   const chipOrgName = computed<string | null>(() => {
     const orgId = (inOrgSettings.value ? routeParam('orgId') : null) ?? userStore.currentOrgId;
@@ -43,13 +44,32 @@
   });
 
   const chip = computed(() =>
-    contextChipText({ orgName: chipOrgName.value, labName: chipLabName.value, inOrgSettings: inOrgSettings.value }),
+    contextChipText({
+      orgName: chipOrgName.value,
+      labName: chipLabName.value,
+      inOrgSettings: inOrgSettings.value,
+      inReports: inReports.value,
+    }),
   );
 
+  const reportsOrgId = computed<string | null>(() => userStore.currentOrgId);
+  const showReports = computed<boolean>(() => {
+    const orgId = reportsOrgId.value;
+    if (!orgId || !userStore.isEpidemiologistForOrg(orgId)) return false;
+    const org = orgsStore.orgs[orgId];
+    return !org || org.ReportsEnabled === true;
+  });
+  const canManageEpidemiologists = computed<boolean>(() => {
+    const orgId = userStore.currentOrgId;
+    return !!orgId && userStore.canManageEpidemiologists(orgId);
+  });
+
   const chipAriaLabel = computed<string>(() => {
-    const where = inOrgSettings.value
-      ? `Organization settings for ${chipOrgName.value ?? 'your organization'}`
-      : `Working in ${[chipLabName.value, chipOrgName.value].filter(Boolean).join(', ')}`;
+    const where = inReports.value
+      ? `Reports for ${chipOrgName.value ?? 'your organization'}`
+      : inOrgSettings.value
+        ? `Organization settings for ${chipOrgName.value ?? 'your organization'}`
+        : `Working in ${[chipLabName.value, chipOrgName.value].filter(Boolean).join(', ')}`;
     return `${where}. Switch organization or lab`;
   });
 
@@ -176,6 +196,13 @@
     $router.push(orgsAndLabsRow.value.to);
   }
 
+  function goToEpidemiologists(): void {
+    closeAccountMenu();
+    const orgId = userStore.currentOrgId;
+    if (!orgId) return;
+    $router.push(`/orgs/${orgId}?tab=epidemiologists`);
+  }
+
   function onSignOut(): void {
     closeAccountMenu();
     signOutAndRedirect();
@@ -235,6 +262,17 @@
             >
               Organizations
             </ULink>
+            <ULink
+              v-if="showReports"
+              :to="`/orgs/${reportsOrgId}/reports`"
+              :aria-current="inReports ? 'page' : undefined"
+              inactive-class="text-body"
+              active-class="text-primary-dark bg-primary-muted"
+              :class="inReports ? 'text-primary-dark bg-primary-muted' : ''"
+              class="ULink text-body focus-visible:outline-primary-500 flex h-[30px] shrink-0 items-center justify-center whitespace-nowrap rounded-xl px-3 py-1 font-serif text-sm tracking-normal focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 md:px-4"
+            >
+              Reports
+            </ULink>
           </nav>
 
           <div ref="accountMenuRoot" class="relative shrink-0" @focusout="onAccountMenuFocusOut">
@@ -288,6 +326,20 @@
                   aria-hidden="true"
                 />
                 Your profile
+              </button>
+
+              <button
+                v-if="canManageEpidemiologists"
+                type="button"
+                class="text-body hover:bg-primary-muted hover:text-primary-dark focus-visible:bg-primary-muted focus-visible:text-primary-dark group mx-2 flex min-h-11 w-[calc(100%-1rem)] items-center gap-3 rounded-lg px-3 text-left text-sm font-medium focus-visible:outline-none"
+                @click="goToEpidemiologists"
+              >
+                <UIcon
+                  name="i-heroicons-document-chart-bar"
+                  class="text-muted group-hover:text-primary group-focus-visible:text-primary h-[18px] w-[18px]"
+                  aria-hidden="true"
+                />
+                Epidemiologists
               </button>
 
               <button

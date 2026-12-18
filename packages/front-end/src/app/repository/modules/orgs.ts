@@ -1,9 +1,14 @@
 import { UpdateOrganizationSchema } from '@easy-genomics/shared-lib/src/app/schema/easy-genomics/organization';
 import {
+  EditOrganizationEpidemiologistSchema,
   EditOrganizationUserSchema,
   RemoveOrganizationUserSchema,
 } from '@easy-genomics/shared-lib/src/app/schema/easy-genomics/organization-user';
-import { CreateOrganization, Organization } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/organization';
+import {
+  CreateOrganization,
+  Organization,
+  OrganizationReportsAccess,
+} from '@easy-genomics/shared-lib/src/app/types/easy-genomics/organization';
 import { OrganizationUserDetails } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/organization-user-details';
 import HttpFactory from '@FE/repository/factory';
 import { DeletedResponse } from '@FE/types/api';
@@ -88,6 +93,48 @@ class OrgsModule extends HttpFactory {
 
     if (!res) {
       throw new Error("Failed to update user's Org Admin access");
+    }
+
+    return res;
+  }
+
+  async editEpidemiologist(
+    orgId: string,
+    epidemiologist: boolean,
+    user: { userId?: string; email?: string },
+  ): Promise<void> {
+    const input = {
+      OrganizationId: orgId,
+      Epidemiologist: epidemiologist,
+      ...(user.userId ? { UserId: user.userId } : {}),
+      ...(user.email ? { Email: user.email } : {}),
+    };
+
+    try {
+      EditOrganizationEpidemiologistSchema.parse(input);
+    } catch (error) {
+      throw new Error('Invalid request data. Please check your input and try again.');
+    }
+
+    const res = await this.call<{ Status: string }>(
+      'POST',
+      '/organization/user/edit-organization-epidemiologist',
+      input,
+    );
+
+    if (!res) {
+      throw new Error('Failed to update epidemiologist access');
+    }
+  }
+
+  async readReports(orgId: string): Promise<OrganizationReportsAccess> {
+    const res = await this.call<OrganizationReportsAccess>(
+      'GET',
+      `/organization/read-organization-reports/${orgId}`,
+    );
+
+    if (!res) {
+      throw new Error('Failed to open Reports');
     }
 
     return res;

@@ -6,6 +6,7 @@ export const OrganizationUserSchema = z
     UserId: z.string().uuid(),
     Status: z.enum(['Active', 'Inactive', 'Invited']),
     OrganizationAdmin: z.boolean(),
+    Epidemiologist: z.boolean().optional(),
     CreatedAt: z.string().optional(),
     CreatedBy: z.string().optional(),
     ModifiedAt: z.string().optional(),
@@ -44,3 +45,14 @@ export const RemoveOrganizationUserSchema = z
     UserId: z.string().uuid(),
   })
   .strict();
+
+/** Sets the epidemiologist flag only. Cannot change organization admin or lab roles. */
+export const EditOrganizationEpidemiologistSchema = z
+  .object({
+    OrganizationId: z.string().uuid(),
+    UserId: z.string().uuid().optional(),
+    Email: z.string().email().optional(),
+    Epidemiologist: z.boolean(),
+  })
+  .strict();
+export type EditOrganizationEpidemiologist = z.infer<typeof EditOrganizationEpidemiologistSchema>;

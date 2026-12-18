@@ -3461,6 +3461,8 @@ components:
             - type: string
               enum:
                 - ''
+        ReportsEnabled:
+          type: boolean
       required:
         - Name
       additionalProperties: false
@@ -3483,6 +3485,9 @@ components:
           type: string
         EmailBrandingLogoUrl:
           type: string
+        ReportsEnabled:
+          description: Absent means Reports is off for this organization.
+          type: boolean
         BillingContact:
           type: string
         BillingMethod:
@@ -3498,6 +3503,18 @@ components:
       required:
         - Name
         - OrganizationId
+    OrganizationReportsAccess:
+      description: Returned when an active epidemiologist opens Reports for an organization that has it switched on.
+      type: object
+      properties:
+        OrganizationId:
+          type: string
+        ReportsEnabled:
+          type: boolean
+          const: true
+      required:
+        - OrganizationId
+        - ReportsEnabled
     RequestOrganizationBrandingTestEmailRequest:
       type: object
       properties:
@@ -3624,6 +3641,8 @@ components:
             - type: string
               enum:
                 - ''
+        ReportsEnabled:
+          type: boolean
       required:
         - Name
       additionalProperties: false
@@ -3667,6 +3686,9 @@ components:
           $ref: '#/components/schemas/OrgUserStatus'
         OrganizationAdmin:
           type: boolean
+        Epidemiologist:
+          description: Reports access for this organization. Independent of OrganizationAdmin.
+          type: boolean
         CreatedAt:
           type: string
         CreatedBy:
@@ -3680,6 +3702,24 @@ components:
         - OrganizationId
         - Status
         - UserId
+    EditOrganizationEpidemiologistRequest:
+      type: object
+      properties:
+        OrganizationId:
+          type: string
+          format: uuid
+        UserId:
+          type: string
+          format: uuid
+        Email:
+          type: string
+          format: email
+        Epidemiologist:
+          type: boolean
+      required:
+        - OrganizationId
+        - Epidemiologist
+      additionalProperties: false
     EditOrganizationUserRequest:
       type: object
       properties:
@@ -3724,6 +3764,8 @@ components:
             - Inactive
             - Invited
           type: string
+        Epidemiologist:
+          type: boolean
         UserEmail:
           type: string
         PreferredName:
@@ -11281,6 +11323,33 @@ paths:
           $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/InternalError'
+  /easy-genomics/organization/read-organization-reports/{id}:
+    get:
+      operationId: readOrganizationReports
+      summary: Read Organization Reports
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationReportsAccess'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /easy-genomics/organization/read-organization/{id}:
     get:
       operationId: readOrganization
@@ -11493,6 +11562,32 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/OrganizationUser'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /easy-genomics/organization/user/edit-organization-epidemiologist:
+    post:
+      operationId: editOrganizationEpidemiologist
+      summary: Edit Organization Epidemiologist
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EditOrganizationEpidemiologistRequest'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: {}
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':

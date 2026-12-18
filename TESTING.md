@@ -717,3 +717,31 @@ tab.
 
 Found during this run, not changed here: clicking the preset that is already highlighted after typing a custom pattern
 does nothing, because presets apply only when the selection changes. Choosing a different preset works.
+
+---
+
+## Epidemiologist access and the Reports switch (EGV-448)
+
+An organization admin turns Reports on from organization Settings. Epidemiologists are existing Easy Genomics users,
+added by email on the Epidemiologists tab. Turning the flag off removes the organization membership only when that
+person was an epidemiologist and has no other role. An organization admin, a member with labs, a pending invitee, and a
+deactivated member keep their membership. The Reports switch sends the organization's current Seqera URL, and
+`update-organization` keeps the stored URL when a request omits it.
+
+Unit coverage: `edit-organization-epidemiologist.lambda.test.ts`, `platform-user-service.test.ts` (the token write),
+`update-organization.lambda.test.ts`. No Playwright case. The boxes below are the happy path still to click through.
+
+### Manual steps
+
+Not yet run.
+
+- [ ] **Reports switch** — Organization settings, Settings. Turn Reports on, then off. The organization's Seqera URL on
+      that page is unchanged after each save.
+- [ ] **Add an epidemiologist** — Epidemiologists tab, enter an existing user's email in a different case
+      (`Jane.Doe@lab.org` when the account is `jane.doe@lab.org`). The toggle turns on. An unknown email shows an error
+      and adds nobody.
+- [ ] **Clear the flag** — Turn it off for an epidemiologist who is also an organization admin or a lab member. They
+      stay in the organization. Turn it off for someone who is only an epidemiologist. They leave the organization.
+- [ ] **Not an epidemiologist** — A pending invitee or a deactivated member who is not an epidemiologist stays in the
+      organization if the toggle is switched off.
+- [ ] **Reports nav** — After a token refresh, an active epidemiologist sees Reports only while the switch is on.

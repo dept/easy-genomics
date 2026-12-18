@@ -84,6 +84,25 @@ const useUserStore = defineStore('userStore', {
       (orgId: string, labId: string): boolean =>
         !!state.currentUserPermissions.orgPermissions?.[orgId]?.LaboratoryAccess?.[labId]?.LabManager,
 
+    isAnyLabManagerForOrg:
+      (state: UserStoreState) =>
+      (orgId: string): boolean =>
+        Object.values(state.currentUserPermissions.orgPermissions?.[orgId]?.LaboratoryAccess ?? {}).some(
+          (lab) => lab.Status === 'Active' && lab.LabManager === true,
+        ),
+
+    isEpidemiologistForOrg:
+      (state: UserStoreState) =>
+      (orgId: string): boolean => {
+        const access = state.currentUserPermissions.orgPermissions?.[orgId];
+        return access?.Status === 'Active' && access.Epidemiologist === true;
+      },
+
+    canManageEpidemiologists:
+      (_state: UserStoreState) =>
+      (orgId: string): boolean =>
+        useUserStore().isOrgAdminForOrg(orgId) || useUserStore().isAnyLabManagerForOrg(orgId),
+
     // the functions canManageAnyOrgs and canManageOrg are exceptions to the pattern of `canDoXyz(ForOrg)`
 
     canManageAnyOrgs: (state: UserStoreState) => (): boolean =>

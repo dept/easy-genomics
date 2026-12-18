@@ -14,6 +14,8 @@
     orgId: string;
     superuser?: boolean;
     orgAdmin?: boolean;
+    /** Lab managers who are not organization admins only get the epidemiologist list. */
+    epidemiologistsOnly?: boolean;
   }>();
 
   const { $api } = useNuxtApp();
@@ -64,10 +66,14 @@
 
   const tabItems = computed<{ key: string; label: string; icon: string }[]>(() => {
     const items: { key: string; label: string; icon: string }[] = [];
+    if (props.epidemiologistsOnly) {
+      return [{ key: 'epidemiologists', label: 'Epidemiologists', icon: 'i-heroicons-document-chart-bar' }];
+    }
     if (props.superuser) {
       items.push({ key: 'labs', label: 'All Labs', icon: 'i-heroicons-beaker' });
     }
     items.push({ key: 'users', label: 'All users', icon: 'i-heroicons-users' });
+    items.push({ key: 'epidemiologists', label: 'Epidemiologists', icon: 'i-heroicons-document-chart-bar' });
     if (showWorkflowAccessTab.value) {
       items.push({ key: 'workflow-access', label: 'Workflow access', icon: 'i-heroicons-key' });
     }
@@ -378,8 +384,31 @@
     if (activeTabKey.value === 'details') {
       return org.value.Description || '';
     }
+    if (activeTabKey.value === 'epidemiologists') {
+      return 'People who can open Reports for this organization.';
+    }
     return '';
   });
+
+  const reportsEnabled = computed(() => org.value.ReportsEnabled === true);
+
+  async function toggleReports() {
+    const enabled = !reportsEnabled.value;
+    try {
+      useUiStore().setRequestPending('editOrg');
+      await $api.orgs.update(props.orgId, {
+        Name: org.value.Name,
+        ReportsEnabled: enabled,
+        NextFlowTowerApiBaseUrl: org.value.NextFlowTowerApiBaseUrl,
+      });
+      await fetchOrgData();
+      useToastStore().success(enabled ? 'Reports is on for this organization' : 'Reports is off for this organization');
+    } catch {
+      useToastStore().error(VALIDATION_MESSAGES.network);
+    } finally {
+      useUiStore().setRequestComplete('editOrg');
+    }
+  }
 
   usePageTitle(() => {
     const section = pageTitle.value;
@@ -487,8 +516,12 @@
   <EGSidebarNav
     aria-label="Organization sections"
     variant="dark"
-    callout-title="Admin view"
-    callout-description="You're managing organization-level settings, not a single lab."
+    :callout-title="props.epidemiologistsOnly ? 'Reports access' : 'Admin view'"
+    :callout-description="
+      props.epidemiologistsOnly
+        ? 'Add epidemiologists for this organization. This does not change lab access.'
+        : 'You\'re managing organization-level settings, not a single lab.'
+    "
     :items="tabItems"
     :model-value="tabIndex"
     @update:model-value="handleTabChange"
@@ -504,7 +537,7 @@
     :skeleton-config="{ titleLines: 1, descriptionLines: 1 }"
     show-org-breadcrumb
   >
-    <template v-if="!props.superuser" #orgBreadcrumb>
+    <template v-if="!props.superuser && !props.epidemiologistsOnly" #orgBreadcrumb>
       <EGManagedOrgPicker :org-id="props.orgId" :current-tab="activeTabKey" />
     </template>
     <EGButton
@@ -529,6 +562,22 @@
   <!-- Settings tab -->
   <div v-if="activeTabKey === 'details'" role="tabpanel" id="panel-details" aria-labelledby="tab-details" tabindex="0">
     <h2 class="sr-only">Organization settings</h2>
+    <div
+      v-if="!isFetchingOrg && (props.superuser || props.orgAdmin)"
+      class="border-stroke-light mb-6 flex max-w-xl items-center justify-between gap-4 rounded border bg-white p-4"
+    >
+      <div>
+        <p id="org-reports-switch-label" class="text-sm font-medium">Reports</p>
+        <p class="text-muted text-xs">Lets epidemiologists in this organization open Reports. Off by default.</p>
+      </div>
+      <UToggle
+        id="org-reports-switch"
+        :model-value="reportsEnabled"
+        :disabled="useUiStore().isRequestPending('editOrg')"
+        aria-labelledby="org-reports-switch-label"
+        @change="toggleReports"
+      />
+    </div>
     <EGFormOrgDetails
       v-if="!isFetchingOrg"
       :key="resetFormKey"
@@ -623,6 +672,17 @@
       :heading-id="usageHeadingId"
       :initial-tab="usageSubTab"
     />
+  </div>
+
+  <div
+    v-if="activeTabKey === 'epidemiologists'"
+    role="tabpanel"
+    id="panel-epidemiologists"
+    aria-labelledby="tab-epidemiologists"
+    tabindex="0"
+    class="outline-none focus:outline-none"
+  >
+    <EGOrganizationEpidemiologists :org-id="props.orgId" />
   </div>
 
   <!-- All users tab -->
