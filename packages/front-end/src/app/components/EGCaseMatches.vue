@@ -1,8 +1,5 @@
 <script setup lang="ts">
-  import {
-    SharedLaboratoryRun,
-    SharedLaboratoryRunResults,
-  } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/epidemiologist-sharing';
+  import { SharedLaboratoryRun } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/epidemiologist-sharing';
   import { KeptCaseColumns } from '@FE/utils/case-line-list';
   import { matchSampleIds, ReviewedIsolate, sampleIdsFromSharedResults } from '@FE/utils/case-match';
 
@@ -11,33 +8,22 @@
     lineList: KeptCaseColumns | null;
   }>();
 
-  const emit = defineEmits<{
-    review: [
-      payload: {
-        reviewed: ReviewedIsolate[];
-        resultsByRun: Record<string, SharedLaboratoryRunResults | null>;
-        loading: boolean;
-      },
-    ];
-  }>();
-
   const { $api } = useNuxtApp();
   const loading = ref(false);
   const failedRunKeys = ref<string[]>([]);
   const sampleIds = ref<Record<string, string[]>>({});
-  const resultsByRun = ref<Record<string, SharedLaboratoryRunResults | null>>({});
   const undoneKeys = ref<string[]>([]);
-  const loadedByRun = new Map<string, { ids: string[]; results: SharedLaboratoryRunResults | null }>();
-  const readsInFlight = new Map<string, Promise<{ ids: string[]; results: SharedLaboratoryRunResults | null }>>();
+  const samplesByRun = new Map<string, string[]>();
+  const readsInFlight = new Map<string, Promise<string[]>>();
   let requestId = 0;
 
   function runKey(run: SharedLaboratoryRun): string {
     return `${run.LaboratoryId}:${run.RunId}`;
   }
 
-  function readRun(run: SharedLaboratoryRun): Promise<{ ids: string[]; results: SharedLaboratoryRunResults | null }> {
+  function readSampleIds(run: SharedLaboratoryRun): Promise<string[]> {
     const key = runKey(run);
-    const cached = loadedByRun.get(key);
+    const cached = samplesByRun.get(key);
     if (cached) return Promise.resolve(cached);
     const pending = readsInFlight.get(key);
     if (pending) return pending;
@@ -48,16 +34,15 @@
           run.LaboratoryId,
           run.RunId,
         );
-        const loaded = { ids: sampleIdsFromSharedResults(results), results };
-        loadedByRun.set(key, loaded);
-        return loaded;
+        const ids = sampleIdsFromSharedResults(results);
+        samplesByRun.set(key, ids);
+        return ids;
       } catch (error) {
         console.error(error);
-        const loaded = { ids: [] as string[], results: null };
-        loadedByRun.set(key, loaded);
+        samplesByRun.set(key, []);
         failedRunKeys.value = [...new Set([...failedRunKeys.value, key])];
         useToastStore().error(`Could not read sample IDs for ${run.RunName}.`);
-        return loaded;
+        return [];
       } finally {
         readsInFlight.delete(key);
       }
@@ -71,17 +56,10 @@
     async () => {
       const id = ++requestId;
       const runs = [...props.runs];
-      if (runs.some((run) => !loadedByRun.has(runKey(run)))) loading.value = true;
-      const entries = await Promise.all(runs.map(async (run) => [runKey(run), await readRun(run)] as const));
+      if (runs.some((run) => !samplesByRun.has(runKey(run)))) loading.value = true;
+      const entries = await Promise.all(runs.map(async (run) => [runKey(run), await readSampleIds(run)] as const));
       if (id !== requestId) return;
-      const ids: Record<string, string[]> = {};
-      const results: Record<string, SharedLaboratoryRunResults | null> = {};
-      for (const [key, loaded] of entries) {
-        ids[key] = loaded.ids;
-        results[key] = loaded.results;
-      }
-      sampleIds.value = ids;
-      resultsByRun.value = results;
+      sampleIds.value = Object.fromEntries(entries);
       loading.value = false;
     },
     { immediate: true },
@@ -124,12 +102,6 @@
     if (undoneKeys.value.includes(key)) return;
     undoneKeys.value = [...undoneKeys.value, key];
   }
-
-  watch(
-    () => ({ reviewed: reviewed.value, resultsByRun: resultsByRun.value, loading: loading.value }),
-    (payload) => emit('review', payload),
-    { deep: true, immediate: true },
-  );
 </script>
 
 <template>
