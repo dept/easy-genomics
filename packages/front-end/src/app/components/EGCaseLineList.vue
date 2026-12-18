@@ -3,9 +3,14 @@
     assignColumnUse,
     ColumnUse,
     decodeCaseLineListBytes,
+    KeptCaseColumns,
     parseCaseLineList,
     rowsKeptForLater,
   } from '@FE/utils/case-line-list';
+
+  const emit = defineEmits<{
+    change: [list: KeptCaseColumns | null];
+  }>();
 
   const fileInputId = useId();
   // Full table so a column's use can still be changed on this screen. Later steps read `kept`.
@@ -28,6 +33,23 @@
     lineList.value
       ? rowsKeptForLater(lineList.value.headers, sourceRows.value, lineList.value.uses)
       : { headers: [], rows: [] },
+  );
+
+  watch(
+    [lineList, sourceRows],
+    () => {
+      if (!lineList.value) {
+        emit('change', null);
+        return;
+      }
+      emit('change', {
+        fileName: lineList.value.fileName,
+        headers: kept.value.headers,
+        rows: kept.value.rows,
+        uses: lineList.value.uses,
+      });
+    },
+    { deep: true, immediate: true },
   );
 
   function roleLabel(use: ColumnUse): string {
