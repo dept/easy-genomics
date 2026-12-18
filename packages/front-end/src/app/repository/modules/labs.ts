@@ -19,7 +19,11 @@ import type {
   UpdateLaboratoryRunLimits,
   UpdateLaboratoryWorkflowRunLimits,
 } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/easy-genomics-api';
-import { EpidemiologistSharing } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/epidemiologist-sharing';
+import {
+  EpidemiologistSharing,
+  ListSharedLaboratoryRunsResponse,
+  SharedLaboratoryRun,
+} from '@easy-genomics/shared-lib/src/app/types/easy-genomics/epidemiologist-sharing';
 import {
   Laboratory,
   LaboratoryWorkflowCostRow,
@@ -108,6 +112,17 @@ class LabsModule extends HttpFactory {
       throw new Error('Failed to update sharing with epidemiologists');
     }
     return res;
+  }
+
+  async listSharedLaboratoryRuns(orgId: string): Promise<SharedLaboratoryRun[]> {
+    const res = await this.call<ListSharedLaboratoryRunsResponse>(
+      'GET',
+      `/laboratory/run/list-shared-laboratory-runs?organizationId=${orgId}`,
+    );
+    if (!res) {
+      throw new Error('Failed to load shared runs');
+    }
+    return res.Runs;
   }
 
   /**
