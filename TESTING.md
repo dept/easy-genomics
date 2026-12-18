@@ -717,3 +717,46 @@ tab.
 
 Found during this run, not changed here: clicking the preset that is already highlighted after typing a custom pattern
 does nothing, because presets apply only when the selection changes. Choosing a different preset works.
+
+## Lab user lists — same role checks as other lab endpoints (EGV-461)
+
+`list-laboratory-users` and `list-laboratory-users-details` now check the caller in each of their three modes, with the
+same check as the endpoint the calling screen already uses:
+
+- `?laboratoryId` — system admin, org admin of the lab's organization, or an active member of the lab, as in
+  `read-laboratory`. A lab with no members returns an empty list.
+- `?organizationId` — system admin, org admin, or an active member of the organization, as in `list-laboratories`.
+  Members who aren't admins only get the rows for their own labs.
+- `?userId` — a system admin or the user themselves gets every row. An org admin gets the rows in organizations they
+  administer, which can be none. Anyone else gets 403.
+
+### Automated checks
+
+| Check                                | Result                                                                      |
+| ------------------------------------ | --------------------------------------------------------------------------- |
+| `pnpm lint` (back-end)               | Passes                                                                      |
+| `pnpm test` (back-end)               | 1957 tests pass, including the 18 new util tests and a 403 case per handler |
+| `openapi-guard.test.ts` (shared-lib) | Passes                                                                      |
+
+### Manual steps
+
+Run on 18 Dec 2026 against the branch's local back-end and front-end (`dev-demo` stack). Every step is read-only, so
+nothing was written.
+
+Calling the API directly as the lab-technician test user, who is a technician in Test Laboratory only and not an org
+admin:
+
+- [x] **Own lab** — Test Laboratory returns 200 with its 5 members on both endpoints.
+- [x] **Another lab in the same organization** — Influenza Genomics returns 403 "Unauthorized access" (EG-103) on both
+      endpoints.
+- [x] **Own organization** — returns only Test Laboratory's rows.
+- [x] **Unknown organization** — a random `organizationId` returns 403.
+- [x] **Another user** — another member's `userId` returns 403, and the technician's own `UserId` returns 200.
+
+In the app:
+
+- [x] **Lab technician** — `/labs` still shows Test Laboratory's user count (5).
+- [x] **Lab manager** — Test Laboratory's **Users** tab lists its 5 members.
+- [x] **System admin** — the same tab under **Admin view** lists them too.
+- [x] **Org admin** — on the organization's **All users** tab, a user's **Edit user access** drawer lists both of the
+      organization's labs with that user's role.
