@@ -238,6 +238,10 @@ export interface paths {
     /** List Laboratory Runs */
     get: operations["listLaboratoryRuns"];
   };
+  "/easy-genomics/laboratory/run/list-shared-laboratory-runs": {
+    /** List Shared Laboratory Runs */
+    get: operations["listSharedLaboratoryRuns"];
+  };
   "/easy-genomics/laboratory/run/read-laboratory-run/{id}": {
     /** Read Laboratory Run */
     get: operations["readLaboratoryRun"];
@@ -1846,6 +1850,38 @@ export interface components {
       MicroreactErrorMessage?: string;
       MicroreactRequestedAt?: string;
     };
+    /**
+     * @description What an epidemiologist receives for one shared run.
+     * Trees are Newick key outputs. Distance matrices are key outputs the lab marked.
+     */
+    SharedLaboratoryRun: {
+      OrganizationId: string;
+      LaboratoryId: string;
+      LaboratoryName: string;
+      RunId: string;
+      RunName: string;
+      WorkflowName?: string;
+      WorkflowId?: string;
+      CompletedAt?: string;
+      SharedThrough: components["schemas"]["EpidemiologistShareThrough"];
+      Trees: components["schemas"]["SharedLaboratoryRunFile"][];
+      DistanceMatrices: components["schemas"]["SharedLaboratoryRunFile"][];
+      TreeMissing: boolean;
+      DistanceMatrixMissing: boolean;
+    };
+    /** @enum {string} */
+    EpidemiologistShareThrough: "everything" | "run" | "workflow";
+    /** @description A tree or distance-matrix key output an epidemiologist is allowed to see. */
+    SharedLaboratoryRunFile: {
+      KeyOutputId: string;
+      Label: string;
+      /** @description Example path or pattern. This is not a live listing of the run folder. */
+      RelativePath: string;
+    };
+    /** @description Shared runs an epidemiologist can start a report from. Read only. */
+    ListSharedLaboratoryRunsResponse: {
+      Runs: components["schemas"]["SharedLaboratoryRun"][];
+    };
     RequestEstimateRunCostRequest: {
       /** @enum {string} */
       platform: "AWS HealthOmics" | "Seqera Cloud";
@@ -1924,34 +1960,6 @@ export interface components {
       LaboratoryId: string;
       /** Format: uuid */
       RunId: string;
-    };
-    /** @enum {string} */
-    EpidemiologistShareThrough: "everything" | "run" | "workflow";
-    /** @description A tree or distance-matrix key output an epidemiologist is allowed to see. */
-    SharedLaboratoryRunFile: {
-      KeyOutputId: string;
-      Label: string;
-      /** @description Example path or pattern. This is not a live listing of the run folder. */
-      RelativePath: string;
-    };
-    /**
-     * @description What an epidemiologist receives for one shared run.
-     * Trees are Newick key outputs. Distance matrices are key outputs the lab marked.
-     */
-    SharedLaboratoryRun: {
-      OrganizationId: string;
-      LaboratoryId: string;
-      LaboratoryName: string;
-      RunId: string;
-      RunName: string;
-      WorkflowName?: string;
-      WorkflowId?: string;
-      CompletedAt?: string;
-      SharedThrough: components["schemas"]["EpidemiologistShareThrough"];
-      Trees: components["schemas"]["SharedLaboratoryRunFile"][];
-      DistanceMatrices: components["schemas"]["SharedLaboratoryRunFile"][];
-      TreeMissing: boolean;
-      DistanceMatrixMissing: boolean;
     };
     UpdateLaboratoryRunRequest: {
       Status: string;
@@ -5783,6 +5791,28 @@ export interface operations {
       200: {
         content: {
           "application/json": components["schemas"]["ReadLaboratoryRun"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      500: components["responses"]["InternalError"];
+    };
+  };
+  /** List Shared Laboratory Runs */
+  listSharedLaboratoryRuns: {
+    parameters: {
+      query: {
+        /** @description Organization UUID */
+        organizationId: string;
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        content: {
+          "application/json": components["schemas"]["ListSharedLaboratoryRunsResponse"];
         };
       };
       400: components["responses"]["BadRequest"];
