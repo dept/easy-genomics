@@ -8,11 +8,7 @@ import {
 import { LaboratoryRun } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/laboratory-run';
 import { APIGatewayProxyResult, APIGatewayProxyWithCognitoAuthorizerEvent, Handler } from 'aws-lambda';
 import { LaboratoryRunService } from '@BE/services/easy-genomics/laboratory-run-service';
-import {
-  validateLaboratoryManagerAccess,
-  validateLaboratoryTechnicianAccess,
-  validateOrganizationAdminAccess,
-} from '@BE/utils/auth-utils';
+import { validateLaboratoryManagerAccess, validateOrganizationAdminAccess } from '@BE/utils/auth-utils';
 
 const laboratoryRunService = new LaboratoryRunService();
 export const handler: Handler = async (
@@ -31,14 +27,11 @@ export const handler: Handler = async (
       throw new LaboratoryRunNotFoundError(id);
     }
 
-    // Only available for Org Admins or Laboratory Managers and Technicians
-    if (
-      !(
-        validateOrganizationAdminAccess(event, existing.OrganizationId) ||
-        validateLaboratoryManagerAccess(event, existing.OrganizationId, existing.LaboratoryId) ||
-        validateLaboratoryTechnicianAccess(event, existing.OrganizationId, existing.LaboratoryId)
-      )
-    ) {
+    // Only available for Org Admins or Laboratory Managers: deleting a run also schedules its output files for removal
+    if (!(
+      validateOrganizationAdminAccess(event, existing.OrganizationId) ||
+      validateLaboratoryManagerAccess(event, existing.OrganizationId, existing.LaboratoryId)
+    )) {
       throw new UnauthorizedAccessError();
     }
 
