@@ -3,10 +3,12 @@
 
   const props = defineProps<{
     orgId: string;
+    initialRunKeys?: string[];
   }>();
 
   const emit = defineEmits<{
     select: [runs: SharedLaboratoryRun[]];
+    loaded: [runs: SharedLaboratoryRun[]];
   }>();
 
   const { $api } = useNuxtApp();
@@ -44,9 +46,24 @@
       runs.value = [];
       useToastStore().error('Failed to load shared runs. Please refresh.');
     } finally {
+      applyInitial();
+      emit('loaded', runs.value);
       isLoading.value = false;
     }
   }
+
+  function applyInitial() {
+    if (!props.initialRunKeys) return;
+    const wanted = new Set(props.initialRunKeys);
+    selected.value = runs.value
+      .filter((run) => wanted.has(runKey(run)))
+      .map((run) => ({ run, treeMissing: run.TreeMissing, distanceMatrixMissing: run.DistanceMatrixMissing }));
+  }
+
+  watch(
+    () => props.initialRunKeys?.join('|') ?? '',
+    () => applyInitial(),
+  );
 
   const filtered = computed(() => {
     const query = search.value.trim().toLowerCase();
