@@ -813,3 +813,30 @@ tip names are sample IDs.
       one case.
 - [ ] **Undo** — Undo moves that isolate to Unmatched and does not add a Match button.
 - [ ] **No upload** — The browser requests the shared tree or matrix only. The line list is not in that request.
+
+---
+
+## Side by side view (EGV-454)
+
+Side by side shows one selected run at a time. Tabs switch between that run’s tree and its distance matrix. A missing
+file disables its tab and says why. The table is the lab sample ID plus the kept case columns, lined up by the Check
+matches links. Unmatched rows keep the sample ID and blank case cells. Show only these limits the table. Clear
+selection clears it. The tree tips or matrix lines for the selection are highlighted. The header counts matches and
+links back to Check matches. Case cells are not sent on a request.
+
+Unit coverage: `side-by-side.test.ts` and the existing Newick leaf test. No Playwright case.
+
+### Manual steps
+
+Not yet run. Reports is on, the signed-in person is an active epidemiologist, and at least two shared runs are
+selected. One has a Newick tree and a distance matrix. One is missing a tree.
+
+- [ ] **One run** — The tree tab draws that run’s tips beside the kept case columns. A second selected run is not on
+      the same tree. Switching runs changes the tree.
+- [ ] **Missing file** — The missing tree’s tab is disabled and says no tree was found. The distance matrix tab still
+      opens.
+- [ ] **Unmatched** — A sample ID with no link shows blank case cells.
+- [ ] **Selection** — Selecting rows enables Show only these and Clear selection. Show only these hides the other
+      table rows. The same sample IDs are highlighted on the tree or matrix. Clear selection restores the full table.
+- [ ] **Check matches** — The header count matches the table, and Check matches scrolls back to that section.
+- [ ] **No case upload** — While this section is open, requests contain the run ids only, not a case cell.
