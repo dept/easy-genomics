@@ -55,14 +55,16 @@ export const handler: Handler = async (
       const pattern = item.Pattern.trim();
       const description = item.Description?.trim();
       const stored = existingByPattern.get(pattern);
-      // A technician can edit labels. The distance-matrix mark decides what epidemiologists see, so only a lab manager can change it.
+      // A technician can edit labels. The mark and its example path decide which file epidemiologists see.
       const distanceMatrix = canMarkDistanceMatrix ? item.DistanceMatrix === true : stored?.DistanceMatrix === true;
+      const examplePath =
+        !canMarkDistanceMatrix && stored?.DistanceMatrix === true ? stored.ExamplePath : item.ExamplePath;
       return {
         KeyOutputId: item.KeyOutputId || stored?.KeyOutputId || uuidv4(),
         Label: item.Label.trim(),
         ...(description ? { Description: description } : {}),
         Pattern: pattern,
-        ExamplePath: item.ExamplePath,
+        ExamplePath: examplePath,
         ...(distanceMatrix ? { DistanceMatrix: true } : {}),
       };
     });

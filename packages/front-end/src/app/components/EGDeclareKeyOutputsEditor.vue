@@ -13,6 +13,7 @@
   import { v4 as uuidv4 } from 'uuid';
   import { ButtonSizeEnum, ButtonVariantEnum } from '@FE/types/buttons';
   import { formatFileSize } from '@FE/utils/file-size';
+  import { technicianJsonOverridesSharedOutput } from '@FE/utils/workflow-key-output-edit';
   import { useToastStore, useUiStore, useWorkflowKeyOutputsStore } from '@FE/stores';
 
   const props = defineProps<{
@@ -205,10 +206,23 @@
     syncJsonFromDraft();
   }
 
+  function jsonOverridesSharing(outputs: { Pattern: string; ExamplePath?: string; DistanceMatrix?: boolean }[]): boolean {
+    const saved = JSON.parse(savedDraftSnapshot.value) as {
+      Pattern: string;
+      ExamplePath?: string;
+      DistanceMatrix?: boolean;
+    }[];
+    return technicianJsonOverridesSharedOutput(canMarkDistanceMatrix.value, saved, outputs);
+  }
+
   function applyJson(): void {
     const parsed = parseKeyOutputsJson(jsonText.value);
     if (!parsed.ok) {
       jsonError.value = parsed.error;
+      return;
+    }
+    if (jsonOverridesSharing(parsed.outputs)) {
+      jsonError.value = 'Only a lab manager can change the distance matrix.';
       return;
     }
     jsonError.value = null;
@@ -270,6 +284,11 @@
     if (!parsed.ok) {
       jsonOpen.value = true;
       jsonError.value = parsed.error;
+      return;
+    }
+    if (jsonOverridesSharing(parsed.outputs)) {
+      jsonOpen.value = true;
+      jsonError.value = 'Only a lab manager can change the distance matrix.';
       return;
     }
     // Prefer draft KeyOutputIds so Microreact roles survive an unchanged re-save.
