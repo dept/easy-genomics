@@ -1924,8 +1924,6 @@ export interface components {
       LaboratoryId: string;
       /** Format: uuid */
       RunId: string;
-      /** Format: uuid */
-      KeyOutputId?: string;
     };
     /** @enum {string} */
     EpidemiologistShareThrough: "everything" | "run" | "workflow";
