@@ -13,7 +13,11 @@ import { OrganizationService } from '@BE/services/easy-genomics/organization-ser
 import { OrganizationUserService } from '@BE/services/easy-genomics/organization-user-service';
 import { PlatformUserService } from '@BE/services/easy-genomics/platform-user-service';
 import { UserService } from '@BE/services/easy-genomics/user-service';
-import { validateEpidemiologistManagerAccess } from '@BE/utils/auth-utils';
+import {
+  validateEpidemiologistManagerAccess,
+  validateOrganizationAdminAccess,
+  validateSystemAdminAccess,
+} from '@BE/utils/auth-utils';
 
 const organizationService = new OrganizationService();
 const organizationUserService = new OrganizationUserService();
@@ -40,12 +44,15 @@ export const handler: Handler = async (
     await organizationService.get(request.OrganizationId);
     const existingUser = await resolveUser(request.UserId, request.Email);
     const membership = await loadMembership(request.OrganizationId, existingUser.UserId);
+    const canRemoveMembership =
+      !!validateSystemAdminAccess(event) || !!validateOrganizationAdminAccess(event, request.OrganizationId);
     await platformUserService.setOrganizationEpidemiologist(
       currentUserId,
       request.OrganizationId,
       existingUser,
       membership,
       request.Epidemiologist,
+      canRemoveMembership,
     );
     return buildResponse(200, JSON.stringify({ Status: 'Success' }), event);
   } catch (err: any) {

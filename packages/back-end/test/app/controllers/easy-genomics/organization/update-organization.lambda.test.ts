@@ -68,4 +68,20 @@ describe('update-organization.lambda', () => {
       expect.anything(),
     );
   });
+
+  it('resets a blank Seqera URL to the env default', async () => {
+    organizationService.get.mockResolvedValue({
+      OrganizationId: ORG_ID,
+      Name: 'Org',
+      NextFlowTowerApiBaseUrl: CUSTOM_URL,
+    } as never);
+
+    const result = await handler(event({ Name: 'Org', NextFlowTowerApiBaseUrl: '' }), context, () => undefined);
+
+    expect(result?.statusCode).toBe(200);
+    expect(organizationService.update).toHaveBeenCalledWith(
+      expect.objectContaining({ NextFlowTowerApiBaseUrl: ENV_URL }),
+      expect.anything(),
+    );
+  });
 });

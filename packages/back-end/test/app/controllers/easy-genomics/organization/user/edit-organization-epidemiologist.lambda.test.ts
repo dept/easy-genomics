@@ -6,7 +6,11 @@ import { OrganizationService } from '../../../../../../src/app/services/easy-gen
 import { OrganizationUserService } from '../../../../../../src/app/services/easy-genomics/organization-user-service';
 import { PlatformUserService } from '../../../../../../src/app/services/easy-genomics/platform-user-service';
 import { UserService } from '../../../../../../src/app/services/easy-genomics/user-service';
-import { validateEpidemiologistManagerAccess } from '../../../../../../src/app/utils/auth-utils';
+import {
+  validateEpidemiologistManagerAccess,
+  validateOrganizationAdminAccess,
+  validateSystemAdminAccess,
+} from '../../../../../../src/app/utils/auth-utils';
 
 jest.mock('../../../../../../src/app/services/easy-genomics/organization-service');
 jest.mock('../../../../../../src/app/services/easy-genomics/organization-user-service');
@@ -90,6 +94,37 @@ describe('edit-organization-epidemiologist.lambda', () => {
       ORG_ID,
       expect.objectContaining({ UserId: USER_ID }),
       undefined,
+      true,
+      false,
+    );
+  });
+
+  it('lets an organization admin remove a leftover membership', async () => {
+    (validateEpidemiologistManagerAccess as jest.Mock).mockReturnValue(true);
+    (validateOrganizationAdminAccess as jest.Mock).mockReturnValue(true);
+    (validateSystemAdminAccess as jest.Mock).mockReturnValue(false);
+    userService.get.mockResolvedValue({ UserId: USER_ID, Email: 'epi@example.com', Status: 'Active' } as never);
+    organizationUserService.get.mockResolvedValue({
+      OrganizationId: ORG_ID,
+      UserId: USER_ID,
+      Status: 'Active',
+      OrganizationAdmin: false,
+      Epidemiologist: true,
+    } as never);
+
+    const result = await handler(
+      event({ OrganizationId: ORG_ID, UserId: USER_ID, Epidemiologist: false }),
+      context,
+      () => undefined,
+    );
+
+    expect(result?.statusCode).toBe(200);
+    expect(platformUserService.setOrganizationEpidemiologist).toHaveBeenCalledWith(
+      'manager-1',
+      ORG_ID,
+      expect.objectContaining({ UserId: USER_ID }),
+      expect.objectContaining({ Epidemiologist: true }),
+      false,
       true,
     );
   });

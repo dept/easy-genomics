@@ -53,10 +53,12 @@
       useUiStore().setRequestPending('editEpidemiologist');
       await $api.orgs.editEpidemiologist(props.orgId, enabled, { userId: user.UserId });
       await loadUsers();
+      const removed =
+        !enabled && isEpidemiologistOnly(user) && useUserStore().isOrgAdminForOrg(props.orgId);
       useToastStore().success(
         enabled
           ? `${displayName(user)} can use Reports`
-          : isEpidemiologistOnly(user)
+          : removed
             ? `${displayName(user)} was removed from the organization`
             : `${displayName(user)} no longer has Reports access`,
       );
@@ -130,7 +132,10 @@
           <UToggle
             :id="`epi-${user.UserId}-input`"
             :model-value="user.Epidemiologist === true"
-            :disabled="useUiStore().isRequestPending('editEpidemiologist')"
+            :disabled="
+              useUiStore().isRequestPending('editEpidemiologist') ||
+              (user.OrganizationUserStatus !== 'Active' && user.Epidemiologist !== true)
+            "
             :aria-labelledby="`epi-${user.UserId}`"
             @change="() => setEpidemiologist(user, user.Epidemiologist !== true)"
           />
