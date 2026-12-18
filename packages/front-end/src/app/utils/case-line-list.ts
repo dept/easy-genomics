@@ -8,6 +8,8 @@ export type KeptCaseColumns = {
   headers: string[];
   rows: string[][];
   uses: Partial<Record<string, ColumnUse>>;
+  /** When the epidemiologist chose the file. The PDF methods page reads this. */
+  loadedAt?: string;
 };
 
 export type ParsedCaseLineList = {
