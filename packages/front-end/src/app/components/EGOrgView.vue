@@ -396,7 +396,11 @@
     const enabled = !reportsEnabled.value;
     try {
       useUiStore().setRequestPending('editOrg');
-      await $api.orgs.update(props.orgId, { Name: org.value.Name, ReportsEnabled: enabled });
+      await $api.orgs.update(props.orgId, {
+        Name: org.value.Name,
+        ReportsEnabled: enabled,
+        NextFlowTowerApiBaseUrl: org.value.NextFlowTowerApiBaseUrl,
+      });
       await fetchOrgData();
       useToastStore().success(enabled ? 'Reports is on for this organization' : 'Reports is off for this organization');
     } catch {

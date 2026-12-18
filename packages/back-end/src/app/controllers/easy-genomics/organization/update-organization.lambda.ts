@@ -41,7 +41,9 @@ export const handler: Handler = async (
         {
           ...existing,
           ...request,
-          NextFlowTowerApiBaseUrl: request.NextFlowTowerApiBaseUrl || process.env.SEQERA_API_BASE_URL,
+          // A request that omits the URL keeps the stored one. The env default is only for an org that has none.
+          NextFlowTowerApiBaseUrl:
+            request.NextFlowTowerApiBaseUrl || existing.NextFlowTowerApiBaseUrl || process.env.SEQERA_API_BASE_URL,
           ModifiedAt: new Date().toISOString(),
           ModifiedBy: userId,
         },

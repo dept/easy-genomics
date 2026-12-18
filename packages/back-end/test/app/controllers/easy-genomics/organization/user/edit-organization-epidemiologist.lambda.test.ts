@@ -33,9 +33,7 @@ describe('edit-organization-epidemiologist.lambda', () => {
     organizationUserService.get = jest.fn() as never;
     userService.get = jest.fn() as never;
     userService.queryByEmail = jest.fn() as never;
-    platformUserService.addExistingUserToOrganization = jest.fn().mockResolvedValue(true) as never;
-    platformUserService.editExistingUserAccessToOrganization = jest.fn().mockResolvedValue(true) as never;
-    platformUserService.removeExistingUserFromOrganization = jest.fn().mockResolvedValue(true) as never;
+    platformUserService.setOrganizationEpidemiologist = jest.fn().mockResolvedValue(undefined) as never;
     (validateEpidemiologistManagerAccess as jest.Mock).mockReset();
   });
 
@@ -58,7 +56,7 @@ describe('edit-organization-epidemiologist.lambda', () => {
     );
 
     expect(result?.statusCode).toBe(403);
-    expect(platformUserService.addExistingUserToOrganization).not.toHaveBeenCalled();
+    expect(platformUserService.setOrganizationEpidemiologist).not.toHaveBeenCalled();
   });
 
   it('rejects a body that tries to set organization admin', async () => {
@@ -71,93 +69,42 @@ describe('edit-organization-epidemiologist.lambda', () => {
     );
 
     expect(result?.statusCode).toBe(400);
-    expect(platformUserService.addExistingUserToOrganization).not.toHaveBeenCalled();
-    expect(platformUserService.editExistingUserAccessToOrganization).not.toHaveBeenCalled();
+    expect(platformUserService.setOrganizationEpidemiologist).not.toHaveBeenCalled();
   });
 
-  it('adds an existing user as an epidemiologist without organization admin', async () => {
+  it('looks up an email in lowercase and asks the service to grant the role', async () => {
     (validateEpidemiologistManagerAccess as jest.Mock).mockReturnValue(true);
-    userService.queryByEmail.mockResolvedValue([{ UserId: USER_ID, Email: 'epi@example.com', Status: 'Active' }] as never);
+    userService.queryByEmail.mockResolvedValue([{ UserId: USER_ID, Email: 'jane.doe@lab.org', Status: 'Active' }] as never);
     organizationUserService.get.mockRejectedValue(new OrganizationUserNotFoundError(ORG_ID, USER_ID));
 
     const result = await handler(
-      event({ OrganizationId: ORG_ID, Email: 'epi@example.com', Epidemiologist: true }),
+      event({ OrganizationId: ORG_ID, Email: 'Jane.Doe@lab.org', Epidemiologist: true }),
       context,
       () => undefined,
     );
 
     expect(result?.statusCode).toBe(200);
-    expect(platformUserService.addExistingUserToOrganization).toHaveBeenCalledWith(
+    expect(userService.queryByEmail).toHaveBeenCalledWith('jane.doe@lab.org');
+    expect(platformUserService.setOrganizationEpidemiologist).toHaveBeenCalledWith(
+      'manager-1',
+      ORG_ID,
       expect.objectContaining({ UserId: USER_ID }),
-      expect.objectContaining({
-        OrganizationId: ORG_ID,
-        UserId: USER_ID,
-        OrganizationAdmin: false,
-        Epidemiologist: true,
-        Status: 'Active',
-      }),
+      undefined,
+      true,
     );
   });
 
-  it('sets the flag on a lab manager without changing organization admin', async () => {
+  it('returns not found for an unknown email', async () => {
     (validateEpidemiologistManagerAccess as jest.Mock).mockReturnValue(true);
-    userService.get.mockResolvedValue({
-      UserId: USER_ID,
-      Email: 'manager@example.com',
-      Status: 'Active',
-      OrganizationAccess: {
-        [ORG_ID]: {
-          Status: 'Active',
-          OrganizationAdmin: false,
-          LaboratoryAccess: { lab: { Status: 'Active', LabManager: true } },
-        },
-      },
-    } as never);
-    organizationUserService.get.mockResolvedValue({
-      OrganizationId: ORG_ID,
-      UserId: USER_ID,
-      Status: 'Active',
-      OrganizationAdmin: false,
-    } as never);
+    userService.queryByEmail.mockResolvedValue([] as never);
 
     const result = await handler(
-      event({ OrganizationId: ORG_ID, UserId: USER_ID, Epidemiologist: true }),
+      event({ OrganizationId: ORG_ID, Email: 'missing@lab.org', Epidemiologist: true }),
       context,
       () => undefined,
     );
 
-    expect(result?.statusCode).toBe(200);
-    expect(platformUserService.editExistingUserAccessToOrganization).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({ OrganizationAdmin: false, Epidemiologist: true, Status: 'Active' }),
-    );
-    expect(platformUserService.addExistingUserToOrganization).not.toHaveBeenCalled();
-  });
-
-  it('removes an epidemiologist who has no other role', async () => {
-    (validateEpidemiologistManagerAccess as jest.Mock).mockReturnValue(true);
-    userService.get.mockResolvedValue({
-      UserId: USER_ID,
-      Email: 'epi@example.com',
-      Status: 'Active',
-      OrganizationAccess: { [ORG_ID]: { Status: 'Active', Epidemiologist: true } },
-    } as never);
-    organizationUserService.get.mockResolvedValue({
-      OrganizationId: ORG_ID,
-      UserId: USER_ID,
-      Status: 'Active',
-      OrganizationAdmin: false,
-      Epidemiologist: true,
-    } as never);
-
-    const result = await handler(
-      event({ OrganizationId: ORG_ID, UserId: USER_ID, Epidemiologist: false }),
-      context,
-      () => undefined,
-    );
-
-    expect(result?.statusCode).toBe(200);
-    expect(platformUserService.removeExistingUserFromOrganization).toHaveBeenCalled();
-    expect(platformUserService.editExistingUserAccessToOrganization).not.toHaveBeenCalled();
+    expect(result?.statusCode).toBe(404);
+    expect(platformUserService.setOrganizationEpidemiologist).not.toHaveBeenCalled();
   });
 });

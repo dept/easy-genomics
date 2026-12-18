@@ -40,43 +40,12 @@ export const handler: Handler = async (
     await organizationService.get(request.OrganizationId);
     const existingUser = await resolveUser(request.UserId, request.Email);
     const membership = await loadMembership(request.OrganizationId, existingUser.UserId);
-    const now = new Date().toISOString();
-
-    if (!membership) {
-      if (!request.Epidemiologist) {
-        throw new NotFoundError('That user is not an epidemiologist in this organization.');
-      }
-      await platformUserService.addExistingUserToOrganization(
-        { ...existingUser, ModifiedAt: now, ModifiedBy: currentUserId },
-        {
-          OrganizationId: request.OrganizationId,
-          UserId: existingUser.UserId,
-          Status: 'Active',
-          OrganizationAdmin: false,
-          Epidemiologist: true,
-          CreatedAt: now,
-          CreatedBy: currentUserId,
-        },
-      );
-      return buildResponse(200, JSON.stringify({ Status: 'Success' }), event);
-    }
-
-    if (!request.Epidemiologist && isEpidemiologistOnly(existingUser, membership)) {
-      await platformUserService.removeExistingUserFromOrganization(
-        { ...existingUser, ModifiedAt: now, ModifiedBy: currentUserId },
-        { ...membership, ModifiedAt: now, ModifiedBy: currentUserId },
-      );
-      return buildResponse(200, JSON.stringify({ Status: 'Success' }), event);
-    }
-
-    await platformUserService.editExistingUserAccessToOrganization(
-      { ...existingUser, ModifiedAt: now, ModifiedBy: currentUserId },
-      {
-        ...membership,
-        Epidemiologist: request.Epidemiologist,
-        ModifiedAt: now,
-        ModifiedBy: currentUserId,
-      },
+    await platformUserService.setOrganizationEpidemiologist(
+      currentUserId,
+      request.OrganizationId,
+      existingUser,
+      membership,
+      request.Epidemiologist,
     );
     return buildResponse(200, JSON.stringify({ Status: 'Success' }), event);
   } catch (err: any) {
@@ -89,7 +58,7 @@ async function resolveUser(userId?: string, email?: string): Promise<User> {
   if (userId) {
     return userService.get(userId);
   }
-  const user = (await userService.queryByEmail(email!.trim())).shift();
+  const user = (await userService.queryByEmail(email!.trim().toLowerCase())).shift();
   if (!user) {
     throw new NotFoundError('No Easy Genomics user has that email.');
   }
@@ -105,13 +74,4 @@ async function loadMembership(organizationId: string, userId: string): Promise<O
     }
     throw err;
   }
-}
-
-/** No organization-admin flag and no laboratory memberships to keep. */
-function isEpidemiologistOnly(user: User, membership: OrganizationUser): boolean {
-  if (membership.OrganizationAdmin) {
-    return false;
-  }
-  const labs = user.OrganizationAccess?.[membership.OrganizationId]?.LaboratoryAccess;
-  return !labs || Object.keys(labs).length === 0;
 }

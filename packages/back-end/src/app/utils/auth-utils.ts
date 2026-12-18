@@ -187,13 +187,6 @@ export function validateLaboratoryTechnicianAccess(
 }
 
 /**
- * Helper function to check if an authenticated User's JWT OrganizationAccess
- * metadata allows access to the requested Organization / Laboratory.
- * @param event
- * @param organizationId
- * @param laboratoryId
- */
-/**
  * Active epidemiologist for this organization, from the JWT.
  * This does not grant laboratory access. Callers that open Reports must also
  * read the organization record: ReportsEnabled is not in the token, and a
@@ -250,6 +243,13 @@ export function validateEpidemiologistManagerAccess(event: APIGatewayProxyEvent,
   );
 }
 
+/**
+ * Helper function to check if an authenticated User's JWT OrganizationAccess
+ * metadata allows access to the requested Organization / Laboratory.
+ * @param event
+ * @param organizationId
+ * @param laboratoryId
+ */
 export function validateOrganizationAccess(
   event: APIGatewayProxyEvent,
   organizationId: string,
