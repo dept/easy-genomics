@@ -13,6 +13,7 @@ import {
   UpdateLaboratoryRetention,
 } from '@easy-genomics/shared-lib/src/app/schema/easy-genomics/laboratory';
 import { UpdateLaboratoryWorkflowRunLimits } from '@easy-genomics/shared-lib/src/app/schema/easy-genomics/laboratory-run-limits';
+import { EpidemiologistSharing } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/epidemiologist-sharing';
 import {
   Laboratory,
   LaboratoryRunLimits,
@@ -184,9 +185,9 @@ export class LaboratoryService extends DynamoDBService implements Service<Labora
   };
 
   /**
-   * Updates the lab's attributes in place rather than replacing the item, and never writes RunLimits or
-   * WorkflowRunLimits. They are saved only by updateRunLimits and updateWorkflowRunLimits; a full-item put here would
-   * write back the limits read at the start of this request and undo a limits save made in the meantime.
+   * Updates the lab's attributes in place rather than replacing the item, and never writes RunLimits,
+   * WorkflowRunLimits, or EpidemiologistSharing. Those have their own writers; a full-item put here would write back
+   * the value read at the start of this request and undo a save made in the meantime.
    */
   public update = async (laboratory: Laboratory, existing: Laboratory): Promise<Laboratory> => {
     const logRequestMessage = `Update Laboratory OrganizationId=${laboratory.OrganizationId}, LaboratoryId=${laboratory.LaboratoryId}, Name=${laboratory.Name} request`;
@@ -293,6 +294,44 @@ export class LaboratoryService extends DynamoDBService implements Service<Labora
     throw new InvalidRequestError(
       `${logRequestMessage} unsuccessful: HTTP Status Code=${response.$metadata.httpStatusCode}`,
     );
+  };
+
+  /**
+   * Writes only EpidemiologistSharing, so a lab settings save cannot put back grants it read earlier.
+   */
+  public updateEpidemiologistSharing = async (
+    laboratory: Laboratory,
+    sharing: EpidemiologistSharing,
+    modifiedBy: string,
+  ): Promise<Laboratory> => {
+    const logRequestMessage = `Update Laboratory Epidemiologist Sharing OrganizationId=${laboratory.OrganizationId}, LaboratoryId=${laboratory.LaboratoryId} request`;
+    console.info(logRequestMessage);
+
+    const response: UpdateItemCommandOutput = await this.updateItem({
+      TableName: this.LABORATORY_TABLE_NAME,
+      Key: marshall({ OrganizationId: laboratory.OrganizationId, LaboratoryId: laboratory.LaboratoryId }),
+      ConditionExpression: 'attribute_exists(#OrganizationId) AND attribute_exists(#LaboratoryId)',
+      UpdateExpression:
+        'SET #ModifiedAt = :modifiedAt, #ModifiedBy = :modifiedBy, #EpidemiologistSharing = :sharing',
+      ExpressionAttributeNames: {
+        '#OrganizationId': 'OrganizationId',
+        '#LaboratoryId': 'LaboratoryId',
+        '#EpidemiologistSharing': 'EpidemiologistSharing',
+        '#ModifiedAt': 'ModifiedAt',
+        '#ModifiedBy': 'ModifiedBy',
+      },
+      ExpressionAttributeValues: {
+        ':sharing': { M: marshall(sharing, { removeUndefinedValues: true }) },
+        ':modifiedAt': { S: new Date().toISOString() },
+        ':modifiedBy': { S: modifiedBy },
+      },
+      ReturnValues: 'ALL_NEW',
+    });
+
+    if (response.$metadata.httpStatusCode === 200 && response.Attributes) {
+      return <Laboratory>unmarshall(response.Attributes);
+    }
+    throw new Error(`${logRequestMessage} unsuccessful: HTTP Status Code=${response.$metadata.httpStatusCode}`);
   };
 
   /**
@@ -475,7 +514,7 @@ function assertCostLimitsInOrder(
 
 const KEY_ATTRIBUTES = ['OrganizationId', 'LaboratoryId'];
 // Attributes with a dedicated writer, which a general lab update must leave untouched.
-const SEPARATELY_WRITTEN_ATTRIBUTES = ['RunLimits', 'WorkflowRunLimits'];
+const SEPARATELY_WRITTEN_ATTRIBUTES = ['RunLimits', 'WorkflowRunLimits', 'EpidemiologistSharing'];
 
 /**
  * SETs every attribute `laboratory` has and REMOVEs the ones only `existing` has, matching what replacing the item

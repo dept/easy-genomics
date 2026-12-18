@@ -36,15 +36,7 @@ export const handler: Handler = async (
       WorkflowIds: [...new Set(request.WorkflowIds)],
       RunIds: [...new Set(request.RunIds)],
     };
-    const updated = await laboratoryService.update(
-      {
-        ...existing,
-        EpidemiologistSharing: sharing,
-        ModifiedAt: new Date().toISOString(),
-        ModifiedBy: currentUserId,
-      },
-      existing,
-    );
+    const updated = await laboratoryService.updateEpidemiologistSharing(existing, sharing, currentUserId);
 
     return buildResponse(200, JSON.stringify(updated.EpidemiologistSharing), event);
   } catch (err: any) {

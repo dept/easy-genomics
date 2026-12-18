@@ -12,6 +12,11 @@ import { APIGatewayProxyResult, APIGatewayProxyWithCognitoAuthorizerEvent, Handl
 import { v4 as uuidv4 } from 'uuid';
 import { LaboratoryService } from '@BE/services/easy-genomics/laboratory-service';
 import { WorkflowKeyOutputsService } from '@BE/services/easy-genomics/workflow-key-outputs-service';
+import {
+  validateLaboratoryManagerAccess,
+  validateOrganizationAdminAccess,
+  validateSystemAdminAccess,
+} from '@BE/utils/auth-utils';
 import { authorizeLaboratoryKeyOutputsAccess } from '@BE/utils/workflow-key-output-utils';
 
 const laboratoryService = new LaboratoryService();
@@ -37,22 +42,28 @@ export const handler: Handler = async (
       throw new InvalidRequestError();
     }
 
-    await authorizeLaboratoryKeyOutputsAccess(event, laboratoryService, request.LaboratoryId);
+    const laboratory = await authorizeLaboratoryKeyOutputsAccess(event, laboratoryService, request.LaboratoryId);
+    const canMarkDistanceMatrix =
+      !!validateSystemAdminAccess(event) ||
+      !!validateOrganizationAdminAccess(event, laboratory.OrganizationId) ||
+      !!validateLaboratoryManagerAccess(event, laboratory.OrganizationId, laboratory.LaboratoryId);
     const existing = await workflowKeyOutputsService.get(request.LaboratoryId, request.WorkflowId);
     const now = new Date().toISOString();
     // Reuse the saved ID when Pattern is unchanged so a re-save that omitted KeyOutputId (older editors) keeps it.
-    const existingIdByPattern = new Map(
-      (existing?.KeyOutputs ?? []).map((output) => [output.Pattern, output.KeyOutputId]),
-    );
+    const existingByPattern = new Map((existing?.KeyOutputs ?? []).map((output) => [output.Pattern, output]));
     const keyOutputs: WorkflowKeyOutput[] = request.KeyOutputs.map((item) => {
       const pattern = item.Pattern.trim();
       const description = item.Description?.trim();
+      const stored = existingByPattern.get(pattern);
+      // A technician can edit labels. The distance-matrix mark decides what epidemiologists see, so only a lab manager can change it.
+      const distanceMatrix = canMarkDistanceMatrix ? item.DistanceMatrix === true : stored?.DistanceMatrix === true;
       return {
-        KeyOutputId: item.KeyOutputId || existingIdByPattern.get(pattern) || uuidv4(),
+        KeyOutputId: item.KeyOutputId || stored?.KeyOutputId || uuidv4(),
         Label: item.Label.trim(),
         ...(description ? { Description: description } : {}),
         Pattern: pattern,
         ExamplePath: item.ExamplePath,
+        ...(distanceMatrix ? { DistanceMatrix: true } : {}),
       };
     });
 

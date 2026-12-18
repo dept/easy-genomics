@@ -25,16 +25,12 @@ export const EditLaboratoryEpidemiologistSharingSchema = z
   .strict();
 export type EditLaboratoryEpidemiologistSharing = z.infer<typeof EditLaboratoryEpidemiologistSharingSchema>;
 
-/**
- * Epidemiologist read of one run. KeyOutputId is present when the request is for
- * one result file; any other key output is rejected.
- */
+/** Epidemiologist read of one shared run. Names the tree and distance matrix. It does not return file contents. */
 export const RequestSharedLaboratoryRunSchema = z
   .object({
     OrganizationId: z.string().uuid(),
     LaboratoryId: z.string().uuid(),
     RunId: z.string().uuid(),
-    KeyOutputId: z.string().uuid().optional(),
   })
   .strict();
 export type RequestSharedLaboratoryRun = z.infer<typeof RequestSharedLaboratoryRunSchema>;

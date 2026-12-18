@@ -55,6 +55,3 @@ export function sharedResultFiles(outputs: WorkflowKeyOutput[]): {
   };
 }
 
-export function isSharedResultKeyOutput(output: WorkflowKeyOutput): boolean {
-  return isTreeKeyOutput(output) || isDistanceMatrixKeyOutput(output);
-}

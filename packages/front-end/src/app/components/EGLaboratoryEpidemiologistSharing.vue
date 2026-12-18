@@ -68,7 +68,7 @@
       : completedRuns.value.filter((run) =>
           `${run.RunName} ${run.WorkflowName ?? ''} ${run.RunId}`.toLowerCase().includes(query),
         );
-    // shortcut: the settings page lists at most 100 completed runs. Search narrows that list.
+    // shortcut: the sharing page lists at most 100 completed runs. Search narrows that list.
     return matched.slice(0, 100);
   });
 

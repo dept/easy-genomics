@@ -47,6 +47,7 @@
     description: string;
     examplePath?: string;
     keyOutputId?: string;
+    distanceMatrix?: boolean;
     isFolder: boolean;
     fileCount?: number;
   };
@@ -421,6 +422,7 @@
         description: item.Description ?? '',
         examplePath: item.ExamplePath,
         keyOutputId: item.KeyOutputId,
+        distanceMatrix: item.DistanceMatrix,
         isFolder,
       });
     }
@@ -522,6 +524,7 @@
         Description: mark.description.trim() || undefined,
         Pattern: mark.pattern.trim(),
         ExamplePath: mark.examplePath,
+        DistanceMatrix: mark.distanceMatrix,
       })),
       {
         WorkflowName: props.workflowName ?? undefined,
@@ -561,6 +564,7 @@
         description: markModalDescription.value.trim(),
         examplePath: inferred.ExamplePath || pathKey,
         keyOutputId: draftMarks.value.get(pathKey)?.keyOutputId || uuidv4(),
+        distanceMatrix: draftMarks.value.get(pathKey)?.distanceMatrix,
         isFolder: node.type === 'directory',
         fileCount: node.fileCount,
       });

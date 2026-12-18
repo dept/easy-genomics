@@ -245,4 +245,65 @@ describe('edit-workflow-key-outputs Lambda', () => {
     expect(result.statusCode).toEqual(403);
     expect(mockSave).not.toHaveBeenCalled();
   });
+
+  it('saves the distance-matrix flag for a lab manager', async () => {
+    (validateLaboratoryManagerAccess as jest.Mock).mockReturnValue(true);
+
+    const result = await handler(
+      createMockEvent({
+        LaboratoryId: LAB_ID,
+        WorkflowId: WORKFLOW_ID,
+        KeyOutputs: [{ Label: 'Distances', Pattern: 'results/distances.tsv', DistanceMatrix: true }],
+      }),
+      createMockContext(),
+      () => {},
+    );
+
+    expect(result.statusCode).toEqual(200);
+    expect(JSON.parse(result.body).KeyOutputs[0]).toMatchObject({
+      Label: 'Distances',
+      Pattern: 'results/distances.tsv',
+      DistanceMatrix: true,
+    });
+  });
+
+  it('keeps a technician from marking a distance matrix', async () => {
+    const result = await handler(
+      createMockEvent({
+        LaboratoryId: LAB_ID,
+        WorkflowId: WORKFLOW_ID,
+        KeyOutputs: [{ Label: 'Distances', Pattern: 'results/distances.tsv', DistanceMatrix: true }],
+      }),
+      createMockContext(),
+      () => {},
+    );
+
+    expect(result.statusCode).toEqual(200);
+    expect(JSON.parse(result.body).KeyOutputs[0].DistanceMatrix).toBeUndefined();
+  });
+
+  it('keeps the stored distance-matrix flag when a technician re-saves the list', async () => {
+    (WorkflowKeyOutputsService as jest.MockedClass<typeof WorkflowKeyOutputsService>).prototype.get = jest
+      .fn()
+      .mockResolvedValue({
+        LaboratoryId: LAB_ID,
+        WorkflowId: WORKFLOW_ID,
+        KeyOutputs: [{ KeyOutputId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', Label: 'Distances', Pattern: 'results/distances.tsv', DistanceMatrix: true }],
+      });
+
+    const result = await handler(
+      createMockEvent({
+        LaboratoryId: LAB_ID,
+        WorkflowId: WORKFLOW_ID,
+        KeyOutputs: [{ Label: 'Distances renamed', Pattern: 'results/distances.tsv' }],
+      }),
+      createMockContext(),
+      () => {},
+    );
+
+    expect(JSON.parse(result.body).KeyOutputs[0]).toMatchObject({
+      Label: 'Distances renamed',
+      DistanceMatrix: true,
+    });
+  });
 });

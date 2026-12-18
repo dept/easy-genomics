@@ -114,6 +114,11 @@ describe('request-shared-laboratory-run.lambda', () => {
     const result = await handler(event(body), context, () => undefined);
 
     expect(result?.statusCode).toBe(200);
+    expect(organizationService.get).toHaveBeenCalledWith(ORG_ID);
+    expect(organizationUserService.get).toHaveBeenCalledWith(ORG_ID, 'user-1');
+    expect(laboratoryRunService.get).toHaveBeenCalledWith(LAB_ID, RUN_ID);
+    expect(laboratoryService.get).toHaveBeenCalledWith(ORG_ID, LAB_ID);
+    expect(workflowKeyOutputsService.get).toHaveBeenCalledWith(LAB_ID, 'wf-1');
     expect(JSON.parse(result?.body ?? '{}')).toEqual(
       expect.objectContaining({
         RunName: 'Outbreak',
@@ -145,9 +150,31 @@ describe('request-shared-laboratory-run.lambda', () => {
     expect(payload.DistanceMatrixMissing).toBe(true);
   });
 
-  it('rejects a request for a file that is not the tree or the distance matrix', async () => {
-    const result = await handler(event({ ...body, KeyOutputId: READS_ID }), context, () => undefined);
+  it('rejects a membership row whose epidemiologist flag is off while the token still says yes', async () => {
+    organizationUserService.get = jest.fn().mockResolvedValue({ Status: 'Active', Epidemiologist: false }) as never;
+
+    const result = await handler(event(body), context, () => undefined);
 
     expect(result?.statusCode).toBe(403);
+    expect(laboratoryRunService.get).not.toHaveBeenCalled();
+  });
+
+  it('rejects a membership row that is no longer active', async () => {
+    organizationUserService.get = jest.fn().mockResolvedValue({ Status: 'Inactive', Epidemiologist: true }) as never;
+
+    const result = await handler(event(body), context, () => undefined);
+
+    expect(result?.statusCode).toBe(403);
+    expect(laboratoryRunService.get).not.toHaveBeenCalled();
+  });
+
+  it('returns not found when the run belongs to another organization', async () => {
+    laboratoryRunService.get = jest.fn().mockResolvedValue({ ...run, OrganizationId: '00000000-0000-0000-0000-000000000099' }) as never;
+
+    const result = await handler(event(body), context, () => undefined);
+
+    expect(result?.statusCode).toBe(404);
+    expect(laboratoryRunService.get).toHaveBeenCalledWith(LAB_ID, RUN_ID);
+    expect(laboratoryService.get).not.toHaveBeenCalled();
   });
 });
