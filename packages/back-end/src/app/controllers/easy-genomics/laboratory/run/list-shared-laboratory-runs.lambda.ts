@@ -1,9 +1,5 @@
 import { buildErrorResponse, buildResponse } from '@easy-genomics/shared-lib/lib/app/utils/common';
-import {
-  InvalidRequestError,
-  OrganizationUserNotFoundError,
-  UnauthorizedAccessError,
-} from '@easy-genomics/shared-lib/lib/app/utils/HttpError';
+import { InvalidRequestError } from '@easy-genomics/shared-lib/lib/app/utils/HttpError';
 import { ListSharedLaboratoryRunsSchema } from '@easy-genomics/shared-lib/src/app/schema/easy-genomics/epidemiologist-sharing';
 import {
   EpidemiologistSharing,
@@ -12,7 +8,6 @@ import {
 } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/epidemiologist-sharing';
 import { Laboratory } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/laboratory';
 import { LaboratoryRun } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/laboratory-run';
-import { OrganizationUser } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/organization-user';
 import { WorkflowKeyOutput } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/workflow-key-outputs';
 import {
   epidemiologistShareThrough,
@@ -24,7 +19,7 @@ import { LaboratoryService } from '@BE/services/easy-genomics/laboratory-service
 import { OrganizationService } from '@BE/services/easy-genomics/organization-service';
 import { OrganizationUserService } from '@BE/services/easy-genomics/organization-user-service';
 import { WorkflowKeyOutputsService } from '@BE/services/easy-genomics/workflow-key-outputs-service';
-import { validateEpidemiologistAccess } from '@BE/utils/auth-utils';
+import { assertActiveEpidemiologist } from '@BE/utils/epidemiologist-access';
 
 const laboratoryService = new LaboratoryService();
 const laboratoryRunService = new LaboratoryRunService();
@@ -50,23 +45,7 @@ export const handler: Handler = async (
     if (!parsed.success) throw new InvalidRequestError();
     const organizationId = parsed.data.organizationId;
 
-    // JWT first, then the live organization flag and membership row, so turning
-    // Reports off or removing the role takes effect before the token refreshes.
-    if (!validateEpidemiologistAccess(event, organizationId)) {
-      throw new UnauthorizedAccessError();
-    }
-
-    const organization = await organizationService.get(organizationId);
-    if (organization.ReportsEnabled !== true) {
-      throw new UnauthorizedAccessError();
-    }
-
-    const claims = event.requestContext.authorizer.claims;
-    const userId = claims.UserId || claims['cognito:username'];
-    const membership = await loadMembership(organizationId, userId);
-    if (membership.Status !== 'Active' || membership.Epidemiologist !== true) {
-      throw new UnauthorizedAccessError();
-    }
+    await assertActiveEpidemiologist(event, organizationId, organizationService, organizationUserService);
 
     const response: ListSharedLaboratoryRunsResponse = {
       Runs: await sharedRuns(organizationId),
@@ -146,15 +125,4 @@ async function keyOutputs(
   const outputs = definition?.KeyOutputs ?? [];
   outputsByWorkflow.set(cacheKey, outputs);
   return outputs;
-}
-
-async function loadMembership(organizationId: string, userId: string): Promise<OrganizationUser> {
-  try {
-    return await organizationUserService.get(organizationId, userId);
-  } catch (err) {
-    if (err instanceof OrganizationUserNotFoundError) {
-      throw new UnauthorizedAccessError();
-    }
-    throw err;
-  }
 }
