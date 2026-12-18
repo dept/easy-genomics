@@ -768,3 +768,25 @@ Not yet run. Reports is on, and the signed-in person is a lab manager of the lab
       Rename that output from Selected results and save. The tick is still there.
 - [ ] **Technician** — Sign in as a lab technician. The Sharing tab is absent. Saving a key-output label does not clear
       a distance-matrix tick a lab manager already set, and the technician has no checkbox to add one.
+
+---
+
+## Pull a run's tree and distance matrix (EGV-451)
+
+Choosing a shared run on the new-report page shows whether its tree and distance matrix are included. It does not
+download the file contents. The contents route only reads `OutputS3Url` when that prefix starts at the run's own folder,
+including a HealthOmics run's external-run folder. A tree is a Newick file. A distance matrix is served only from its
+example path, so another CSV in the same folder is not returned.
+
+Unit coverage: `request-shared-laboratory-run-results.lambda.test.ts`, `epidemiologist-sharing.test.ts`,
+`s3-service.listing.test.ts`. No Playwright case.
+
+### Manual steps
+
+Not yet run. Reports is on, the signed-in person is an active epidemiologist, and a lab manager has shared a completed
+run whose tree is a Newick file inside that run's folder.
+
+- [ ] **Picker** — Reports, New report. Select the shared run. The row says whether the tree and the distance matrix are
+      included. The browser does not download the file text.
+- [ ] **Missing tree** — A shared run whose example tree is not in the run folder says the tree is missing. A CSV in
+      that folder is not shown as the tree.

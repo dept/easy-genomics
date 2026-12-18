@@ -3170,6 +3170,72 @@ components:
         - LaboratoryId
         - RunIds
       additionalProperties: false
+    RequestSharedLaboratoryRunResultsRequest:
+      type: object
+      properties:
+        OrganizationId:
+          type: string
+          format: uuid
+        LaboratoryId:
+          type: string
+          format: uuid
+        RunId:
+          type: string
+          format: uuid
+      required:
+        - OrganizationId
+        - LaboratoryId
+        - RunId
+      additionalProperties: false
+    SharedLaboratoryRunResultFile:
+      description: That file's text, loaded into the report.
+      type: object
+      properties:
+        Contents:
+          type: string
+        KeyOutputId:
+          type: string
+        Label:
+          type: string
+        RelativePath:
+          type: string
+      required:
+        - Contents
+        - KeyOutputId
+        - Label
+        - RelativePath
+    SharedLaboratoryRunResults:
+      description: |-
+        One run's own tree and distance matrix. A missing result stays on the run.
+        Ticket 9 reloads this from the stored run id.
+      type: object
+      properties:
+        OrganizationId:
+          type: string
+        LaboratoryId:
+          type: string
+        RunId:
+          type: string
+        Trees:
+          type: array
+          items:
+            $ref: '#/components/schemas/SharedLaboratoryRunResultFile'
+        DistanceMatrices:
+          type: array
+          items:
+            $ref: '#/components/schemas/SharedLaboratoryRunResultFile'
+        TreeMissing:
+          type: boolean
+        DistanceMatrixMissing:
+          type: boolean
+      required:
+        - DistanceMatrices
+        - DistanceMatrixMissing
+        - LaboratoryId
+        - OrganizationId
+        - RunId
+        - TreeMissing
+        - Trees
     RequestSharedLaboratoryRunRequest:
       type: object
       properties:
@@ -10939,6 +11005,33 @@ paths:
           content:
             application/json:
               schema: {}
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /easy-genomics/laboratory/run/request-shared-laboratory-run-results:
+    post:
+      operationId: requestSharedLaboratoryRunResults
+      summary: Request Shared Laboratory Run Results
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestSharedLaboratoryRunResultsRequest'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SharedLaboratoryRunResults'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':

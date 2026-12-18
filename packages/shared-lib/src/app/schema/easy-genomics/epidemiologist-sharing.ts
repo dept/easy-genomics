@@ -42,3 +42,13 @@ export const ListSharedLaboratoryRunsSchema = z
   })
   .strict();
 export type ListSharedLaboratoryRuns = z.infer<typeof ListSharedLaboratoryRunsSchema>;
+
+/** Load one shared run's tree and distance matrix. Other files are not requested. */
+export const RequestSharedLaboratoryRunResultsSchema = z
+  .object({
+    OrganizationId: z.string().uuid(),
+    LaboratoryId: z.string().uuid(),
+    RunId: z.string().uuid(),
+  })
+  .strict();
+export type RequestSharedLaboratoryRunResults = z.infer<typeof RequestSharedLaboratoryRunResultsSchema>;

@@ -45,6 +45,20 @@ describe('S3Service listing helpers', () => {
       await expect(svc.listAllObjectsUnderPrefix('my-bucket', 'p/')).resolves.toEqual([]);
     });
 
+    it('stops listing once the caller limit is reached', async () => {
+      listBucketObjectsV2.mockResolvedValue({
+        Contents: [{ Key: 'p/a.bam' }, { Key: 'p/b.bam' }],
+        IsTruncated: true,
+        NextContinuationToken: 'token-1',
+      });
+
+      await expect(svc.listAllObjectsUnderPrefix('my-bucket', 'p/', 1)).resolves.toEqual([
+        { Key: 'p/a.bam', LastModified: undefined, Size: undefined },
+      ]);
+      expect(listBucketObjectsV2).toHaveBeenCalledTimes(1);
+      expect(listBucketObjectsV2.mock.calls[0][0].MaxKeys).toBe(1);
+    });
+
     it('skips entries with no key rather than emitting undefined', async () => {
       listBucketObjectsV2.mockResolvedValue({ Contents: [{ Key: 'p/a.bam' }, {}], IsTruncated: false });
 
