@@ -25,6 +25,10 @@ describe('sample ids from a shared result', () => {
     expect(sampleIdsFromSharedResults(results)).toEqual(['A', 'B']);
   });
 
+  it('skips the snp-dists version cell when the first row repeats the sample labels', () => {
+    expect(matrixSampleIds('snp.tsv', 'snp-dists 0.8.2\tA\tB\nA\t0\t1\nB\t1\t0\n')).toEqual(['A', 'B']);
+  });
+
   it('reads a phylip name column and ignores a tree when the tree already has tips', () => {
     expect(matrixSampleIds('distances.phy', '2\nAlpha     0 1\nBeta      1 0\n')).toEqual(['Alpha', 'Beta']);
     const results = {
@@ -57,7 +61,7 @@ describe('matchSampleIds', () => {
     expect(reviewed[0]?.ambiguous).toBe(false);
   });
 
-  it('links the whole cell of another mapped column and names that column', () => {
+  it('links the whole lab sample id cell and names that column', () => {
     const reviewed = matchSampleIds(
       [{ runId: 'run-1', runName: 'Listeria', sampleId: ' L1 ' }],
       lineList([['C9', 'L1', 'Dane']], { case_id: 'caseId', lab_id: 'labSampleId' }),
@@ -80,16 +84,35 @@ describe('matchSampleIds', () => {
     expect(reviewed.map((item) => item.link)).toEqual([undefined, undefined]);
   });
 
-  it('leaves an isolate unmatched when more than one case would match', () => {
+  it('treats repeated rows for one case id as that case', () => {
     const reviewed = matchSampleIds(
       [
         { runId: 'run-1', runName: 'Listeria', sampleId: 'S1' },
-        { runId: 'run-1', runName: 'Listeria', sampleId: 'L2' },
+        { runId: 'run-1', runName: 'Listeria', sampleId: 'L1' },
       ],
       lineList(
         [
           ['S1', 'a', 'Dane'],
           ['S1', 'b', 'Iowa'],
+          ['C9', 'L1', 'Dane'],
+          ['C9', 'L1', 'Iowa'],
+        ],
+        { case_id: 'caseId', lab_id: 'labSampleId', county: 'keep' },
+      ),
+      [],
+    );
+
+    expect(reviewed[0]?.link).toEqual({ caseId: 'S1', reason: 'Same ID' });
+    expect(reviewed[0]?.ambiguous).toBe(false);
+    expect(reviewed[1]?.link).toEqual({ caseId: 'C9', reason: 'lab_id' });
+    expect(reviewed[1]?.ambiguous).toBe(false);
+  });
+
+  it('leaves an isolate unmatched when the lab sample id belongs to two case ids', () => {
+    const reviewed = matchSampleIds(
+      [{ runId: 'run-1', runName: 'Listeria', sampleId: 'L2' }],
+      lineList(
+        [
           ['C3', 'L2', 'Dane'],
           ['C4', 'L2', 'Iowa'],
         ],
@@ -100,8 +123,33 @@ describe('matchSampleIds', () => {
 
     expect(reviewed[0]?.link).toBeUndefined();
     expect(reviewed[0]?.ambiguous).toBe(true);
-    expect(reviewed[1]?.link).toBeUndefined();
-    expect(reviewed[1]?.ambiguous).toBe(true);
+  });
+
+  it('does not link a kept column other than the lab sample id, or a blank case id', () => {
+    const reviewed = matchSampleIds(
+      [
+        { runId: 'run-1', runName: 'Listeria', sampleId: '12' },
+        { runId: 'run-1', runName: 'Listeria', sampleId: 'S1' },
+      ],
+      lineList(
+        [
+          ['C1', 'L1', '12'],
+          ['', 'S1', 'Dane'],
+        ],
+        { case_id: 'caseId', lab_id: 'labSampleId', county: 'keep' },
+      ),
+      [],
+    );
+
+    expect(reviewed.map((item) => item.link)).toEqual([undefined, undefined]);
+    expect(reviewed.every((item) => !item.ambiguous)).toBe(true);
+  });
+
+  it('does not match until a case id column is chosen', () => {
+    const reviewed = matchSampleIds(isolates, lineList([['C1', 'S1', 'Dane']], { lab_id: 'labSampleId' }), []);
+
+    expect(reviewed[0]?.link).toBeUndefined();
+    expect(reviewed[0]?.ambiguous).toBe(false);
   });
 
   it('undo removes one link and does not offer another', () => {

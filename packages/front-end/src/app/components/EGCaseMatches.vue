@@ -36,10 +36,10 @@
         );
         const ids = sampleIdsFromSharedResults(results);
         samplesByRun.set(key, ids);
+        failedRunKeys.value = failedRunKeys.value.filter((failed) => failed !== key);
         return ids;
       } catch (error) {
         console.error(error);
-        samplesByRun.set(key, []);
         failedRunKeys.value = [...new Set([...failedRunKeys.value, key])];
         useToastStore().error(`Could not read sample IDs for ${run.RunName}.`);
         return [];
@@ -72,10 +72,12 @@
     },
   );
 
-  const ready = computed(() => props.runs.length > 0 && (props.lineList?.headers.length ?? 0) > 0);
+  const hasCaseId = computed(
+    () => props.lineList?.headers.some((header) => props.lineList?.uses[header] === 'caseId') ?? false,
+  );
 
-  const reviewed = computed((): ReviewedIsolate[] => {
-    if (!ready.value || !props.lineList) return [];
+  const linked = computed((): ReviewedIsolate[] => {
+    if (!hasCaseId.value || !props.lineList) return [];
     const isolates = props.runs.flatMap((run) =>
       (sampleIds.value[runKey(run)] ?? []).map((sampleId) => ({
         runId: run.RunId,
@@ -83,7 +85,15 @@
         sampleId,
       })),
     );
-    return matchSampleIds(isolates, props.lineList, undoneKeys.value);
+    return matchSampleIds(isolates, props.lineList, []);
+  });
+
+  const reviewed = computed(() => {
+    if (undoneKeys.value.length === 0) return linked.value;
+    const undone = new Set(undoneKeys.value);
+    return linked.value.map((item) =>
+      undone.has(item.isolate.key) ? { isolate: item.isolate, ambiguous: false } : item,
+    );
   });
 
   const matched = computed(() => reviewed.value.filter((item) => item.link));
@@ -108,15 +118,12 @@
   <section aria-labelledby="case-matches-heading" class="ph-no-capture mt-10">
     <h2 id="case-matches-heading" class="text-base font-semibold">Check matches</h2>
     <p class="mt-1 max-w-2xl text-sm text-gray-500">
-      A lab sample ID links when it equals a case ID, or when it is the entire cell of another mapped column. This
-      check stays in this browser.
+      A sample ID links when it equals a case ID, or that case's Lab sample ID. This check stays in this browser.
     </p>
 
     <p v-if="props.runs.length === 0" class="mt-3 text-sm text-gray-600">Select a shared run to match its sample IDs.</p>
     <p v-else-if="!props.lineList" class="mt-3 text-sm text-gray-600">Add a case line list to match sample IDs.</p>
-    <p v-else-if="props.lineList.headers.length === 0" class="mt-3 text-sm text-gray-600">
-      Choose a Case ID or another column to keep. Not shown columns are not matched.
-    </p>
+    <p v-else-if="!hasCaseId" class="mt-3 text-sm text-gray-600">Choose a Case ID column before matching.</p>
     <p v-else-if="loading" class="mt-3 text-sm text-gray-600">Reading sample IDs…</p>
 
     <template v-else>

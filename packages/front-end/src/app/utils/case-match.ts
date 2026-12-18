@@ -122,8 +122,19 @@ export function matrixSampleIds(filename: string, text: string): string[] {
   const table = parseDelimitedText(text.replace(/^\uFEFF/, ''), delimiter).filter((row) =>
     row.some((value) => value.trim() !== ''),
   );
-  const data = table[0]?.[0]?.trim() === '' ? table.slice(1) : table;
+  const data = firstRowIsHeader(table) || table[0]?.[0]?.trim() === '' ? table.slice(1) : table;
   return data.map((row) => (row[0] ?? '').trim()).filter((id) => id !== '');
+}
+
+/** snp-dists writes its version in the corner and repeats the sample IDs across the first row. */
+function firstRowIsHeader(table: string[][]): boolean {
+  const header = table[0];
+  if (table.length < 2 || !header) return false;
+  const headerLabels = header.slice(1).map((value) => value.trim());
+  const rowLabels = table.slice(1).map((row) => (row[0] ?? '').trim());
+  if (headerLabels.length === 0 || headerLabels.length !== rowLabels.length) return false;
+  if (headerLabels.every((label) => label === '')) return false;
+  return headerLabels.every((label, index) => label === rowLabels[index]);
 }
 
 function matrixDelimiter(filename: string, text: string): string {
@@ -161,60 +172,66 @@ function isolateKey(runId: string, sampleId: string): string {
   return `${runId}\n${sampleId}`;
 }
 
+type CaseIndex = {
+  caseIds: Set<string>;
+  labHeader?: string;
+  byLabId: Map<string, Set<string>>;
+};
+
+/** One pass over the line list. Rows with a blank Case ID are left out. */
+function indexLineList(lineList: KeptCaseColumns): CaseIndex | null {
+  const caseHeader = lineList.headers.find((header) => columnUse(lineList.uses, header) === 'caseId');
+  if (caseHeader === undefined) return null;
+  const caseIndex = lineList.headers.indexOf(caseHeader);
+  const labHeader = lineList.headers.find((header) => columnUse(lineList.uses, header) === 'labSampleId');
+  const labIndex = labHeader === undefined ? -1 : lineList.headers.indexOf(labHeader);
+  const caseIds = new Set<string>();
+  const byLabId = new Map<string, Set<string>>();
+  for (const row of lineList.rows) {
+    const caseId = cell(row, caseIndex);
+    if (caseId === '') continue;
+    caseIds.add(caseId);
+    if (labIndex < 0) continue;
+    const labId = cell(row, labIndex);
+    if (labId === '') continue;
+    const cases = byLabId.get(labId);
+    if (cases) cases.add(caseId);
+    else byLabId.set(labId, new Set([caseId]));
+  }
+  return { caseIds, labHeader, byLabId };
+}
+
 /**
- * Same ID wins. A single same-ID match is kept even if another row repeats the ID in a different column.
- * More than one case in the rule that applies leaves the isolate unmatched.
+ * Same ID wins. Several rows with that Case ID are still one case.
+ * The only other link is an exact Lab sample ID. Two different Case IDs leave the isolate unmatched.
  */
 export function matchSampleIds(
   isolates: { runId: string; runName: string; sampleId: string }[],
   lineList: KeptCaseColumns,
   undoneKeys: readonly string[],
 ): ReviewedIsolate[] {
+  const index = indexLineList(lineList);
   const undone = new Set(undoneKeys);
-  const caseHeader = lineList.headers.find((header) => columnUse(lineList.uses, header) === 'caseId');
-  const otherHeaders = lineList.headers.filter((header) => {
-    const use = columnUse(lineList.uses, header);
-    return use !== undefined && use !== 'caseId';
-  });
-  const caseIndex = caseHeader === undefined ? -1 : lineList.headers.indexOf(caseHeader);
-
   return isolates.map((isolate) => {
     const sampleId = isolate.sampleId.trim();
     const reviewed: ReviewedIsolate = {
       isolate: { key: isolateKey(isolate.runId, sampleId), runName: isolate.runName, sampleId },
       ambiguous: false,
     };
-    if (undone.has(reviewed.isolate.key) || sampleId === '') return reviewed;
-
-    const sameIdRows = lineList.rows.filter((row) => cell(row, caseIndex) === sampleId);
-    if (sameIdRows.length > 1) {
-      reviewed.ambiguous = true;
-      return reviewed;
-    }
-    if (sameIdRows.length === 1) {
+    if (!index || undone.has(reviewed.isolate.key) || sampleId === '') return reviewed;
+    if (index.caseIds.has(sampleId)) {
       reviewed.link = { caseId: sampleId, reason: 'Same ID' };
       return reviewed;
     }
-
-    const columnHits: { row: string[]; header: string }[] = [];
-    for (const row of lineList.rows) {
-      for (const header of otherHeaders) {
-        const value = cell(row, lineList.headers.indexOf(header));
-        if (value !== '' && value === sampleId) {
-          columnHits.push({ row, header });
-          break;
-        }
-      }
-    }
-    const distinctRows = new Set(columnHits.map((hit) => hit.row));
-    if (distinctRows.size > 1) {
+    const labHeader = index.labHeader;
+    const hits = labHeader ? index.byLabId.get(sampleId) : undefined;
+    if (!hits || hits.size === 0) return reviewed;
+    if (hits.size > 1) {
       reviewed.ambiguous = true;
       return reviewed;
     }
-    const hit = columnHits[0];
-    if (distinctRows.size === 1 && hit) {
-      reviewed.link = { caseId: cell(hit.row, caseIndex), reason: hit.header };
-    }
+    const caseId = hits.values().next().value;
+    if (caseId) reviewed.link = { caseId, reason: labHeader };
     return reviewed;
   });
 }

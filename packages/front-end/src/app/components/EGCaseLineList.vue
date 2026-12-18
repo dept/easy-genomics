@@ -14,7 +14,7 @@
 
   const fileInputId = useId();
   // Full table so a column's use can still be changed on this screen. Later steps read `kept`.
-  const sourceRows = ref<string[][]>([]);
+  const sourceRows = shallowRef<string[][]>([]);
   const lineList = ref<{
     fileName: string;
     headers: string[];
@@ -36,7 +36,7 @@
   );
 
   watch(
-    [lineList, sourceRows],
+    kept,
     () => {
       if (!lineList.value) {
         emit('change', null);
@@ -49,7 +49,7 @@
         uses: lineList.value.uses,
       });
     },
-    { deep: true, immediate: true },
+    { immediate: true },
   );
 
   function roleLabel(use: ColumnUse): string {
