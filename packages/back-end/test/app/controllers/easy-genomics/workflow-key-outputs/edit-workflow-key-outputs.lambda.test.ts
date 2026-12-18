@@ -245,4 +245,175 @@ describe('edit-workflow-key-outputs Lambda', () => {
     expect(result.statusCode).toEqual(403);
     expect(mockSave).not.toHaveBeenCalled();
   });
+
+  it('saves the distance-matrix flag for a lab manager', async () => {
+    (validateLaboratoryManagerAccess as jest.Mock).mockReturnValue(true);
+
+    const result = await handler(
+      createMockEvent({
+        LaboratoryId: LAB_ID,
+        WorkflowId: WORKFLOW_ID,
+        KeyOutputs: [{ Label: 'Distances', Pattern: 'results/distances.tsv', DistanceMatrix: true }],
+      }),
+      createMockContext(),
+      () => {},
+    );
+
+    expect(result.statusCode).toEqual(200);
+    expect(JSON.parse(result.body).KeyOutputs[0]).toMatchObject({
+      Label: 'Distances',
+      Pattern: 'results/distances.tsv',
+      DistanceMatrix: true,
+    });
+  });
+
+  it('keeps a technician from marking a distance matrix', async () => {
+    const result = await handler(
+      createMockEvent({
+        LaboratoryId: LAB_ID,
+        WorkflowId: WORKFLOW_ID,
+        KeyOutputs: [{ Label: 'Distances', Pattern: 'results/distances.tsv', DistanceMatrix: true }],
+      }),
+      createMockContext(),
+      () => {},
+    );
+
+    expect(result.statusCode).toEqual(200);
+    expect(JSON.parse(result.body).KeyOutputs[0].DistanceMatrix).toBeUndefined();
+  });
+
+  it('keeps the stored distance-matrix flag when a technician re-saves the list', async () => {
+    (WorkflowKeyOutputsService as jest.MockedClass<typeof WorkflowKeyOutputsService>).prototype.get = jest
+      .fn()
+      .mockResolvedValue({
+        LaboratoryId: LAB_ID,
+        WorkflowId: WORKFLOW_ID,
+        KeyOutputs: [{ KeyOutputId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', Label: 'Distances', Pattern: 'results/distances.tsv', DistanceMatrix: true }],
+      });
+
+    const result = await handler(
+      createMockEvent({
+        LaboratoryId: LAB_ID,
+        WorkflowId: WORKFLOW_ID,
+        KeyOutputs: [{ Label: 'Distances renamed', Pattern: 'results/distances.tsv' }],
+      }),
+      createMockContext(),
+      () => {},
+    );
+
+    expect(JSON.parse(result.body).KeyOutputs[0]).toMatchObject({
+      Label: 'Distances renamed',
+      DistanceMatrix: true,
+    });
+  });
+
+  it('keeps a technician from changing the example path of a marked output', async () => {
+    (WorkflowKeyOutputsService as jest.MockedClass<typeof WorkflowKeyOutputsService>).prototype.get = jest
+      .fn()
+      .mockResolvedValue({
+        LaboratoryId: LAB_ID,
+        WorkflowId: WORKFLOW_ID,
+        KeyOutputs: [
+          {
+            KeyOutputId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+            Label: 'Distances',
+            Pattern: 'results/*.tsv',
+            ExamplePath: 'results/distances.tsv',
+            DistanceMatrix: true,
+          },
+        ],
+      });
+
+    const result = await handler(
+      createMockEvent({
+        LaboratoryId: LAB_ID,
+        WorkflowId: WORKFLOW_ID,
+        KeyOutputs: [
+          {
+            Label: 'Distances',
+            Pattern: 'results/*.tsv',
+            ExamplePath: 'results/other.tsv',
+            DistanceMatrix: true,
+          },
+        ],
+      }),
+      createMockContext(),
+      () => {},
+    );
+
+    expect(JSON.parse(result.body).KeyOutputs[0]).toMatchObject({
+      ExamplePath: 'results/distances.tsv',
+      DistanceMatrix: true,
+    });
+  });
+
+  it('lets a technician change the example path of an unmarked output', async () => {
+    (WorkflowKeyOutputsService as jest.MockedClass<typeof WorkflowKeyOutputsService>).prototype.get = jest
+      .fn()
+      .mockResolvedValue({
+        LaboratoryId: LAB_ID,
+        WorkflowId: WORKFLOW_ID,
+        KeyOutputs: [
+          {
+            KeyOutputId: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+            Label: 'Report',
+            Pattern: 'reports/*.html',
+            ExamplePath: 'reports/summary.html',
+          },
+        ],
+      });
+
+    const result = await handler(
+      createMockEvent({
+        LaboratoryId: LAB_ID,
+        WorkflowId: WORKFLOW_ID,
+        KeyOutputs: [{ Label: 'Report', Pattern: 'reports/*.html', ExamplePath: 'reports/other.html' }],
+      }),
+      createMockContext(),
+      () => {},
+    );
+
+    expect(JSON.parse(result.body).KeyOutputs[0].ExamplePath).toBe('reports/other.html');
+  });
+
+  it('lets a lab manager change the example path of a marked output', async () => {
+    (validateLaboratoryManagerAccess as jest.Mock).mockReturnValue(true);
+    (WorkflowKeyOutputsService as jest.MockedClass<typeof WorkflowKeyOutputsService>).prototype.get = jest
+      .fn()
+      .mockResolvedValue({
+        LaboratoryId: LAB_ID,
+        WorkflowId: WORKFLOW_ID,
+        KeyOutputs: [
+          {
+            KeyOutputId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+            Label: 'Distances',
+            Pattern: 'results/*.tsv',
+            ExamplePath: 'results/distances.tsv',
+            DistanceMatrix: true,
+          },
+        ],
+      });
+
+    const result = await handler(
+      createMockEvent({
+        LaboratoryId: LAB_ID,
+        WorkflowId: WORKFLOW_ID,
+        KeyOutputs: [
+          {
+            Label: 'Distances',
+            Pattern: 'results/*.tsv',
+            ExamplePath: 'results/other.tsv',
+            DistanceMatrix: true,
+          },
+        ],
+      }),
+      createMockContext(),
+      () => {},
+    );
+
+    expect(JSON.parse(result.body).KeyOutputs[0]).toMatchObject({
+      ExamplePath: 'results/other.tsv',
+      DistanceMatrix: true,
+    });
+  });
 });

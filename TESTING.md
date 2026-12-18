@@ -745,3 +745,26 @@ Not yet run.
 - [ ] **Not an epidemiologist** — A pending invitee or a deactivated member who is not an epidemiologist stays in the
       organization if the toggle is switched off.
 - [ ] **Reports nav** — After a token refresh, an active epidemiologist sees Reports only while the switch is on.
+
+---
+
+## Lab sharing rules for epidemiologists (EGV-449)
+
+A lab manager opens the lab and sees a **Sharing** tab when Reports is on for the organization. That tab is not inside
+Settings, which only an organization admin can open. Grants are saved on their own, so a lab settings save cannot put
+them back. A lab manager marks which key output is the distance matrix. A technician can still edit labels, and that
+save keeps the mark the lab manager set.
+
+Unit coverage: `edit-laboratory-epidemiologist-sharing.lambda.test.ts`, `request-shared-laboratory-run.lambda.test.ts`,
+`edit-workflow-key-outputs.lambda.test.ts`, `laboratory-service.test.ts`. No Playwright case.
+
+### Manual steps
+
+Not yet run. Reports is on, and the signed-in person is a lab manager of the lab and not only an organization admin.
+
+- [ ] **Sharing tab** — Open the lab. Sharing is in the sidebar. Settings is absent. Turn on every completed run, one
+      workflow, and one run. Refresh. The same grants are still on.
+- [ ] **Distance matrix** — On a workflow's key outputs, tick Distance matrix and save. Reload. The tick is still there.
+      Rename that output from Selected results and save. The tick is still there.
+- [ ] **Technician** — Sign in as a lab technician. The Sharing tab is absent. Saving a key-output label does not clear
+      a distance-matrix tick a lab manager already set, and the technician has no checkbox to add one.

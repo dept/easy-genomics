@@ -40,6 +40,8 @@ export interface WorkflowKeyOutput {
   Pattern: string;
   /** Relative path of the file the user ticked when this role was inferred. */
   ExamplePath?: string;
+  /** Distance matrix shared with epidemiologists. Trees are recognized by Newick extension. */
+  DistanceMatrix?: boolean;
 }
 
 /** Cap on Newick trees sent to one Microreact project. */
