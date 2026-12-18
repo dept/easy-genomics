@@ -123,6 +123,24 @@ describe('list-shared-laboratory-runs.lambda', () => {
     expect(laboratoryService.queryByOrganizationId).not.toHaveBeenCalled();
   });
 
+  it('rejects a membership row whose epidemiologist flag is off while the token still says yes', async () => {
+    organizationUserService.get = jest.fn().mockResolvedValue({ Status: 'Active', Epidemiologist: false }) as never;
+
+    const result = await handler(event(ORG_ID), context, () => undefined);
+
+    expect(result?.statusCode).toBe(403);
+    expect(laboratoryService.queryByOrganizationId).not.toHaveBeenCalled();
+  });
+
+  it('rejects a membership row that is no longer active', async () => {
+    organizationUserService.get = jest.fn().mockResolvedValue({ Status: 'Inactive', Epidemiologist: true }) as never;
+
+    const result = await handler(event(ORG_ID), context, () => undefined);
+
+    expect(result?.statusCode).toBe(403);
+    expect(laboratoryService.queryByOrganizationId).not.toHaveBeenCalled();
+  });
+
   it('rejects a missing organization id', async () => {
     const result = await handler(event(), context, () => undefined);
 
