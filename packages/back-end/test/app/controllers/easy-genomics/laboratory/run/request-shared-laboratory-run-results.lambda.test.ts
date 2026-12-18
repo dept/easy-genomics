@@ -186,7 +186,9 @@ describe('request-shared-laboratory-run-results.lambda', () => {
   });
 
   it('returns not found when the run belongs to another organization', async () => {
-    laboratoryRunService.get = jest.fn().mockResolvedValue({ ...run, OrganizationId: '00000000-0000-0000-0000-000000000099' }) as never;
+    laboratoryRunService.get = jest
+      .fn()
+      .mockResolvedValue({ ...run, OrganizationId: '00000000-0000-0000-0000-000000000099' }) as never;
 
     const result = await handler(event(body), context, () => undefined);
 
@@ -214,9 +216,9 @@ describe('request-shared-laboratory-run-results.lambda', () => {
     workflowKeyOutputsService.get = jest.fn().mockResolvedValue({
       KeyOutputs: [{ KeyOutputId: TREE_ID, Label: 'Tree', Pattern: 'results/*', ExamplePath: 'results/core.nwk' }],
     }) as never;
-    s3Service.listAllObjectsUnderPrefix = jest.fn().mockResolvedValue([
-      { Key: `${PREFIX}results/patients.csv`, Size: 40 },
-    ]) as never;
+    s3Service.listAllObjectsUnderPrefix = jest
+      .fn()
+      .mockResolvedValue([{ Key: `${PREFIX}results/patients.csv`, Size: 40 }]) as never;
 
     const result = await handler(event(body), context, () => undefined);
 
@@ -249,7 +251,9 @@ describe('request-shared-laboratory-run-results.lambda', () => {
   });
 
   it('classifies an S3 access failure instead of leaving it untyped', async () => {
-    s3Service.listAllObjectsUnderPrefix = jest.fn().mockRejectedValue(Object.assign(new Error('denied'), { name: 'AccessDenied' })) as never;
+    s3Service.listAllObjectsUnderPrefix = jest
+      .fn()
+      .mockRejectedValue(Object.assign(new Error('denied'), { name: 'AccessDenied' })) as never;
 
     const result = await handler(event(body), context, () => undefined);
 
@@ -258,11 +262,82 @@ describe('request-shared-laboratory-run-results.lambda', () => {
   });
 
   it('classifies a missing result file instead of leaving it untyped', async () => {
-    s3Service.getObject = jest.fn().mockRejectedValue(Object.assign(new Error('missing'), { name: 'NoSuchKey' })) as never;
+    s3Service.getObject = jest
+      .fn()
+      .mockRejectedValue(Object.assign(new Error('missing'), { name: 'NoSuchKey' })) as never;
 
     const result = await handler(event(body), context, () => undefined);
 
     expect(result?.statusCode).toBe(404);
     expect(JSON.parse(result?.body ?? '{}').ErrorCode).toBe('EG-101');
+  });
+
+  it('does not report a storage outage as a missing file', async () => {
+    s3Service.listAllObjectsUnderPrefix = jest
+      .fn()
+      .mockRejectedValue(Object.assign(new Error('slow'), { name: 'SlowDown' })) as never;
+
+    const result = await handler(event(body), context, () => undefined);
+
+    expect(result?.statusCode).not.toBe(404);
+    expect(JSON.parse(result?.body ?? '{}').ErrorCode).not.toBe('EG-101');
+  });
+
+  it('does not list the lab folder when the run id is the laboratory id', async () => {
+    laboratoryRunService.get = jest.fn().mockResolvedValue({
+      ...run,
+      RunId: LAB_ID,
+      OutputS3Url: `s3://lab-bucket/${ORG_ID}/${LAB_ID}/`,
+    }) as never;
+
+    const result = await handler(event({ ...body, RunId: LAB_ID }), context, () => undefined);
+
+    expect(result?.statusCode).toBe(200);
+    expect(JSON.parse(result?.body ?? '{}')).toMatchObject({ TreeMissing: true, Trees: [] });
+    expect(s3Service.listAllObjectsUnderPrefix).not.toHaveBeenCalled();
+  });
+
+  it('lists a HealthOmics run under its external run folder', async () => {
+    const externalId = '111122223333';
+    const omicsPrefix = `${ORG_ID}/${LAB_ID}/aws-healthomics/${RUN_ID}/${externalId}/`;
+    laboratoryRunService.get = jest.fn().mockResolvedValue({
+      ...run,
+      Platform: 'AWS HealthOmics',
+      ExternalRunId: externalId,
+      OutputS3Url: `s3://lab-bucket/${ORG_ID}/${LAB_ID}/aws-healthomics/${RUN_ID}/`,
+    }) as never;
+    s3Service.listAllObjectsUnderPrefix = jest
+      .fn()
+      .mockResolvedValue([{ Key: `${omicsPrefix}results/core.nwk`, Size: 12 }]) as never;
+
+    const result = await handler(event(body), context, () => undefined);
+
+    expect(result?.statusCode).toBe(200);
+    expect(s3Service.listAllObjectsUnderPrefix).toHaveBeenCalledWith('lab-bucket', omicsPrefix, 25000);
+    expect(JSON.parse(result?.body ?? '{}').Trees).toEqual([
+      expect.objectContaining({ RelativePath: 'results/core.nwk', Contents: '(a:1,b:1);' }),
+    ]);
+  });
+
+  it('leaves out a later file once the JSON-encoded text passes the response limit', async () => {
+    const tabs = '\t'.repeat(1_500_000);
+    workflowKeyOutputsService.get = jest.fn().mockResolvedValue({
+      KeyOutputs: [
+        { KeyOutputId: TREE_ID, Label: 'A', Pattern: 'a.nwk', ExamplePath: 'a.nwk' },
+        { KeyOutputId: READS_ID, Label: 'B', Pattern: 'b.nwk', ExamplePath: 'b.nwk' },
+      ],
+    }) as never;
+    s3Service.listAllObjectsUnderPrefix = jest.fn().mockResolvedValue([
+      { Key: `${PREFIX}a.nwk`, Size: tabs.length },
+      { Key: `${PREFIX}b.nwk`, Size: tabs.length },
+    ]) as never;
+    s3Service.getObject = jest.fn().mockResolvedValue({
+      Body: { transformToString: async () => tabs },
+    }) as never;
+
+    const result = await handler(event(body), context, () => undefined);
+
+    expect(result?.statusCode).toBe(200);
+    expect(JSON.parse(result?.body ?? '{}').Trees).toHaveLength(1);
   });
 });

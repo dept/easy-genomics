@@ -24,7 +24,11 @@ describe('epidemiologist sharing', () => {
       epidemiologistShareThrough(sharing, { RunId: 'other', Status: 'SUCCEEDED', WorkflowExternalId: 'wf-1' }),
     ).toBe('workflow');
     expect(
-      epidemiologistShareThrough(sharing, { RunId: sharing.RunIds[0], Status: 'COMPLETED', WorkflowExternalId: 'other' }),
+      epidemiologistShareThrough(sharing, {
+        RunId: sharing.RunIds[0],
+        Status: 'COMPLETED',
+        WorkflowExternalId: 'other',
+      }),
     ).toBe('run');
   });
 
@@ -76,7 +80,9 @@ describe('epidemiologist sharing', () => {
     const broad = [{ KeyOutputId: 'tree', Label: 'Tree', Pattern: 'results/*', ExamplePath: 'results/core.nwk' }];
     expect(chooseSharedResultFiles(broad, [{ RelativePath: 'results/patients.csv', Size: 10 }]).Trees).toEqual([]);
 
-    const oversized = [{ KeyOutputId: 'tree', Label: 'Tree', Pattern: 'results/*.nwk', ExamplePath: 'results/core.nwk' }];
+    const oversized = [
+      { KeyOutputId: 'tree', Label: 'Tree', Pattern: 'results/*.nwk', ExamplePath: 'results/core.nwk' },
+    ];
     expect(
       chooseSharedResultFiles(oversized, [
         { RelativePath: 'results/core.nwk', Size: SHARED_RESULT_FILE_BYTE_LIMIT + 1 },
@@ -85,14 +91,43 @@ describe('epidemiologist sharing', () => {
     ).toEqual([]);
   });
 
-  it('serves a distance matrix only when its own extension is allow-listed', () => {
-    const outputs = [{ KeyOutputId: 'matrix', Label: 'Distances', Pattern: 'results/*', DistanceMatrix: true }];
+  it('serves a distance matrix only from its example path', () => {
+    const marked = [
+      {
+        KeyOutputId: 'matrix',
+        Label: 'Distances',
+        Pattern: 'results/*.csv',
+        ExamplePath: 'results/snp_dists.csv',
+        DistanceMatrix: true,
+      },
+    ];
     expect(
-      chooseSharedResultFiles(outputs, [
+      chooseSharedResultFiles(marked, [
+        { RelativePath: 'results/metadata.csv', Size: 10 },
+        { RelativePath: 'results/snp_dists.csv', Size: 12 },
+      ]).DistanceMatrices,
+    ).toEqual([{ KeyOutputId: 'matrix', Label: 'Distances', RelativePath: 'results/snp_dists.csv' }]);
+
+    const unmarked = [{ KeyOutputId: 'matrix', Label: 'Distances', Pattern: 'results/*', DistanceMatrix: true }];
+    expect(
+      chooseSharedResultFiles(unmarked, [{ RelativePath: 'results/distances.tsv', Size: 12 }]).DistanceMatrices,
+    ).toEqual([]);
+
+    const wrongExtension = [
+      {
+        KeyOutputId: 'matrix',
+        Label: 'Distances',
+        Pattern: 'results/*',
+        ExamplePath: 'results/patients.fastq.gz',
+        DistanceMatrix: true,
+      },
+    ];
+    expect(
+      chooseSharedResultFiles(wrongExtension, [
         { RelativePath: 'results/patients.fastq.gz', Size: 10 },
         { RelativePath: 'results/distances.tsv', Size: 12 },
       ]).DistanceMatrices,
-    ).toEqual([{ KeyOutputId: 'matrix', Label: 'Distances', RelativePath: 'results/distances.tsv' }]);
+    ).toEqual([]);
   });
 
   it('leaves later files out once the combined size would pass the response limit', () => {

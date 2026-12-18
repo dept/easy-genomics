@@ -10,7 +10,13 @@ import {
   validateOrganizationAdminAccess,
   validateSystemAdminAccess,
 } from '@BE/utils/auth-utils';
-import { isWithinRunFolder, laboratoryPrefix, normalizeS3Prefix, parseS3Uri, type ParsedS3Uri } from '@BE/utils/s3-uri-utils';
+import {
+  laboratoryPrefix,
+  normalizeS3Prefix,
+  parseS3Uri,
+  runFolderPrefix,
+  type ParsedS3Uri,
+} from '@BE/utils/s3-uri-utils';
 
 /** shortcut: listing stops here. Upgrade when a match can be queried instead of listed. */
 export const MAX_LISTED_RUN_FILES = 25000;
@@ -38,15 +44,17 @@ export function runKeyOutputsRoot(run: LaboratoryRun): ParsedS3Uri | null {
 }
 
 /**
- * Folder an epidemiologist may read. OutputS3Url only, and only when that prefix
- * is inside this run's own folder. InputS3Url is not a result folder.
+ * Folder an epidemiologist may read. Same root used to declare key outputs, but
+ * OutputS3Url only. The prefix has to start at this run's own folder, so a run
+ * id equal to the laboratory id cannot list the lab root.
  */
 export function sharedRunOutputRoot(run: LaboratoryRun): ParsedS3Uri | null {
-  const parsed = parseS3Uri(run.OutputS3Url);
-  if (!parsed?.bucket || !parsed.prefix) return null;
-  const prefix = normalizeS3Prefix(parsed.prefix);
-  if (!isWithinRunFolder(prefix, run, run.RunId)) return null;
-  return { bucket: parsed.bucket, prefix };
+  if (!run.OutputS3Url) return null;
+  const rooted = runKeyOutputsRoot({ ...run, InputS3Url: undefined });
+  if (!rooted) return null;
+  const folder = runFolderPrefix(rooted.prefix, run, run.RunId);
+  if (!folder || !rooted.prefix.startsWith(folder)) return null;
+  return rooted;
 }
 
 export function toRunRelativePath(s3Key: string, rootPrefix: string): string | null {
@@ -76,17 +84,14 @@ export async function authorizeLaboratoryKeyOutputsAccess(
 ): Promise<Laboratory> {
   const laboratory: Laboratory = await laboratoryService.queryByLaboratoryId(laboratoryId);
 
-  if (
-    !(
-      validateSystemAdminAccess(event) ||
-      validateOrganizationAdminAccess(event, laboratory.OrganizationId) ||
-      validateLaboratoryManagerAccess(event, laboratory.OrganizationId, laboratory.LaboratoryId) ||
-      validateLaboratoryTechnicianAccess(event, laboratory.OrganizationId, laboratory.LaboratoryId)
-    )
-  ) {
+  if (!(
+    validateSystemAdminAccess(event) ||
+    validateOrganizationAdminAccess(event, laboratory.OrganizationId) ||
+    validateLaboratoryManagerAccess(event, laboratory.OrganizationId, laboratory.LaboratoryId) ||
+    validateLaboratoryTechnicianAccess(event, laboratory.OrganizationId, laboratory.LaboratoryId)
+  )) {
     throw new UnauthorizedAccessError();
   }
 
   return laboratory;
 }
-

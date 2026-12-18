@@ -19,6 +19,7 @@ import {
   epidemiologistShareThrough,
   isDistanceMatrixKeyOutput,
   isTreeKeyOutput,
+  SHARED_RESULT_RESPONSE_BYTE_LIMIT,
 } from '@easy-genomics/shared-lib/src/app/utils/epidemiologist-sharing';
 import { APIGatewayProxyResult, APIGatewayProxyWithCognitoAuthorizerEvent, Handler } from 'aws-lambda';
 import { LaboratoryRunService } from '@BE/services/easy-genomics/laboratory-run-service';
@@ -31,7 +32,6 @@ import { S3Service } from '@BE/services/s3-service';
 import { assertActiveEpidemiologist } from '@BE/utils/epidemiologist-access';
 import { assertLaboratoryHasS3BucketAccess } from '@BE/utils/laboratory-s3-access-utils';
 import { s3BodyToString } from '@BE/utils/s3-object-body';
-import { isWithinRunFolder } from '@BE/utils/s3-uri-utils';
 import { MAX_LISTED_RUN_FILES, sharedRunOutputRoot, toRunRelativePath } from '@BE/utils/workflow-key-output-utils';
 
 const laboratoryService = new LaboratoryService();
@@ -89,12 +89,11 @@ async function readSharedFiles(
 ): Promise<Pick<SharedLaboratoryRunResults, 'Trees' | 'DistanceMatrices' | 'TreeMissing' | 'DistanceMatrixMissing'>> {
   const wantsFile = outputs.some((output) => isTreeKeyOutput(output) || isDistanceMatrixKeyOutput(output));
   const root = wantsFile ? sharedRunOutputRoot(run) : null;
-  const listed = root ? await listRunFiles(laboratory, run.RunId, root.bucket, root.prefix) : [];
+  const listed = root ? await listRunFiles(laboratory, root.bucket, root.prefix) : [];
   const chosen = chooseSharedResultFiles(outputs, listed);
-  const [trees, matrices] = await Promise.all([
-    readChoices(laboratory, run, root, chosen.Trees),
-    readChoices(laboratory, run, root, chosen.DistanceMatrices),
-  ]);
+  const encoded = { used: 0 };
+  const trees = await readChoices(root, chosen.Trees, encoded);
+  const matrices = await readChoices(root, chosen.DistanceMatrices, encoded);
   return {
     Trees: trees,
     DistanceMatrices: matrices,
@@ -105,7 +104,6 @@ async function readSharedFiles(
 
 async function listRunFiles(
   laboratory: Laboratory,
-  runId: string,
   bucket: string,
   prefix: string,
 ): Promise<{ RelativePath: string; Size: number }[]> {
@@ -114,7 +112,7 @@ async function listRunFiles(
     const objects = await s3Service.listAllObjectsUnderPrefix(bucket, prefix, MAX_LISTED_RUN_FILES);
     return objects.flatMap((object) => {
       const relativePath = toRunRelativePath(object.Key, prefix);
-      if (!relativePath || !isWithinRunFolder(`${prefix}${relativePath}`, laboratory, runId)) return [];
+      if (!relativePath) return [];
       return [{ RelativePath: relativePath, Size: object.Size ?? 0 }];
     });
   } catch (err) {
@@ -123,19 +121,21 @@ async function listRunFiles(
 }
 
 async function readChoices(
-  laboratory: Laboratory,
-  run: LaboratoryRun,
   root: { bucket: string; prefix: string } | null,
   choices: SharedResultFileChoice[],
+  encoded: { used: number },
 ): Promise<SharedLaboratoryRunResultFile[]> {
   if (!root || choices.length === 0) return [];
   const files: SharedLaboratoryRunResultFile[] = [];
   for (const choice of choices) {
     const key = `${root.prefix}${choice.RelativePath}`;
-    if (!isWithinRunFolder(key, laboratory, run.RunId)) continue;
     try {
       const object = await s3Service.getObject({ Bucket: root.bucket, Key: key });
-      files.push({ ...choice, Contents: await s3BodyToString(object.Body) });
+      const contents = await s3BodyToString(object.Body);
+      const encodedBytes = Buffer.byteLength(JSON.stringify(contents), 'utf8');
+      if (encoded.used + encodedBytes > SHARED_RESULT_RESPONSE_BYTE_LIMIT) continue;
+      encoded.used += encodedBytes;
+      files.push({ ...choice, Contents: contents });
     } catch (err) {
       throw classifyResultReadError(err);
     }
@@ -147,6 +147,7 @@ function classifyResultReadError(err: unknown): Error {
   if (err instanceof HttpError) return err;
   const name = err instanceof Error ? err.name : '';
   if (name === 'AccessDenied') return new S3BucketAccessDeniedError();
-  // shortcut: other S3 failures have no code of their own. Upgrade when storage errors do.
-  return new NotFoundError('Result file not found');
+  if (name === 'NoSuchKey') return new NotFoundError('Result file not found');
+  if (err instanceof Error) return err;
+  return new InvalidRequestError('Result file could not be read.');
 }
