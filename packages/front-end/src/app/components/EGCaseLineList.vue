@@ -1,10 +1,21 @@
 <script setup lang="ts">
-  import { ColumnUse, columnsKeptForLater, parseCaseLineList, ParsedCaseLineList } from '@FE/utils/case-line-list';
+  import {
+    assignColumnUse,
+    ColumnUse,
+    decodeCaseLineListBytes,
+    parseCaseLineList,
+    rowsKeptForLater,
+  } from '@FE/utils/case-line-list';
 
   const fileInputId = useId();
-  const lineList = ref<(ParsedCaseLineList & { fileName: string; uses: Partial<Record<string, ColumnUse>> }) | null>(
-    null,
-  );
+  // Full table so a column's use can still be changed on this screen. Later steps read `kept`.
+  const sourceRows = ref<string[][]>([]);
+  const lineList = ref<{
+    fileName: string;
+    headers: string[];
+    firstRow: string[];
+    uses: Partial<Record<string, ColumnUse>>;
+  } | null>(null);
   const errorMessage = ref('');
   const roleOptions = [
     { label: 'Not shown', value: 'ignore' },
@@ -13,8 +24,10 @@
     { label: 'Show later', value: 'keep' },
   ];
 
-  const keptColumns = computed(() =>
-    lineList.value ? columnsKeptForLater(lineList.value.headers, lineList.value.uses) : [],
+  const kept = computed(() =>
+    lineList.value
+      ? rowsKeptForLater(lineList.value.headers, sourceRows.value, lineList.value.uses)
+      : { headers: [], rows: [] },
   );
 
   function roleLabel(use: ColumnUse): string {
@@ -24,42 +37,44 @@
   }
 
   function firstValue(index: number): string {
-    const value = lineList.value?.rows[0]?.[index] ?? '';
+    const value = lineList.value?.firstRow[index] ?? '';
     return value === '' ? '—' : value;
   }
 
   function roleOf(header: string): string {
-    return lineList.value?.uses[header] ?? 'ignore';
+    const uses = lineList.value?.uses;
+    if (!uses || !Object.hasOwn(uses, header)) return 'ignore';
+    return uses[header] ?? 'ignore';
   }
 
   function setRole(header: string, role: string) {
     if (!lineList.value) return;
-    const uses: Partial<Record<string, ColumnUse>> = { ...lineList.value.uses };
-    if (role === 'caseId' || role === 'labSampleId') {
-      for (const key of Object.keys(uses)) {
-        if (uses[key] === role) delete uses[key];
-      }
-    }
-    if (role === 'ignore') delete uses[header];
-    else uses[header] = role as ColumnUse;
-    lineList.value = { ...lineList.value, uses };
+    lineList.value = { ...lineList.value, uses: assignColumnUse(lineList.value.uses, header, role) };
   }
 
   async function onFile(event: Event) {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
     lineList.value = null;
+    sourceRows.value = [];
     errorMessage.value = '';
     input.value = '';
     if (!file) return;
 
     try {
-      const parsed = parseCaseLineList(file.name, await file.text());
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const parsed = parseCaseLineList(file.name, decodeCaseLineListBytes(bytes));
       if ('error' in parsed) {
         errorMessage.value = parsed.error;
         return;
       }
-      lineList.value = { ...parsed, fileName: file.name, uses: {} };
+      sourceRows.value = parsed.rows;
+      lineList.value = {
+        fileName: file.name,
+        headers: parsed.headers,
+        firstRow: parsed.rows[0] ?? [],
+        uses: {},
+      };
     } catch (error) {
       console.error(error);
       useToastStore().error('Could not read that file.');
@@ -68,7 +83,7 @@
 </script>
 
 <template>
-  <section aria-labelledby="case-line-list-heading" class="mt-10">
+  <section aria-labelledby="case-line-list-heading" class="ph-no-capture mt-10">
     <h2 id="case-line-list-heading" class="text-base font-semibold">Case line list</h2>
     <p class="mt-1 max-w-2xl text-sm text-gray-500">
       The file stays in this browser. It is not sent to Easy Genomics. Save it as a CSV file.
@@ -85,7 +100,7 @@
       />
     </div>
 
-    <p v-if="errorMessage" class="mt-3 text-sm text-red-700" role="alert">{{ errorMessage }}</p>
+    <p v-if="errorMessage" class="text-alert-danger-dark mt-3 text-sm" role="alert">{{ errorMessage }}</p>
 
     <div v-if="lineList" class="mt-4 max-w-3xl">
       <p class="mb-2 text-sm text-gray-600">{{ lineList.fileName }}</p>
@@ -117,10 +132,10 @@
         </table>
       </div>
       <p class="mt-3 text-sm text-gray-600">
-        <span v-if="keptColumns.length === 0">No columns are kept for later steps.</span>
+        <span v-if="kept.headers.length === 0">No columns are kept for later steps.</span>
         <span v-else>
           Kept for later steps:
-          {{ keptColumns.map((header) => `${roleLabel(lineList!.uses[header]!)} (${header})`).join(', ') }}.
+          {{ kept.headers.map((header) => `${roleLabel(lineList!.uses[header]!)} (${header})`).join(', ') }}.
         </span>
       </p>
     </div>
