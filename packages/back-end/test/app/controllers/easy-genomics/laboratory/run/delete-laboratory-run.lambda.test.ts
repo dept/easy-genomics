@@ -107,6 +107,41 @@ describe('delete-laboratory-run.lambda', () => {
     expect(result.statusCode).toBe(403);
   });
 
+  it('denies a lab technician and leaves the run in place', async () => {
+    mockQueryByRunId.mockResolvedValue({
+      OrganizationId: 'org-1',
+      LaboratoryId: 'lab-1',
+      RunId: 'run-1',
+    });
+    mockDeleteRun.mockResolvedValue(true);
+    mockValidateOrgAdmin.mockReturnValue(false);
+    mockValidateLabManager.mockReturnValue(false);
+    mockValidateLabTechnician.mockReturnValue(true);
+
+    const result = await handler(createEvent('run-1'), createContext(), () => {});
+
+    expect(result.statusCode).toBe(403);
+    expect(JSON.parse(result.body).ErrorCode).toBe('EG-103');
+    expect(mockDeleteRun).not.toHaveBeenCalled();
+  });
+
+  it('lets a lab manager of the run’s laboratory delete it', async () => {
+    mockQueryByRunId.mockResolvedValue({
+      OrganizationId: 'org-1',
+      LaboratoryId: 'lab-1',
+      RunId: 'run-1',
+    });
+    mockDeleteRun.mockResolvedValue(true);
+    mockValidateOrgAdmin.mockReturnValue(false);
+    mockValidateLabManager.mockReturnValue(true);
+
+    const result = await handler(createEvent('run-1'), createContext(), () => {});
+
+    expect(result.statusCode).toBe(200);
+    expect(mockValidateLabManager).toHaveBeenCalledWith(expect.anything(), 'org-1', 'lab-1');
+    expect(mockDeleteRun).toHaveBeenCalled();
+  });
+
   it('deletes run successfully when user is authorized', async () => {
     mockQueryByRunId.mockResolvedValue({
       OrganizationId: 'org-1',
