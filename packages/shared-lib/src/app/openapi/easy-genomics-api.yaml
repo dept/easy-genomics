@@ -3104,9 +3104,6 @@ components:
         RunId:
           type: string
           format: uuid
-        KeyOutputId:
-          type: string
-          format: uuid
       required:
         - OrganizationId
         - LaboratoryId
