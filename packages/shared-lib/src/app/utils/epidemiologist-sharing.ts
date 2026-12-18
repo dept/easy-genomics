@@ -60,36 +60,63 @@ export function sharedResultFiles(outputs: WorkflowKeyOutput[]): {
 /** shortcut: a larger result file is left unloaded. Upgrade when the report can stream it. */
 export const SHARED_RESULT_FILE_BYTE_LIMIT = 2_000_000;
 
+/** Several files at the per-file limit would pass Lambda's 6MB response limit. */
+export const SHARED_RESULT_RESPONSE_BYTE_LIMIT = 4_000_000;
+
+/** Text formats a distance matrix is saved as. A tree extension is never one of these. */
+export const DISTANCE_MATRIX_FILE_EXTENSIONS = ['.tsv', '.csv', '.txt', '.tab', '.phylip', '.phy'] as const;
+
 /**
  * One file per declared tree or distance-matrix output, taken from the run folder.
- * The example path wins when that file is present. Other files are ignored.
+ * The served file's own extension has to be allow-listed. When an example path is set,
+ * that file is the only candidate: a missing or oversized example is left missing.
  */
 export function chooseSharedResultFiles(
   outputs: WorkflowKeyOutput[],
   files: { RelativePath: string; Size: number }[],
 ): { Trees: SharedResultFileChoice[]; DistanceMatrices: SharedResultFileChoice[] } {
+  const budget = { remaining: SHARED_RESULT_RESPONSE_BYTE_LIMIT };
   return {
-    Trees: chooseKind(outputs.filter((output) => isTreeKeyOutput(output)), files),
-    DistanceMatrices: chooseKind(outputs.filter((output) => isDistanceMatrixKeyOutput(output)), files),
+    Trees: chooseKind(
+      outputs.filter((output) => isTreeKeyOutput(output)),
+      files,
+      MICROREACT_TREE_FILE_EXTENSIONS,
+      budget,
+    ),
+    DistanceMatrices: chooseKind(
+      outputs.filter((output) => isDistanceMatrixKeyOutput(output)),
+      files,
+      DISTANCE_MATRIX_FILE_EXTENSIONS,
+      budget,
+    ),
   };
+}
+
+function hasAllowedExtension(path: string, extensions: readonly string[]): boolean {
+  const lower = path.toLowerCase();
+  return extensions.some((extension) => lower.endsWith(extension));
 }
 
 function chooseKind(
   outputs: WorkflowKeyOutput[],
   files: { RelativePath: string; Size: number }[],
+  extensions: readonly string[],
+  budget: { remaining: number },
 ): SharedResultFileChoice[] {
   const listed = files.map((file) => ({ Key: file.RelativePath, RelativePath: file.RelativePath, Size: file.Size }));
   const used = new Set<string>();
   const choices: SharedResultFileChoice[] = [];
   for (const output of outputs) {
     const matches = listKeyOutputMatches(output.Pattern, listed).filter(
-      (match) => match.Size <= SHARED_RESULT_FILE_BYTE_LIMIT && !used.has(match.RelativePath),
+      (match) => hasAllowedExtension(match.RelativePath, extensions) && !used.has(match.RelativePath),
     );
-    const preferred =
-      matches.find((match) => output.ExamplePath && match.RelativePath === output.ExamplePath) ?? matches[0];
-    if (!preferred) continue;
-    used.add(preferred.RelativePath);
-    choices.push({ KeyOutputId: output.KeyOutputId, Label: output.Label, RelativePath: preferred.RelativePath });
+    const candidate = output.ExamplePath
+      ? matches.find((match) => match.RelativePath === output.ExamplePath)
+      : matches.find((match) => match.Size <= SHARED_RESULT_FILE_BYTE_LIMIT && match.Size <= budget.remaining);
+    if (!candidate || candidate.Size > SHARED_RESULT_FILE_BYTE_LIMIT || candidate.Size > budget.remaining) continue;
+    budget.remaining -= candidate.Size;
+    used.add(candidate.RelativePath);
+    choices.push({ KeyOutputId: output.KeyOutputId, Label: output.Label, RelativePath: candidate.RelativePath });
   }
   return choices;
 }
