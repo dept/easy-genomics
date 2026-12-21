@@ -15,7 +15,7 @@ import {
   validateOrganizationAdminAccess,
   validateSystemAdminAccess,
 } from '@BE/utils/auth-utils';
-import { folderDownloadStatusKey } from '@BE/utils/folder-download-utils';
+import { folderDownloadArchiveKey, folderDownloadStatusKey } from '@BE/utils/folder-download-utils';
 import { s3BodyToString } from '@BE/utils/s3-object-body';
 
 const laboratoryService = new LaboratoryService();
@@ -26,7 +26,6 @@ type StoredFolderDownloadJobStatus = {
   LaboratoryId: string;
   Status: 'PENDING' | 'PROCESSING' | 'COMPLETED' | 'FAILED';
   RequestedPrefix: string;
-  ArchiveS3Key: string;
   CreatedAt: string;
   ExpiresAt?: string;
   CompletedAt?: string;
@@ -73,6 +72,7 @@ export const handler: Handler = async (
     }
 
     const statusKey = folderDownloadStatusKey(laboratory, request.JobId);
+    const archiveKey = folderDownloadArchiveKey(laboratory, request.JobId);
 
     const statusObject = await s3Service.getObject({
       Bucket: s3Bucket,
@@ -85,12 +85,10 @@ export const handler: Handler = async (
     const parsedStatus = JSON.parse(statusJson) as StoredFolderDownloadJobStatus;
 
     if (parsedStatus.ExpiresAt && new Date(parsedStatus.ExpiresAt).getTime() <= Date.now()) {
-      if (parsedStatus.ArchiveS3Key) {
-        await s3Service.deleteObject({
-          Bucket: s3Bucket,
-          Key: parsedStatus.ArchiveS3Key,
-        });
-      }
+      await s3Service.deleteObject({
+        Bucket: s3Bucket,
+        Key: archiveKey,
+      });
       await s3Service.deleteObject({
         Bucket: s3Bucket,
         Key: statusKey,
@@ -104,11 +102,11 @@ export const handler: Handler = async (
       ErrorMessage: parsedStatus.ErrorMessage,
     };
 
-    if (parsedStatus.Status === 'COMPLETED' && parsedStatus.ArchiveS3Key) {
+    if (parsedStatus.Status === 'COMPLETED') {
       const downloadFileName = getDownloadFileName(parsedStatus.RequestedPrefix);
       response.DownloadUrl = await s3Service.getPreSignedDownloadUrl({
         Bucket: s3Bucket,
-        Key: parsedStatus.ArchiveS3Key,
+        Key: archiveKey,
         ResponseContentDisposition: `attachment; filename="${downloadFileName}"`,
       });
     }
