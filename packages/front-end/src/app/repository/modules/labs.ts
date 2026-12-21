@@ -1,4 +1,7 @@
-import { EditLaboratoryEpidemiologistSharingSchema } from '@easy-genomics/shared-lib/src/app/schema/easy-genomics/epidemiologist-sharing';
+import {
+  EditLaboratoryEpidemiologistSharingSchema,
+  RequestSharedLaboratoryRunResultsSchema,
+} from '@easy-genomics/shared-lib/src/app/schema/easy-genomics/epidemiologist-sharing';
 import { CreateLaboratory, UpdateLaboratory } from '@easy-genomics/shared-lib/src/app/schema/easy-genomics/laboratory';
 import { LaboratoryRunSchema } from '@easy-genomics/shared-lib/src/app/schema/easy-genomics/laboratory-run';
 import {
@@ -23,6 +26,7 @@ import {
   EpidemiologistSharing,
   ListSharedLaboratoryRunsResponse,
   SharedLaboratoryRun,
+  SharedLaboratoryRunResults,
 } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/epidemiologist-sharing';
 import {
   Laboratory,
@@ -123,6 +127,24 @@ class LabsModule extends HttpFactory {
       throw new Error('Failed to load shared runs');
     }
     return res.Runs;
+  }
+
+  async requestSharedLaboratoryRunResults(
+    orgId: string,
+    labId: string,
+    runId: string,
+  ): Promise<SharedLaboratoryRunResults> {
+    const input = { OrganizationId: orgId, LaboratoryId: labId, RunId: runId };
+    RequestSharedLaboratoryRunResultsSchema.parse(input);
+    const res = await this.call<SharedLaboratoryRunResults>(
+      'POST',
+      '/laboratory/run/request-shared-laboratory-run-results',
+      input,
+    );
+    if (!res) {
+      throw new Error('Failed to load shared run results');
+    }
+    return res;
   }
 
   /**

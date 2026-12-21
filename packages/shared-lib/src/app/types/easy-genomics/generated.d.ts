@@ -274,6 +274,10 @@ export interface paths {
     /** Request Run Export Preview */
     post: operations["requestRunExportPreview"];
   };
+  "/easy-genomics/laboratory/run/request-shared-laboratory-run-results": {
+    /** Request Shared Laboratory Run Results */
+    post: operations["requestSharedLaboratoryRunResults"];
+  };
   "/easy-genomics/laboratory/run/request-shared-laboratory-run": {
     /** Request Shared Laboratory Run */
     post: operations["requestSharedLaboratoryRun"];
@@ -1952,6 +1956,34 @@ export interface components {
     RequestRunExportPreviewRequest: {
       LaboratoryId: string;
       RunIds: string[];
+    };
+    RequestSharedLaboratoryRunResultsRequest: {
+      /** Format: uuid */
+      OrganizationId: string;
+      /** Format: uuid */
+      LaboratoryId: string;
+      /** Format: uuid */
+      RunId: string;
+    };
+    /** @description That file's text, loaded into the report. */
+    SharedLaboratoryRunResultFile: {
+      Contents: string;
+      KeyOutputId: string;
+      Label: string;
+      RelativePath: string;
+    };
+    /**
+     * @description One run's own tree and distance matrix. A missing result stays on the run.
+     * Ticket 9 reloads this from the stored run id.
+     */
+    SharedLaboratoryRunResults: {
+      OrganizationId: string;
+      LaboratoryId: string;
+      RunId: string;
+      Trees: components["schemas"]["SharedLaboratoryRunResultFile"][];
+      DistanceMatrices: components["schemas"]["SharedLaboratoryRunResultFile"][];
+      TreeMissing: boolean;
+      DistanceMatrixMissing: boolean;
     };
     RequestSharedLaboratoryRunRequest: {
       /** Format: uuid */
@@ -5972,6 +6004,27 @@ export interface operations {
       200: {
         content: {
           "application/json": unknown;
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      500: components["responses"]["InternalError"];
+    };
+  };
+  /** Request Shared Laboratory Run Results */
+  requestSharedLaboratoryRunResults: {
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["RequestSharedLaboratoryRunResultsRequest"];
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        content: {
+          "application/json": components["schemas"]["SharedLaboratoryRunResults"];
         };
       };
       400: components["responses"]["BadRequest"];

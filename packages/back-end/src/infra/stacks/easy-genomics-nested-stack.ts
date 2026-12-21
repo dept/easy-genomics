@@ -1165,6 +1165,54 @@ export class EasyGenomicsNestedStack extends NestedStack {
         effect: Effect.ALLOW,
       }),
     ]);
+    // /easy-genomics/laboratory/run/request-shared-laboratory-run-results
+    this.iam.addPolicyStatements('/easy-genomics/laboratory/run/request-shared-laboratory-run-results', [
+      new PolicyStatement({
+        resources: [
+          `arn:aws:dynamodb:${this.props.env.region!}:${this.props.env.account!}:table/${this.props.namePrefix}-organization-table`,
+        ],
+        actions: ['dynamodb:GetItem'],
+        effect: Effect.ALLOW,
+      }),
+      new PolicyStatement({
+        resources: [
+          `arn:aws:dynamodb:${this.props.env.region!}:${this.props.env.account!}:table/${this.props.namePrefix}-organization-user-table`,
+        ],
+        actions: ['dynamodb:GetItem'],
+        effect: Effect.ALLOW,
+      }),
+      new PolicyStatement({
+        resources: [
+          `arn:aws:dynamodb:${this.props.env.region!}:${this.props.env.account!}:table/${this.props.namePrefix}-laboratory-table`,
+        ],
+        actions: ['dynamodb:GetItem'],
+        effect: Effect.ALLOW,
+      }),
+      new PolicyStatement({
+        resources: [
+          `arn:aws:dynamodb:${this.props.env.region!}:${this.props.env.account!}:table/${this.props.namePrefix}-laboratory-run-table`,
+        ],
+        actions: ['dynamodb:GetItem'],
+        effect: Effect.ALLOW,
+      }),
+      new PolicyStatement({
+        resources: [
+          `arn:aws:dynamodb:${this.props.env.region!}:${this.props.env.account!}:table/${this.props.namePrefix}-workflow-key-outputs-table`,
+        ],
+        actions: ['dynamodb:GetItem'],
+        effect: Effect.ALLOW,
+      }),
+      new PolicyStatement({
+        resources: ['arn:aws:s3:::*'],
+        actions: ['s3:ListBucket'],
+        effect: Effect.ALLOW,
+      }),
+      new PolicyStatement({
+        resources: ['arn:aws:s3:::*/*'],
+        actions: ['s3:GetObject'],
+        effect: Effect.ALLOW,
+      }),
+    ]);
     // /easy-genomics/laboratory/update-laboratory-retention — retention attrs only (no Seqera/VPC side effects).
     this.iam.addPolicyStatements('/easy-genomics/laboratory/update-laboratory-retention', [
       new PolicyStatement({
@@ -2998,6 +3046,7 @@ export class EasyGenomicsNestedStack extends NestedStack {
       '/easy-genomics/file/request-folder-download-job',
       '/easy-genomics/file/request-folder-download-job-status',
       '/easy-genomics/file/process-folder-download-job',
+      '/easy-genomics/laboratory/run/request-shared-laboratory-run-results',
       '/easy-genomics/laboratory/run/request-run-export-preview',
       '/easy-genomics/laboratory/run/request-run-export-job',
       '/easy-genomics/laboratory/run/request-run-export-job-status',
