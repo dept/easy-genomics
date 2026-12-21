@@ -57,53 +57,53 @@
     <div class="isolate overflow-hidden" :class="isOpen ? 'rounded-t-2xl' : 'rounded-2xl'">
       <button
         type="button"
-        class="hover:bg-background-light-grey flex w-full appearance-none flex-col border-0 bg-transparent px-6 pb-4 pt-4 text-left transition-colors"
+        class="hover:bg-background-light-grey flex w-full appearance-none items-center gap-4 border-0 bg-transparent px-6 py-4 text-left transition-colors"
         :aria-expanded="isOpen"
         :aria-controls="`${headingId}-content`"
         @click="toggleOpen"
       >
-        <span class="flex w-full items-center justify-between gap-4" :class="description ? 'pb-1' : ''">
+        <span class="min-w-0 flex-1">
           <span class="flex items-center gap-3">
             <UIcon v-if="icon" :name="icon" class="text-muted h-4 w-4 shrink-0" aria-hidden="true" />
             <span :id="headingId" class="block text-sm font-medium text-black">{{ title }}</span>
           </span>
-          <span class="flex shrink-0 items-center gap-2">
-            <span v-if="summary" class="text-muted max-w-[min(100%,20rem)] truncate text-xs" :title="summary">
-              {{ summary }}
-            </span>
-            <UBadge
-              v-for="badge in badges"
-              :key="badge.label"
-              :ui="{ rounded: 'rounded-xl', base: 'uppercase' }"
-              :class="badgeClass(badge.tone)"
+          <span v-if="description" class="mt-1 flex items-center gap-1.5" :class="{ 'pl-7': icon }">
+            <span class="text-muted text-xs">{{ description }}</span>
+            <UTooltip
+              v-if="descriptionTooltip"
+              :delay-duration="0"
+              :ui="{ base: 'h-auto w-auto max-w-sm whitespace-normal text-left' }"
             >
-              {{ badge.label }}
-            </UBadge>
-            <UIcon
-              name="i-heroicons-chevron-down"
-              class="h-5 w-5 shrink-0 transition-transform"
-              :class="{ 'rotate-180': isOpen }"
-              aria-hidden="true"
-            />
+              <template #text>
+                <p>{{ descriptionTooltip }}</p>
+              </template>
+              <UIcon
+                name="i-heroicons-information-circle"
+                class="text-muted h-4 w-4 shrink-0"
+                :aria-label="`${title} guidance`"
+                @click.stop
+              />
+            </UTooltip>
           </span>
         </span>
-        <span v-if="description" class="flex items-center gap-1.5" :class="{ 'pl-7': icon }">
-          <span class="text-muted text-xs">{{ description }}</span>
-          <UTooltip
-            v-if="descriptionTooltip"
-            :delay-duration="0"
-            :ui="{ base: 'h-auto w-auto max-w-sm whitespace-normal text-left' }"
+        <span class="flex shrink-0 items-center gap-2">
+          <span v-if="summary" class="text-muted max-w-[min(100%,20rem)] truncate text-xs" :title="summary">
+            {{ summary }}
+          </span>
+          <UBadge
+            v-for="badge in badges"
+            :key="badge.label"
+            :ui="{ rounded: 'rounded-xl', base: 'uppercase' }"
+            :class="badgeClass(badge.tone)"
           >
-            <template #text>
-              <p>{{ descriptionTooltip }}</p>
-            </template>
-            <UIcon
-              name="i-heroicons-information-circle"
-              class="text-muted h-4 w-4 shrink-0"
-              :aria-label="`${title} guidance`"
-              @click.stop
-            />
-          </UTooltip>
+            {{ badge.label }}
+          </UBadge>
+          <UIcon
+            name="i-heroicons-chevron-down"
+            class="h-5 w-5 shrink-0 transition-transform"
+            :class="{ 'rotate-180': isOpen }"
+            aria-hidden="true"
+          />
         </span>
       </button>
     </div>
