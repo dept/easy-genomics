@@ -30,6 +30,14 @@ describe('OrganizationSchema email branding fields', () => {
     expect(result.success).toBe(true);
   });
 
+  it('treats a missing ReportsEnabled as valid, which means Reports is off', () => {
+    const result = OrganizationSchema.safeParse(base);
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.ReportsEnabled).toBeUndefined();
+    }
+  });
+
   it('allows EmailBrandingLogoUrl to be omitted', () => {
     const result = OrganizationSchema.safeParse(base);
     expect(result.success).toBe(true);

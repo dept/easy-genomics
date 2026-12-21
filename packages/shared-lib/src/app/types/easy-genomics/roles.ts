@@ -2,6 +2,8 @@ import { z } from 'zod';
 
 export const OrganizationRolesSchema = z.object({
   OrganizationAdmin: z.boolean(),
+  /** Reports access for this organization. Independent of OrganizationAdmin. */
+  Epidemiologist: z.boolean().optional(),
 });
 export type OrganizationRoles = z.infer<typeof OrganizationRolesSchema>;
 

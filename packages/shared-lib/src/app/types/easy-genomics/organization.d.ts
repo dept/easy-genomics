@@ -38,8 +38,16 @@ export interface Organization extends BaseAttributes {
   NextFlowTowerEnabled?: boolean;
   NextFlowTowerApiBaseUrl?: string;
   EmailBrandingLogoUrl?: string;
+  /** Absent means Reports is off for this organization. */
+  ReportsEnabled?: boolean;
   BillingContact?: string;
   BillingMethod?: string;
 }
 
 export type CreateOrganization = z.infer<typeof CreateOrganizationSchema>;
+
+/** Returned when an active epidemiologist opens Reports for an organization that has it switched on. */
+export interface OrganizationReportsAccess {
+  OrganizationId: string;
+  ReportsEnabled: true;
+}

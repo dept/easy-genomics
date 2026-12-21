@@ -13,6 +13,7 @@
  *   OrganizationId: <string>,
  *   OrganizationUserStatus: OrgUserStatus,
  *   OrganizationAdmin: <boolean>,
+ *   Epidemiologist?: <boolean>,
  *   OrganizationAccess?: OrganizationAccess
  * }
  */
@@ -29,5 +30,7 @@ export interface OrganizationUserDetails {
   OrganizationId: string;
   OrganizationUserStatus: OrgUserStatus;
   OrganizationAdmin: boolean;
+  /** Reports access. Independent of organization admin and lab roles. */
+  Epidemiologist?: boolean;
   OrganizationAccess?: OrganizationAccess;
 }

@@ -1,4 +1,9 @@
 import { marshall } from '@aws-sdk/util-dynamodb';
+import {
+  InvalidRequestError,
+  NotFoundError,
+  UnauthorizedAccessError,
+} from '@easy-genomics/shared-lib/lib/app/utils/HttpError';
 import { OrgUserStatus } from '@easy-genomics/shared-lib/src/app/types/base-entity';
 import { LaboratoryUser } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/laboratory-user';
 import { OrganizationUser } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/organization-user';
@@ -43,11 +48,11 @@ export class PlatformUserService extends DynamoDBService {
       ...newUser,
       DefaultOrganization: organizationUser.OrganizationId,
       OrganizationAccess: {
-        [organizationUser.OrganizationId]: {
+        [organizationUser.OrganizationId]: this.withEpidemiologist(organizationUser, {
           Status: organizationUser.Status,
           LaboratoryAccess: {},
           OrganizationAdmin: false,
-        },
+        }),
       },
     };
 
@@ -128,11 +133,11 @@ export class PlatformUserService extends DynamoDBService {
       DefaultOrganization: defaultOrganization,
       OrganizationAccess: <OrganizationAccess>{
         ...existingUser.OrganizationAccess,
-        [organizationUser.OrganizationId]: <OrganizationAccessDetails>{
+        [organizationUser.OrganizationId]: this.withEpidemiologist(organizationUser, {
           Status: organizationUser.Status,
           OrganizationAdmin: organizationUser.OrganizationAdmin,
           LaboratoryAccess: <LaboratoryAccess>{},
-        },
+        }),
       },
     };
 
@@ -297,11 +302,11 @@ export class PlatformUserService extends DynamoDBService {
       ...existingUser,
       OrganizationAccess: <OrganizationAccess>{
         ...organizationAccess,
-        [organizationUser.OrganizationId]: <OrganizationAccessDetails>{
+        [organizationUser.OrganizationId]: this.withEpidemiologist(organizationUser, {
           ...organizationAccessDetails,
           Status: organizationUser.Status,
           OrganizationAdmin: organizationUser.OrganizationAdmin,
-        },
+        }),
       },
     };
 
@@ -414,6 +419,79 @@ export class PlatformUserService extends DynamoDBService {
   }
 
   /**
+   * Grants or clears Epidemiologist. A lab manager only toggles the flag on existing members.
+   * An organization admin may also add a non-member, or remove an Active membership that has no other role.
+   * A grant requires an Active membership, or no membership yet.
+   */
+  async setOrganizationEpidemiologist(
+    actorUserId: string,
+    organizationId: string,
+    existingUser: User,
+    membership: OrganizationUser | undefined,
+    epidemiologist: boolean,
+    canManageMembership: boolean,
+  ): Promise<void> {
+    const now = new Date().toISOString();
+    const user: User = { ...existingUser, ModifiedAt: now, ModifiedBy: actorUserId };
+
+    if (!membership) {
+      if (!epidemiologist) {
+        throw new NotFoundError('That user is not an epidemiologist in this organization.');
+      }
+      if (!canManageMembership) {
+        throw new UnauthorizedAccessError('Only an organization admin can add someone who is not a member.');
+      }
+      await this.addExistingUserToOrganization(user, {
+        OrganizationId: organizationId,
+        UserId: existingUser.UserId,
+        Status: 'Active',
+        OrganizationAdmin: false,
+        Epidemiologist: true,
+        CreatedAt: now,
+        CreatedBy: actorUserId,
+      });
+      return;
+    }
+
+    if (epidemiologist && membership.Status !== 'Active') {
+      throw new InvalidRequestError('Only an active member can be granted the epidemiologist role.');
+    }
+
+    if (
+      !epidemiologist &&
+      canManageMembership &&
+      membership.Status === 'Active' &&
+      membership.Epidemiologist === true &&
+      isEpidemiologistOnly(existingUser, membership)
+    ) {
+      await this.removeExistingUserFromOrganization(user, {
+        ...membership,
+        ModifiedAt: now,
+        ModifiedBy: actorUserId,
+      });
+      return;
+    }
+
+    await this.editExistingUserAccessToOrganization(user, {
+      ...membership,
+      Epidemiologist: epidemiologist,
+      ModifiedAt: now,
+      ModifiedBy: actorUserId,
+    });
+  }
+
+  /** Copies Epidemiologist onto the token only when the membership record has the field. */
+  private withEpidemiologist(
+    organizationUser: OrganizationUser,
+    details: OrganizationAccessDetails,
+  ): OrganizationAccessDetails {
+    if (organizationUser.Epidemiologist === undefined) {
+      return details;
+    }
+    return { ...details, Epidemiologist: organizationUser.Epidemiologist };
+  }
+
+  /**
    * Private function to help generate updated User OrganizationAccess metadata for multiple Organization activations/deactivations.
    * @param existingUserOrganizationAccess
    * @param organizationUsers
@@ -436,7 +514,7 @@ export class PlatformUserService extends DynamoDBService {
         const status: OrgUserStatus =
           organizationUsers.find((_: OrganizationUser) => _.OrganizationId === orgId)?.Status ||
           orgAccessDetails.Status;
-        return (obj[orgId] = { ...orgAccessDetails, Status: status }), obj;
+        return ((obj[orgId] = { ...orgAccessDetails, Status: status }), obj);
       }, {});
   }
 
@@ -695,4 +773,13 @@ export class PlatformUserService extends DynamoDBService {
       throw new Error(`${logRequestMessage} unsuccessful: HTTP Status Code=${response.$metadata.httpStatusCode}`);
     }
   }
+}
+
+/** No organization-admin flag and no laboratory memberships to keep. */
+function isEpidemiologistOnly(user: User, membership: OrganizationUser): boolean {
+  if (membership.OrganizationAdmin) {
+    return false;
+  }
+  const labs = user.OrganizationAccess?.[membership.OrganizationId]?.LaboratoryAccess;
+  return !labs || Object.keys(labs).length === 0;
 }

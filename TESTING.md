@@ -717,3 +717,44 @@ tab.
 
 Found during this run, not changed here: clicking the preset that is already highlighted after typing a custom pattern
 does nothing, because presets apply only when the selection changes. Choosing a different preset works.
+
+---
+
+## Epidemiologist access and the Reports switch (EGV-448)
+
+An organization admin turns Reports on from organization Settings. Epidemiologists are existing Easy Genomics users,
+added by email on the Epidemiologists tab. Only an organization admin can add someone who is not yet a member; a lab
+manager can only toggle people who are already in the organization. Turning the flag off removes the organization
+membership only when an organization admin does it and that person is an active epidemiologist with no other role. An
+organization admin, a member with labs, a pending invitee, and a deactivated member keep their membership. The Reports
+switch sends the organization's current Seqera URL, and `update-organization` keeps the stored URL when a request omits
+it and uses the default when it is blank.
+
+Unit coverage: `edit-organization-epidemiologist.lambda.test.ts`, `platform-user-service.test.ts` (the token write),
+`update-organization.lambda.test.ts`. No Playwright case. The boxes below are the happy path still to click through.
+
+### Manual steps
+
+Not yet run.
+
+- [ ] **Reports switch** — Organization settings, Settings. Turn Reports on, then off. The organization's Seqera URL on
+      that page is unchanged after each save.
+- [ ] **Blank Seqera URL** — Organization details, clear **Default Seqera Endpoint URL** and save. After a reload the
+      field shows the environment's default Seqera URL.
+- [ ] **Add an epidemiologist** — As an organization admin, Epidemiologists tab, enter the email of an existing user who
+      is not in the organization, in a different case (`Jane.Doe@lab.org` when the account is `jane.doe@lab.org`). They
+      appear in the list with the toggle on. An unknown email shows "No Easy Genomics user has that email." and adds
+      nobody.
+- [ ] **Add by email, lab manager** — As a lab manager, the Epidemiologists tab has no email form. Only people already
+      in the organization are listed.
+- [ ] **Grant to an invited or deactivated member** — As an organization admin, enter the email of a pending invitee or
+      a deactivated member. The error toast says only an active member can be granted the role, and nothing changes.
+- [ ] **Clear the flag, organization admin** — Turn it off for an epidemiologist who is also an organization admin or a
+      lab member. They stay in the organization. Turn it off for an active member who is only an epidemiologist. They
+      leave the organization. Turn it off for a deactivated member who is only an epidemiologist. They stay,
+      deactivated, and only the flag clears.
+- [ ] **Clear the flag, lab manager** — As a lab manager, turn it off for a member who is only an epidemiologist. The
+      flag clears and they stay in the organization.
+- [ ] **Not an epidemiologist** — A pending invitee or a deactivated member who is not an epidemiologist stays in the
+      organization if the toggle is switched off.
+- [ ] **Reports nav** — After a token refresh, an active epidemiologist sees Reports only while the switch is on.

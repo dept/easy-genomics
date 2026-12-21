@@ -2,50 +2,18 @@ import { buildErrorResponse, buildResponse } from '@easy-genomics/shared-lib/lib
 import { InvalidRequestError, UnauthorizedAccessError } from '@easy-genomics/shared-lib/lib/app/utils/HttpError';
 import { OrganizationUser } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/organization-user';
 import { OrganizationUserDetails } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/organization-user-details';
-import {
-  LaboratoryAccessDetails,
-  OrganizationAccess,
-  OrganizationAccessDetails,
-  User,
-} from '@easy-genomics/shared-lib/src/app/types/easy-genomics/user';
-import {
-  APIGatewayProxyEvent,
-  APIGatewayProxyResult,
-  APIGatewayProxyWithCognitoAuthorizerEvent,
-  Handler,
-} from 'aws-lambda';
+import { OrganizationAccess, User } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/user';
+import { APIGatewayProxyResult, APIGatewayProxyWithCognitoAuthorizerEvent, Handler } from 'aws-lambda';
 import { OrganizationUserService } from '@BE/services/easy-genomics/organization-user-service';
 import { UserService } from '@BE/services/easy-genomics/user-service';
-import { validateOrganizationAdminAccess, validateSystemAdminAccess } from '@BE/utils/auth-utils';
+import {
+  validateAnyLaboratoryManagerAccess,
+  validateOrganizationAdminAccess,
+  validateSystemAdminAccess,
+} from '@BE/utils/auth-utils';
 
 const organizationUserService = new OrganizationUserService();
 const userService = new UserService();
-
-/**
- * True if the caller is an active Lab Manager for any laboratory in the org.
- * Lab managers need org user listings when adding users to a lab.
- */
-function validateAnyLaboratoryManagerAccess(event: APIGatewayProxyEvent, organizationId: string): boolean {
-  try {
-    const orgAccessMetadata: string | undefined = event.requestContext.authorizer?.claims?.OrganizationAccess;
-    if (!orgAccessMetadata) {
-      return false;
-    }
-
-    const organizationAccess: OrganizationAccess = JSON.parse(orgAccessMetadata);
-    const organizationAccessDetails: OrganizationAccessDetails | undefined = organizationAccess[organizationId];
-    if (!organizationAccessDetails?.LaboratoryAccess) {
-      return false;
-    }
-
-    return Object.values(organizationAccessDetails.LaboratoryAccess).some(
-      (lab: LaboratoryAccessDetails) => lab.Status === 'Active' && lab.LabManager === true,
-    );
-  } catch (error) {
-    console.error(error);
-    return false;
-  }
-}
 
 function canListUsersByOrganizationId(
   event: APIGatewayProxyWithCognitoAuthorizerEvent,
@@ -97,6 +65,7 @@ export const handler: Handler = async (
             OrganizationId: orgUser.OrganizationId,
             OrganizationUserStatus: orgUser.Status,
             OrganizationAdmin: orgUser.OrganizationAdmin,
+            Epidemiologist: orgUser.Epidemiologist === true,
             OrganizationAccess: organizationAccess,
           } as OrganizationUserDetails;
         }

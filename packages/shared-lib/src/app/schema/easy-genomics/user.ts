@@ -12,6 +12,8 @@ export const LaboratoryAccessSchema = z.record(z.string(), LaboratoryAccessDetai
 export const OrganizationAccessDetailsSchema = z.object({
   Status: z.enum(['Active', 'Inactive', 'Invited']),
   OrganizationAdmin: z.boolean().optional(),
+  /** Organization-level Reports access. Does not grant a lab role. */
+  Epidemiologist: z.boolean().optional(),
   LaboratoryAccess: LaboratoryAccessSchema.optional(),
 });
 
