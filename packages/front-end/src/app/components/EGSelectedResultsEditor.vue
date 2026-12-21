@@ -35,6 +35,7 @@
     Description: string;
     Pattern: string;
     ExamplePath?: string;
+    DistanceMatrix?: boolean;
   };
 
   const draft = ref<DraftRow[]>([]);
@@ -60,6 +61,7 @@
       Description: item.Description ?? '',
       Pattern: item.Pattern,
       ExamplePath: item.ExamplePath,
+      DistanceMatrix: item.DistanceMatrix,
     }));
     savedSnapshot.value = snapshot(draft.value);
   }
@@ -139,6 +141,7 @@
         Description: row.Description.trim() || undefined,
         Pattern: row.Pattern.trim(),
         ExamplePath: row.ExamplePath,
+        DistanceMatrix: row.DistanceMatrix,
       })),
       {
         WorkflowName: props.workflowName,

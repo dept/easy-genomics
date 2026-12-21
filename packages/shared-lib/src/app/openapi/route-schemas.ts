@@ -25,6 +25,10 @@ import { RequestLaboratoryBucketObjectsSchema } from '../schema/easy-genomics/da
 import { RequestListFileTagsSchema } from '../schema/easy-genomics/data-collections/request-list-file-tags';
 import { RequestUnlinkedBucketObjectsSchema } from '../schema/easy-genomics/data-collections/request-unlinked-bucket-objects';
 import { UpdateLaboratoryDataTagSchema } from '../schema/easy-genomics/data-collections/update-tag';
+import {
+  EditLaboratoryEpidemiologistSharingSchema,
+  RequestSharedLaboratoryRunSchema,
+} from '../schema/easy-genomics/epidemiologist-sharing';
 import { RequestFileDownloadUrlSchema } from '../schema/easy-genomics/file/request-file-download-url';
 import { RequestFolderDownloadJobSchema } from '../schema/easy-genomics/file/request-folder-download-job';
 import { RequestFolderDownloadJobStatusSchema } from '../schema/easy-genomics/file/request-folder-download-job-status';
@@ -279,6 +283,14 @@ export const ROUTE_SCHEMAS: Record<string, RouteSchema> = {
   'POST /easy-genomics/laboratory/request-laboratory': {
     request: RequestLaboratorySchema,
     response: 'ReadLaboratory',
+  },
+  'POST /easy-genomics/laboratory/edit-laboratory-epidemiologist-sharing': {
+    request: EditLaboratoryEpidemiologistSharingSchema,
+    response: 'EpidemiologistSharing',
+  },
+  'POST /easy-genomics/laboratory/run/request-shared-laboratory-run': {
+    request: RequestSharedLaboratoryRunSchema,
+    response: 'SharedLaboratoryRun',
   },
 
   // ── easy-genomics/laboratory/user/ ──────────────────────────────────────────

@@ -6,6 +6,7 @@ const member = {
   omicsAvailable: true,
   showStorage: false,
   showSettings: false,
+  showSharing: false,
 };
 
 describe('labSectionNavItems', () => {
@@ -28,6 +29,12 @@ describe('labSectionNavItems', () => {
         showStorage: true,
       }).map((item) => item.key),
     ).toEqual(['dataCollections', 'users', 'storage']);
+  });
+
+  it('adds sharing for a lab manager when Reports is on', () => {
+    const keys = labSectionNavItems({ ...member, showSharing: true }).map((item) => item.key);
+    expect(keys).toContain('sharing');
+    expect(keys).not.toContain('details');
   });
 
   it('adds settings for someone who can edit the lab', () => {
