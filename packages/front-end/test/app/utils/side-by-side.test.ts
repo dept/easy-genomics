@@ -1,7 +1,7 @@
 import { SharedLaboratoryRunResults } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/epidemiologist-sharing';
 import { KeptCaseColumns } from '../../../src/app/utils/case-line-list';
 import { isolateKey, matchSampleIds } from '../../../src/app/utils/case-match';
-import { idsForResultView, layoutNewick, sideBySideRows } from '../../../src/app/utils/side-by-side';
+import { idsForResultView, layoutNewick, matrixRows, sideBySideRows } from '../../../src/app/utils/side-by-side';
 
 const lineList: KeptCaseColumns = {
   fileName: 'cases.csv',
@@ -26,6 +26,18 @@ describe('idsForResultView', () => {
   it('uses one file for the run in view and does not merge the other', () => {
     expect(idsForResultView('tree', results)).toEqual(['A', 'B']);
     expect(idsForResultView('matrix', results)).toEqual(['C', 'D']);
+  });
+});
+
+describe('matrixRows', () => {
+  it('reads a quoted row label the way the sample ids are read', () => {
+    const contents = '"","S1","S2"\n"S1",0,1\n"S2",1,0\n';
+
+    expect(matrixRows('distances.csv', contents)).toEqual([
+      { text: '"","S1","S2"', sampleId: '' },
+      { text: '"S1",0,1', sampleId: 'S1' },
+      { text: '"S2",1,0', sampleId: 'S2' },
+    ]);
   });
 });
 
@@ -58,5 +70,40 @@ describe('sideBySideRows', () => {
   it('keeps another run’s own link when the same sample id was undone', () => {
     const rows = sideBySideRows('run-2', ['S1'], reviewed, lineList);
     expect(rows[0]).toMatchObject({ matched: true, cells: ['S1', 'Dane'] });
+  });
+
+  it('gives a repeated tip one row', () => {
+    const rows = sideBySideRows('run-2', ['S1', 'C2', ' S1 '], reviewed, lineList);
+    expect(rows.map((row) => row.sampleId)).toEqual(['S1', 'C2']);
+  });
+
+  it('finds a lab sample id link through that column, whatever the column is called', () => {
+    const labList: KeptCaseColumns = {
+      fileName: 'cases.csv',
+      headers: ['case_id', 'Same ID'],
+      rows: [['C9', 'L1']],
+      uses: { 'case_id': 'caseId', 'Same ID': 'labSampleId' },
+    };
+    const labReviewed = matchSampleIds([{ runId: 'run-1', runName: 'Listeria', sampleId: 'L1' }], labList, []);
+
+    expect(sideBySideRows('run-1', ['L1'], labReviewed, labList)[0]).toMatchObject({
+      matched: true,
+      cells: ['C9', 'L1'],
+    });
+  });
+
+  it('takes the cells from the linked case, not an earlier row with a blank Case ID', () => {
+    const labList: KeptCaseColumns = {
+      fileName: 'cases.csv',
+      headers: ['case_id', 'lab_id', 'county'],
+      rows: [
+        ['', 'L1', 'Iowa'],
+        ['C9', 'L1', 'Dane'],
+      ],
+      uses: { case_id: 'caseId', lab_id: 'labSampleId', county: 'keep' },
+    };
+    const labReviewed = matchSampleIds([{ runId: 'run-1', runName: 'Listeria', sampleId: 'L1' }], labList, []);
+
+    expect(sideBySideRows('run-1', ['L1'], labReviewed, labList)[0]?.cells).toEqual(['C9', 'L1', 'Dane']);
   });
 });

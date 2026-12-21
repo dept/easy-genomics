@@ -1,7 +1,11 @@
 import { SharedLaboratoryRunResults } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/epidemiologist-sharing';
+import { parseDelimitedText } from '@easy-genomics/shared-lib/src/app/utils/delimited-text';
 import { KeptCaseColumns } from '@FE/utils/case-line-list';
 import {
+  CaseLink,
   isolateKey,
+  isPhylipMatrix,
+  matrixDelimiter,
   matrixSampleIds,
   NewickNode,
   newickLeafNames,
@@ -35,6 +39,20 @@ export function idsForResultView(tab: 'tree' | 'matrix', results: SharedLaborato
   }
   const tree = results.Trees[0];
   return tree ? newickLeafNames(tree.Contents) : [];
+}
+
+/** Each shown matrix line with the sample ID it starts with, read as matrixSampleIds reads the file. */
+export function matrixRows(relativePath: string, contents: string): { text: string; sampleId: string }[] {
+  const lines = contents
+    .replace(/^\uFEFF/, '')
+    .split(/\r?\n/)
+    .filter((line) => line.trim() !== '');
+  const phylip = isPhylipMatrix(relativePath, lines[0]?.trim() ?? '');
+  const delimiter = matrixDelimiter(relativePath, contents);
+  return lines.map((text) => ({
+    text,
+    sampleId: phylip ? (text.trim().split(/\s+/)[0] ?? '') : (parseDelimitedText(text, delimiter)[0]?.[0] ?? '').trim(),
+  }));
 }
 
 export function layoutNewick(input: string): TreeLayout | null {
@@ -74,7 +92,10 @@ export function layoutNewick(input: string): TreeLayout | null {
   };
 }
 
-/** Case cells follow the link from Check matches. An unmatched isolate keeps blank cells. */
+/**
+ * Case cells follow the link from Check matches. An unmatched isolate keeps blank cells.
+ * A repeated sample ID gets one row, the first. The tree still draws every tip.
+ */
 export function sideBySideRows(
   runId: string,
   sampleIds: readonly string[],
@@ -83,8 +104,8 @@ export function sideBySideRows(
 ): SideBySideRow[] {
   const byKey = new Map(reviewed.map((item) => [item.isolate.key, item]));
   const headers = lineList?.headers ?? [];
-  return sampleIds.map((sampleId) => {
-    const trimmed = sampleId.trim();
+  const uniqueIds = [...new Set(sampleIds.map((sampleId) => sampleId.trim()))];
+  return uniqueIds.map((trimmed) => {
     const item = byKey.get(isolateKey(runId, trimmed));
     const row = item?.link && lineList ? rowForLink(lineList, trimmed, item.link) : undefined;
     return {
@@ -96,21 +117,19 @@ export function sideBySideRows(
   });
 }
 
-function rowForLink(
-  lineList: KeptCaseColumns,
-  sampleId: string,
-  link: { caseId: string; reason: string },
-): string[] | undefined {
-  if (link.reason === 'Same ID') {
-    const caseHeader = lineList.headers.find(
-      (header) => Object.hasOwn(lineList.uses, header) && lineList.uses[header] === 'caseId',
-    );
-    const index = caseHeader === undefined ? -1 : lineList.headers.indexOf(caseHeader);
-    return lineList.rows.find((row) => cell(row, index) === sampleId);
-  }
-  const index = lineList.headers.indexOf(link.reason);
-  if (index < 0) return undefined;
-  return lineList.rows.find((row) => cell(row, index) === sampleId);
+/**
+ * The sample ID sits in the Case ID column or the Lab sample ID column, whichever `via` names.
+ * The row must also carry the linked Case ID: matching skips rows with a blank Case ID.
+ */
+function rowForLink(lineList: KeptCaseColumns, sampleId: string, link: CaseLink): string[] | undefined {
+  const index = columnIndexForUse(lineList, link.via);
+  const caseIndex = columnIndexForUse(lineList, 'caseId');
+  if (index < 0 || caseIndex < 0) return undefined;
+  return lineList.rows.find((row) => cell(row, index) === sampleId && cell(row, caseIndex) === link.caseId);
+}
+
+function columnIndexForUse(lineList: KeptCaseColumns, use: CaseLink['via']): number {
+  return lineList.headers.findIndex((header) => Object.hasOwn(lineList.uses, header) && lineList.uses[header] === use);
 }
 
 function cell(row: string[], index: number): string {
