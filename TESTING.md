@@ -882,3 +882,34 @@ and the line list has a Case ID column plus columns named patient_name, dob, pho
       fields are omitted.
 - [ ] **Methods** — The last page names the run, Same ID or the Lab sample ID column, when the line list was loaded,
       and that case data was not stored in Easy Genomics.
+
+---
+
+## Save a project file and reopen it (EGV-456)
+
+Save project downloads one file and keeps a list in this browser. The file has the line-list rows, the column mapping,
+the undone matches, the selected run ids, the active run, and the selected rows. It does not include the tree or
+matrix text. Open, from Reports home or from inside the report, restores that view. A run that is no longer shared is
+named and its tree and matrix are not requested. Export PDF marks the saved project Exported. The list survives
+signing out. Clearing site data removes the list; the downloaded file still opens. Nothing in the file is sent to
+Easy Genomics.
+
+Unit coverage: `report-project.test.ts`. No Playwright case.
+
+### Manual steps
+
+Not yet run. Reports is on, the signed-in person is an active epidemiologist, and one shared run is selected with a
+case line list.
+
+- [ ] **Save** — Save project downloads one JSON file. The Reports home lists the name, description, In progress, and
+      the last edited time. Editing the description on the home list changes that time.
+- [ ] **Reopen** — Open from the home list, and Open a project file from inside the report, returns to side by side
+      with the same runs, line list, undone match, active run, and selected rows. The tree is loaded again from the
+      shared run.
+- [ ] **Unavailable** — After a lab stops sharing that run, Open still shows the report. The run says it is no longer
+      shared, and the browser does not request its tree or matrix.
+- [ ] **Exported** — Export PDF changes the home list status to Exported. Saving again without a change keeps
+      Exported. Changing the line list, the runs, a match, the active run, or the selected rows, then saving, sets
+      In progress.
+- [ ] **Sign out** — Sign out and sign back in. The home list is still there. Clearing the site data for this browser
+      removes the list, and the downloaded file still opens.
