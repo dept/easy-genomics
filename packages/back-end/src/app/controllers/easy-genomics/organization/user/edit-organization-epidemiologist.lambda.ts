@@ -44,7 +44,7 @@ export const handler: Handler = async (
     await organizationService.get(request.OrganizationId);
     const existingUser = await resolveUser(request.UserId, request.Email);
     const membership = await loadMembership(request.OrganizationId, existingUser.UserId);
-    const canRemoveMembership =
+    const canManageMembership =
       !!validateSystemAdminAccess(event) || !!validateOrganizationAdminAccess(event, request.OrganizationId);
     await platformUserService.setOrganizationEpidemiologist(
       currentUserId,
@@ -52,7 +52,7 @@ export const handler: Handler = async (
       existingUser,
       membership,
       request.Epidemiologist,
-      canRemoveMembership,
+      canManageMembership,
     );
     return buildResponse(200, JSON.stringify({ Status: 'Success' }), event);
   } catch (err: any) {

@@ -1,5 +1,9 @@
 import { marshall } from '@aws-sdk/util-dynamodb';
-import { InvalidRequestError, NotFoundError } from '@easy-genomics/shared-lib/lib/app/utils/HttpError';
+import {
+  InvalidRequestError,
+  NotFoundError,
+  UnauthorizedAccessError,
+} from '@easy-genomics/shared-lib/lib/app/utils/HttpError';
 import { OrgUserStatus } from '@easy-genomics/shared-lib/src/app/types/base-entity';
 import { LaboratoryUser } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/laboratory-user';
 import { OrganizationUser } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/organization-user';
@@ -415,8 +419,8 @@ export class PlatformUserService extends DynamoDBService {
   }
 
   /**
-   * Grants or clears Epidemiologist. A lab manager only clears the flag.
-   * An organization admin may remove a membership that has no other role.
+   * Grants or clears Epidemiologist. A lab manager only toggles the flag on existing members.
+   * An organization admin may also add a non-member, or remove an Active membership that has no other role.
    * A grant requires an Active membership, or no membership yet.
    */
   async setOrganizationEpidemiologist(
@@ -425,7 +429,7 @@ export class PlatformUserService extends DynamoDBService {
     existingUser: User,
     membership: OrganizationUser | undefined,
     epidemiologist: boolean,
-    canRemoveMembership: boolean,
+    canManageMembership: boolean,
   ): Promise<void> {
     const now = new Date().toISOString();
     const user: User = { ...existingUser, ModifiedAt: now, ModifiedBy: actorUserId };
@@ -433,6 +437,9 @@ export class PlatformUserService extends DynamoDBService {
     if (!membership) {
       if (!epidemiologist) {
         throw new NotFoundError('That user is not an epidemiologist in this organization.');
+      }
+      if (!canManageMembership) {
+        throw new UnauthorizedAccessError('Only an organization admin can add someone who is not a member.');
       }
       await this.addExistingUserToOrganization(user, {
         OrganizationId: organizationId,
@@ -452,7 +459,8 @@ export class PlatformUserService extends DynamoDBService {
 
     if (
       !epidemiologist &&
-      canRemoveMembership &&
+      canManageMembership &&
+      membership.Status === 'Active' &&
       membership.Epidemiologist === true &&
       isEpidemiologistOnly(existingUser, membership)
     ) {
@@ -506,7 +514,7 @@ export class PlatformUserService extends DynamoDBService {
         const status: OrgUserStatus =
           organizationUsers.find((_: OrganizationUser) => _.OrganizationId === orgId)?.Status ||
           orgAccessDetails.Status;
-        return (obj[orgId] = { ...orgAccessDetails, Status: status }), obj;
+        return ((obj[orgId] = { ...orgAccessDetails, Status: status }), obj);
       }, {});
   }
 

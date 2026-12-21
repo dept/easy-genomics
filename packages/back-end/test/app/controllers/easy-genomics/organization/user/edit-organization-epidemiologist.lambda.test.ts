@@ -39,6 +39,8 @@ describe('edit-organization-epidemiologist.lambda', () => {
     userService.queryByEmail = jest.fn() as never;
     platformUserService.setOrganizationEpidemiologist = jest.fn().mockResolvedValue(undefined) as never;
     (validateEpidemiologistManagerAccess as jest.Mock).mockReset();
+    (validateOrganizationAdminAccess as jest.Mock).mockReset();
+    (validateSystemAdminAccess as jest.Mock).mockReset();
   });
 
   const event = (body: unknown) =>
@@ -78,7 +80,9 @@ describe('edit-organization-epidemiologist.lambda', () => {
 
   it('looks up an email in lowercase and asks the service to grant the role', async () => {
     (validateEpidemiologistManagerAccess as jest.Mock).mockReturnValue(true);
-    userService.queryByEmail.mockResolvedValue([{ UserId: USER_ID, Email: 'jane.doe@lab.org', Status: 'Active' }] as never);
+    userService.queryByEmail.mockResolvedValue([
+      { UserId: USER_ID, Email: 'jane.doe@lab.org', Status: 'Active' },
+    ] as never);
     organizationUserService.get.mockRejectedValue(new OrganizationUserNotFoundError(ORG_ID, USER_ID));
 
     const result = await handler(
@@ -126,6 +130,36 @@ describe('edit-organization-epidemiologist.lambda', () => {
       expect.objectContaining({ Epidemiologist: true }),
       false,
       true,
+    );
+  });
+
+  it('tells the service a lab manager cannot manage the membership', async () => {
+    (validateEpidemiologistManagerAccess as jest.Mock).mockReturnValue(true);
+    (validateOrganizationAdminAccess as jest.Mock).mockReturnValue(false);
+    (validateSystemAdminAccess as jest.Mock).mockReturnValue(false);
+    userService.get.mockResolvedValue({ UserId: USER_ID, Email: 'epi@example.com', Status: 'Active' } as never);
+    organizationUserService.get.mockResolvedValue({
+      OrganizationId: ORG_ID,
+      UserId: USER_ID,
+      Status: 'Active',
+      OrganizationAdmin: false,
+      Epidemiologist: true,
+    } as never);
+
+    const result = await handler(
+      event({ OrganizationId: ORG_ID, UserId: USER_ID, Epidemiologist: false }),
+      context,
+      () => undefined,
+    );
+
+    expect(result?.statusCode).toBe(200);
+    expect(platformUserService.setOrganizationEpidemiologist).toHaveBeenCalledWith(
+      'manager-1',
+      ORG_ID,
+      expect.objectContaining({ UserId: USER_ID }),
+      expect.objectContaining({ Epidemiologist: true }),
+      false,
+      false,
     );
   });
 

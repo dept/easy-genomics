@@ -1,5 +1,5 @@
 import { unmarshall } from '@aws-sdk/util-dynamodb';
-import { InvalidRequestError } from '@easy-genomics/shared-lib/lib/app/utils/HttpError';
+import { InvalidRequestError, UnauthorizedAccessError } from '@easy-genomics/shared-lib/lib/app/utils/HttpError';
 import { OrganizationUser } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/organization-user';
 import { OrganizationAccessDetails, User } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/user';
 
@@ -52,8 +52,8 @@ describe('PlatformUserService epidemiologist membership', () => {
     );
   }
 
-  it('writes Epidemiologist onto the token when adding someone who is not a member', async () => {
-    await service.setOrganizationEpidemiologist('manager-1', ORG_ID, person(), undefined, true, false);
+  it('writes Epidemiologist onto the token when an organization admin adds someone who is not a member', async () => {
+    await service.setOrganizationEpidemiologist('admin-1', ORG_ID, person(), undefined, true, true);
 
     expect(wroteDelete()).toBe(false);
     expect(claim()).toEqual({
@@ -62,6 +62,14 @@ describe('PlatformUserService epidemiologist membership', () => {
       Epidemiologist: true,
       LaboratoryAccess: {},
     });
+  });
+
+  it('rejects a lab manager adding someone who is not a member', async () => {
+    await expect(
+      service.setOrganizationEpidemiologist('manager-1', ORG_ID, person(), undefined, true, false),
+    ).rejects.toBeInstanceOf(UnauthorizedAccessError);
+
+    expect(transactWriteItems).not.toHaveBeenCalled();
   });
 
   it('leaves Epidemiologist off the token when the membership record has no such field', async () => {
@@ -136,6 +144,20 @@ describe('PlatformUserService epidemiologist membership', () => {
     expect(writtenUser().OrganizationAccess).not.toHaveProperty(ORG_ID);
   });
 
+  it('keeps a deactivated epidemiologist when an organization admin clears the flag', async () => {
+    await service.setOrganizationEpidemiologist(
+      'admin-1',
+      ORG_ID,
+      person({ [ORG_ID]: { Status: 'Inactive', Epidemiologist: true } }),
+      membership({ Status: 'Inactive', Epidemiologist: true }),
+      false,
+      true,
+    );
+
+    expect(wroteDelete()).toBe(false);
+    expect(claim()).toMatchObject({ Status: 'Inactive', Epidemiologist: false });
+  });
+
   it('never deletes when a lab manager grants the role and then clears it', async () => {
     await service.setOrganizationEpidemiologist('manager-1', ORG_ID, person(), membership(), true, false);
     await service.setOrganizationEpidemiologist(
@@ -150,15 +172,20 @@ describe('PlatformUserService epidemiologist membership', () => {
     for (const call of transactWriteItems.mock.calls) {
       expect(call[0].TransactItems.some((item: Record<string, unknown>) => item.Delete !== undefined)).toBe(false);
     }
-    const lastWrite = unmarshall(
-      transactWriteItems.mock.calls.at(-1)[0].TransactItems[0].Put.Item,
-    ) as User;
+    const lastWrite = unmarshall(transactWriteItems.mock.calls.at(-1)[0].TransactItems[0].Put.Item) as User;
     expect(lastWrite.OrganizationAccess![ORG_ID].Epidemiologist).toBe(false);
   });
 
   it('rejects a grant on a membership that is not active', async () => {
     await expect(
-      service.setOrganizationEpidemiologist('manager-1', ORG_ID, person(), membership({ Status: 'Invited' }), true, true),
+      service.setOrganizationEpidemiologist(
+        'manager-1',
+        ORG_ID,
+        person(),
+        membership({ Status: 'Invited' }),
+        true,
+        true,
+      ),
     ).rejects.toBeInstanceOf(InvalidRequestError);
     await expect(
       service.setOrganizationEpidemiologist(
