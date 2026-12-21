@@ -37,6 +37,7 @@ const RUN_OTHER_WORKFLOW = '00000000-0000-0000-0000-000000000012';
 const RUN_DEFAULT = '00000000-0000-0000-0000-000000000013';
 const RUN_IN_PROGRESS = '00000000-0000-0000-0000-000000000014';
 const TREE_ID = '00000000-0000-0000-0000-000000000020';
+const MATRIX_ID = '00000000-0000-0000-0000-000000000021';
 
 describe('list-shared-laboratory-runs.lambda', () => {
   beforeEach(() => {
@@ -81,7 +82,9 @@ describe('list-shared-laboratory-runs.lambda', () => {
     workflowKeyOutputsService.get = jest.fn(async (_laboratoryId: string, workflowId: string) => {
       if (workflowId === 'wf-1') {
         return {
-          KeyOutputs: [{ KeyOutputId: TREE_ID, Label: 'Tree', Pattern: 'results/*.nwk', ExamplePath: 'results/core.nwk' }],
+          KeyOutputs: [
+            { KeyOutputId: TREE_ID, Label: 'Tree', Pattern: 'results/*.nwk', ExamplePath: 'results/core.nwk' },
+          ],
         };
       }
       return undefined;
@@ -115,7 +118,9 @@ describe('list-shared-laboratory-runs.lambda', () => {
   });
 
   it('rejects a membership that is no longer an epidemiologist', async () => {
-    organizationUserService.get = jest.fn().mockRejectedValue(new OrganizationUserNotFoundError(ORG_ID, 'user-1')) as never;
+    organizationUserService.get = jest
+      .fn()
+      .mockRejectedValue(new OrganizationUserNotFoundError(ORG_ID, 'user-1')) as never;
 
     const result = await handler(event(ORG_ID), context, () => undefined);
 
@@ -191,6 +196,20 @@ describe('list-shared-laboratory-runs.lambda', () => {
     expect(workflowKeyOutputsService.get).toHaveBeenCalledTimes(2);
     expect(workflowKeyOutputsService.get).toHaveBeenCalledWith(LAB_A, 'wf-1');
     expect(workflowKeyOutputsService.get).toHaveBeenCalledWith(LAB_B, 'wf-b');
+  });
+
+  it('reports a flagged distance matrix with no example path as missing, as the results read does', async () => {
+    workflowKeyOutputsService.get = jest.fn().mockResolvedValue({
+      KeyOutputs: [{ KeyOutputId: MATRIX_ID, Label: 'Distances', Pattern: 'results/*.tsv', DistanceMatrix: true }],
+    }) as never;
+
+    const result = await handler(event(ORG_ID), context, () => undefined);
+
+    const runs = JSON.parse(result?.body ?? '{}').Runs;
+    expect(runs).toHaveLength(2);
+    for (const sharedRun of runs) {
+      expect(sharedRun).toMatchObject({ DistanceMatrices: [], DistanceMatrixMissing: true });
+    }
   });
 });
 

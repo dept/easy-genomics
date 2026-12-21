@@ -272,15 +272,15 @@ describe('request-shared-laboratory-run-results.lambda', () => {
     expect(JSON.parse(result?.body ?? '{}').ErrorCode).toBe('EG-101');
   });
 
-  it('does not report a storage outage as a missing file', async () => {
+  it('reports a storage outage as a failed read, not a missing file or a bad request', async () => {
     s3Service.listAllObjectsUnderPrefix = jest
       .fn()
       .mockRejectedValue(Object.assign(new Error('slow'), { name: 'SlowDown' })) as never;
 
     const result = await handler(event(body), context, () => undefined);
 
-    expect(result?.statusCode).not.toBe(404);
-    expect(JSON.parse(result?.body ?? '{}').ErrorCode).not.toBe('EG-101');
+    expect(result?.statusCode).toBe(502);
+    expect(JSON.parse(result?.body ?? '{}').ErrorCode).toBe('EG-343');
   });
 
   it('does not list the lab folder when the run id is the laboratory id', async () => {
@@ -339,5 +339,27 @@ describe('request-shared-laboratory-run-results.lambda', () => {
 
     expect(result?.statusCode).toBe(200);
     expect(JSON.parse(result?.body ?? '{}').Trees).toHaveLength(1);
+  });
+
+  it('counts the second escape Lambda adds, so a file of quotes cannot push the payload past its limit', async () => {
+    const quotes = '"'.repeat(900_000);
+    workflowKeyOutputsService.get = jest.fn().mockResolvedValue({
+      KeyOutputs: [
+        { KeyOutputId: TREE_ID, Label: 'A', Pattern: 'a.nwk', ExamplePath: 'a.nwk' },
+        { KeyOutputId: READS_ID, Label: 'B', Pattern: 'b.nwk', ExamplePath: 'b.nwk' },
+      ],
+    }) as never;
+    s3Service.listAllObjectsUnderPrefix = jest.fn().mockResolvedValue([
+      { Key: `${PREFIX}a.nwk`, Size: quotes.length },
+      { Key: `${PREFIX}b.nwk`, Size: quotes.length },
+    ]) as never;
+    s3Service.getObject = jest.fn().mockResolvedValue({
+      Body: { transformToString: async () => quotes },
+    }) as never;
+
+    const result = await handler(event(body), context, () => undefined);
+
+    expect(result?.statusCode).toBe(200);
+    expect(JSON.parse(result?.body ?? '{}').Trees.map((tree: { Label: string }) => tree.Label)).toEqual(['A']);
   });
 });

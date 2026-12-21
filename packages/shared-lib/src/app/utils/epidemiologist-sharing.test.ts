@@ -45,7 +45,13 @@ describe('epidemiologist sharing', () => {
   it('treats a Newick key output as the tree and a marked output as the distance matrix', () => {
     const outputs = [
       { KeyOutputId: 'tree', Label: 'Tree', Pattern: 'results/*.nwk', ExamplePath: 'results/core.nwk' },
-      { KeyOutputId: 'matrix', Label: 'Distances', Pattern: 'results/distances.tsv', DistanceMatrix: true },
+      {
+        KeyOutputId: 'matrix',
+        Label: 'Distances',
+        Pattern: 'results/*.tsv',
+        ExamplePath: 'results/distances.tsv',
+        DistanceMatrix: true,
+      },
       { KeyOutputId: 'reads', Label: 'Reads', Pattern: 'reads/*.fastq.gz' },
     ];
 
@@ -55,6 +61,12 @@ describe('epidemiologist sharing', () => {
       DistanceMatrices: [{ KeyOutputId: 'matrix', Label: 'Distances', RelativePath: 'results/distances.tsv' }],
     });
     expect(sharedResultFiles([outputs[2]])).toEqual({ Trees: [], DistanceMatrices: [] });
+  });
+
+  it('does not name a distance matrix that has no example path, since it is never served', () => {
+    const unmarked = [{ KeyOutputId: 'matrix', Label: 'Distances', Pattern: 'results/*.tsv', DistanceMatrix: true }];
+
+    expect(sharedResultFiles(unmarked).DistanceMatrices).toEqual([]);
   });
 
   it('loads the example tree from the run folder and skips every other file', () => {
@@ -137,9 +149,9 @@ describe('epidemiologist sharing', () => {
       { KeyOutputId: 'c', Label: 'C', Pattern: 'c.nwk' },
     ];
     const files = [
-      { RelativePath: 'a.nwk', Size: 1_500_000 },
-      { RelativePath: 'b.nwk', Size: 1_500_000 },
-      { RelativePath: 'c.nwk', Size: 1_500_000 },
+      { RelativePath: 'a.nwk', Size: SHARED_RESULT_FILE_BYTE_LIMIT },
+      { RelativePath: 'b.nwk', Size: SHARED_RESULT_FILE_BYTE_LIMIT },
+      { RelativePath: 'c.nwk', Size: SHARED_RESULT_FILE_BYTE_LIMIT },
     ];
 
     expect(chooseSharedResultFiles(outputs, files).Trees.map((file) => file.KeyOutputId)).toEqual(['a', 'b']);
