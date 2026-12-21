@@ -57,7 +57,7 @@
     <div class="isolate overflow-hidden" :class="isOpen ? 'rounded-t-2xl' : 'rounded-2xl'">
       <button
         type="button"
-        class="hover:bg-background-light-grey flex w-full appearance-none items-center justify-between gap-4 border-0 bg-transparent px-6 py-4 text-left transition-colors"
+        class="hover:bg-background-light-grey flex w-full appearance-none items-center gap-4 border-0 bg-transparent px-6 py-4 text-left transition-colors"
         :aria-expanded="isOpen"
         :aria-controls="`${headingId}-content`"
         @click="toggleOpen"
@@ -86,7 +86,7 @@
             </UTooltip>
           </span>
         </span>
-        <span class="flex shrink-0 items-center gap-2 self-center">
+        <span class="flex shrink-0 items-center gap-2">
           <span v-if="summary" class="text-muted max-w-[min(100%,20rem)] truncate text-xs" :title="summary">
             {{ summary }}
           </span>

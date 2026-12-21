@@ -19,7 +19,7 @@
   } from '@FE/types/labs';
   import { AutoCompleteOptionsEnum } from '@FE/types/forms';
   import { DEFAULT_BEDROCK_MODEL_ID, withCustomModelOption } from '@FE/utils/llm-model-options';
-  import { FormError } from '#ui/types';
+  import { FormError, FormErrorEvent } from '#ui/types';
   import { Laboratory } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/laboratory';
   import { ButtonSizeEnum, ButtonVariantEnum } from '@FE/types/buttons';
   import { useLabsStore, useToastStore, useUiStore } from '@FE/stores';
@@ -159,10 +159,11 @@
   /** When true, submit sends MicroreactAccessToken: '' so the back-end deletes the SSM parameter. */
   const shouldClearMicroreactAccessToken = ref(false);
 
-  // Sections start collapsed. Create mode opens Storage so the required S3 bucket stays visible.
+  // Sections start collapsed. Create mode opens General and Storage so the required lab name and
+  // S3 bucket stay visible.
   const sectionOpen = reactive({
-    general: false,
-    storage: props.formMode === LabDetailsFormModeEnum.enum.Create,
+    general: isCreateMode.value,
+    storage: isCreateMode.value,
     connections: false,
     ai: false,
     notifications: false,
@@ -177,24 +178,6 @@
   }
   const SENT_ON_REQUEST = 'Sent from run results when someone chooses to';
 
-  function expandAllSections() {
-    sectionOpen.general = true;
-    sectionOpen.storage = true;
-    sectionOpen.connections = true;
-    sectionOpen.ai = true;
-    sectionOpen.notifications = true;
-    statusRefreshOpen.value = true;
-  }
-
-  function collapseAllSections() {
-    sectionOpen.general = false;
-    sectionOpen.storage = false;
-    sectionOpen.connections = false;
-    sectionOpen.ai = false;
-    sectionOpen.notifications = false;
-    statusRefreshOpen.value = false;
-  }
-
   // Notifications is hidden while creating a lab, so it does not count toward "all expanded" there.
   const allSectionsExpanded = computed(
     () =>
@@ -204,6 +187,16 @@
       sectionOpen.ai &&
       (isCreateMode.value || sectionOpen.notifications),
   );
+
+  function toggleAllSections() {
+    const shouldExpand = !allSectionsExpanded.value;
+    sectionOpen.general = shouldExpand;
+    sectionOpen.storage = shouldExpand;
+    sectionOpen.connections = shouldExpand;
+    sectionOpen.ai = shouldExpand;
+    sectionOpen.notifications = shouldExpand;
+    statusRefreshOpen.value = shouldExpand;
+  }
 
   // BYOK provider dropdown options + per-provider hints/placeholders for the
   // Model ID input. The leading option lets users reset back to "no provider".
@@ -311,9 +304,16 @@
     return createLabFooterMessage({ hasName, hasBucket, otherErrorCount });
   });
 
-  function onFormValidationError() {
+  function onFormValidationError(event: FormErrorEvent) {
     if (isCreateMode.value) {
       hasTriedToCreate.value = true;
+    }
+    // A collapsed section doesn't render its fields, so its errors would be invisible.
+    for (const error of event.errors) {
+      const section = LAB_DETAILS_FIELD_SECTIONS[error.path];
+      if (section) {
+        sectionOpen[section] = true;
+      }
     }
   }
 
@@ -564,6 +564,25 @@
     S3DeliveryEnabled: 'Connections – Copy to S3',
     ResultsBucketUri: 'Connections – Lab results bucket',
     ResultsDestinations: 'Connections – Other destinations',
+  };
+  // Maps each field `validate` can report to the collapsible section that renders it.
+  const LAB_DETAILS_FIELD_SECTIONS: Record<string, keyof typeof sectionOpen> = {
+    Name: 'general',
+    Description: 'general',
+    S3Bucket: 'storage',
+    RunRetentionMonths: 'storage',
+    RunListStatusPollIntervalSeconds: 'storage',
+    RunDetailProgressPollIntervalSeconds: 'storage',
+    NextFlowTowerApiBaseUrl: 'connections',
+    NextFlowTowerWorkspaceId: 'connections',
+    NextFlowTowerAccessToken: 'connections',
+    GitHubAccessToken: 'connections',
+    AwsHealthOmicsVpcConfigurationName: 'connections',
+    ResultsBucketUri: 'connections',
+    HealthOmicsLlmModelId: 'ai',
+    HealthOmicsLlmApiKey: 'ai',
+    SeqeraLlmModelId: 'ai',
+    NotifyOnLabRunsAdditionalEmailsInput: 'notifications',
   };
 
   /**
@@ -1304,7 +1323,7 @@
       <button
         type="button"
         class="text-primary hover:text-primary-dark appearance-none border-0 bg-transparent p-0 font-medium"
-        @click="allSectionsExpanded ? collapseAllSections() : expandAllSections()"
+        @click="toggleAllSections"
       >
         {{ allSectionsExpanded ? 'Collapse all' : 'Expand all' }}
       </button>
