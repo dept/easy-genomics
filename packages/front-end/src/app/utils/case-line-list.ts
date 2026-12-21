@@ -2,6 +2,14 @@ import { delimiterForFilename, parseDelimitedText } from '@easy-genomics/shared-
 
 export type ColumnUse = 'caseId' | 'labSampleId' | 'keep';
 
+/** Mapped columns only. This is what a later step on the page reads. */
+export type KeptCaseColumns = {
+  fileName: string;
+  headers: string[];
+  rows: string[][];
+  uses: Partial<Record<string, ColumnUse>>;
+};
+
 export type ParsedCaseLineList = {
   headers: string[];
   rows: string[][];
