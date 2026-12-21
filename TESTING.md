@@ -796,9 +796,9 @@ run whose tree is a Newick file inside that run's folder.
 ## Match lab sample IDs to cases (EGV-453)
 
 Check matches runs in the browser. A sample ID from the selected run's tree (or its distance matrix, when the tree has
-no tips) links to a case when it equals that case ID, or otherwise when it equals that case's Lab sample ID. Rows
-that share a Case ID are one case. A blank Case ID is skipped, and matching waits until a Case ID column is chosen.
-Two different Case IDs leave the isolate unmatched. Undo drops that one link. The line list is not uploaded.
+no tips) links to a case when it equals that case ID, or otherwise when it equals that case's Lab sample ID. Rows that
+share a Case ID are one case. A blank Case ID is skipped, and matching waits until a Case ID column is chosen. Two
+different Case IDs leave the isolate unmatched. Undo drops that one link. The line list is not uploaded.
 
 Unit coverage: `case-match.test.ts`. No Playwright case.
 
@@ -807,11 +807,11 @@ Unit coverage: `case-match.test.ts`. No Playwright case.
 Not yet run. Reports is on, the signed-in person is an active epidemiologist, and a shared run has a Newick tree whose
 tip names are sample IDs.
 
-- [ ] **Same ID** — Map a Case ID column. An isolate whose sample ID equals one case ID appears under Matched, linked
-      by Same ID.
-- [ ] **Lab sample ID** — A sample ID that is not a case ID, and equals one case's Lab sample ID, is matched and the
-      row names that column. A county, age, or date is not used. A value that only contains the ID is not matched.
-      `S1` does not match `s1`.
+- [ ] **Same ID** — Map a Case ID column. An isolate whose sample ID equals one case ID appears under Matched, linked by
+      Same ID.
+- [ ] **Lab sample ID** — A sample ID that is not a case ID, and equals one case's Lab sample ID, is matched and the row
+      names that column. A county, age, or date is not used. A value that only contains the ID is not matched. `S1` does
+      not match `s1`.
 - [ ] **Same case twice** — Two rows with the same Case ID are one case, so the isolate is matched.
 - [ ] **Ambiguous** — A Lab sample ID that equals two different Case IDs is listed under Unmatched, with no case, and
       says more than one case.
@@ -824,48 +824,55 @@ tip names are sample IDs.
 
 Side by side shows one selected run at a time. Tabs switch between that run’s tree and its distance matrix. A missing
 file disables its tab and says why. The table is the lab sample ID plus the kept case columns, lined up by the Check
-matches links. Unmatched rows keep the sample ID and blank case cells. Show only these limits the table. Clear
-selection clears it. The tree tips or matrix lines for the selection are highlighted. The header counts matches and
-links back to Check matches. Case cells are not sent on a request.
+matches links. Unmatched rows keep the sample ID and blank case cells. Show only these limits the table. Clear selection
+clears it. The tree tips or matrix lines for the selection are highlighted. The header counts matches and links back to
+Check matches. Case cells are not sent on a request.
 
 Unit coverage: `side-by-side.test.ts` and the existing Newick leaf test. No Playwright case.
 
 ### Manual steps
 
-Not yet run. Reports is on, the signed-in person is an active epidemiologist, and at least two shared runs are
-selected. One has a Newick tree and a distance matrix. One is missing a tree.
+Not yet run. Reports is on, the signed-in person is an active epidemiologist, and at least two shared runs are selected.
+One has a Newick tree and a distance matrix. One is missing a tree.
 
-- [ ] **One run** — The tree tab draws that run’s tips beside the kept case columns. A second selected run is not on
-      the same tree. Switching runs changes the tree.
+- [ ] **One run** — The tree tab draws that run’s tips beside the kept case columns. A second selected run is not on the
+      same tree. Switching runs changes the tree.
 - [ ] **Missing file** — The missing tree’s tab is disabled and says no tree was found. The distance matrix tab still
       opens.
 - [ ] **Unmatched** — A sample ID with no link shows blank case cells.
-- [ ] **Selection** — Selecting rows enables Show only these and Clear selection. Show only these hides the other
-      table rows. The same sample IDs are highlighted on the tree or matrix. Clear selection restores the full table.
+- [ ] **Selection** — Selecting rows enables Show only these and Clear selection. Show only these hides the other table
+      rows. The same sample IDs are highlighted on the tree or matrix. Clear selection restores the full table.
 - [ ] **Check matches** — The header count matches the table, and Check matches scrolls back to that section.
 - [ ] **No case upload** — While this section is open, requests contain the run ids only, not a case cell.
 
 ---
 
-## De-identified PDF export (EGV-455)
+## PDF with chosen case columns (EGV-455)
 
-Export PDF downloads one file to this computer. It is the side-by-side view on screen: the tree or distance matrix,
-the rows currently shown, and the matched and unmatched counts. Name, date of birth, phone, and address columns are
-left out, including patient_name, dob, and the same words with spaces or underscores. The last page names the run,
-how the IDs were matched, when the line list was loaded, and that the case data was not stored. The file is not
-uploaded.
+Export PDF downloads one file to this computer. It is the side-by-side view on screen: the tree or distance matrix, the
+rows currently shown, and the matched and unmatched counts. Columns in the PDF lists the kept case columns. The Case ID
+column is always included and every other column starts unticked, so a case column is in the file only when it is
+ticked. The last page lists the case columns included and the ones left out, names the run, how the IDs were matched,
+and when the line list was loaded, and says that the case data was not stored. It does not name the line list file. The
+file is not uploaded.
 
 Unit coverage: `report-pdf.test.ts`. No Playwright case.
 
 ### Manual steps
 
-Not yet run. Reports is on, the signed-in person is an active epidemiologist, a shared run with a tree is selected,
-and the line list has a Case ID column plus columns named patient_name, dob, phone, and address.
+Not yet run. Reports is on, the signed-in person is an active epidemiologist, a shared run with a tree and a distance
+matrix is selected, and the line list has a Case ID column plus kept columns such as county, patient_name, and dob, with
+accented values such as José Peña.
 
 - [ ] **Download** — Export PDF saves one PDF. The browser does not send that file to Easy Genomics.
-- [ ] **On screen** — The PDF shows the tree or matrix tab that is open, the matched and unmatched counts, and only
-      the table rows on screen. Show only these limits those rows.
-- [ ] **Omitted columns** — patient_name, dob, phone, and address are not in the table. The methods page says those
-      fields are omitted.
-- [ ] **Methods** — The last page names the run, Same ID or the Lab sample ID column, when the line list was loaded,
-      and that case data was not stored in Easy Genomics.
+- [ ] **On screen** — The PDF shows the tree or matrix tab that is open, the matched and unmatched counts, and only the
+      table rows on screen. Show only these limits those rows.
+- [ ] **Chosen columns** — Columns in the PDF shows the Case ID column checked and disabled, and every other kept column
+      unticked. With nothing ticked, the PDF table has Lab sample ID and the Case ID column only. Ticking county adds
+      it, and the line under the checkboxes moves it from Left out to the PDF.
+- [ ] **Reset** — Loading another file, or changing a column's use, unticks every column except Case ID.
+- [ ] **Readable text** — Select a row so it is highlighted, then export the tree and the matrix. In Preview and Chrome
+      the text after the highlight is black, é and ñ print correctly, and the matrix columns line up.
+- [ ] **Methods** — The last page lists the case columns included and the ones kept on screen but left out, names the
+      run, Same ID or the Lab sample ID column, when the line list was loaded, and that case data was not stored in Easy
+      Genomics. It does not name the line list file.

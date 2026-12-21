@@ -1,3 +1,4 @@
+import { KeptCaseColumns } from '@FE/utils/case-line-list';
 import { TreeLayout } from '@FE/utils/side-by-side';
 
 export type ReportPdfRow = {
@@ -13,11 +14,12 @@ export type ReportPdfInput = {
   unmatchedCount: number;
   headers: string[];
   rows: ReportPdfRow[];
+  /** From pdfColumns. Every other header stays out of the file. */
+  includedColumns: string[];
   tree: TreeLayout | null;
   matrixLines: string[];
   highlightedIds: string[];
   matchReasons: string[];
-  lineListFileName: string;
   lineListLoadedAt: string | null;
 };
 
@@ -26,38 +28,19 @@ const PAGE_H = 792;
 const MARGIN = 48;
 const CONTENT_W = PAGE_W - MARGIN * 2;
 
-/** Name, date of birth, phone, or address, including patient_name, dob, and the spaced or underscored forms. */
-export function identifyingColumn(header: string): boolean {
-  const spaced = header
-    .toLowerCase()
-    .replace(/[_-]+/g, ' ')
-    .replace(/[^a-z0-9 ]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-  const compact = spaced.replace(/ /g, '');
-  const tokens = spaced.split(' ').filter((token) => token !== '');
-  if (tokens.includes('name')) return true;
-  if (tokens.some((token) => token === 'phone' || token.startsWith('phone') || token.endsWith('phone'))) return true;
-  if (tokens.some((token) => token === 'address' || token.startsWith('address') || token.endsWith('address'))) return true;
-  if (tokens.includes('dob') || compact.includes('dateofbirth') || compact.includes('birthdate')) return true;
-  return false;
-}
+const TREE_LABEL_SIZE = 9;
+const MATRIX_SIZE = 8;
+/** Average Helvetica character width in em, for wrapping prose. */
+const TEXT_EM = 0.52;
+/** Wider than TEXT_EM: a cell or label box that comes out too narrow overlaps its neighbour. */
+const BOX_EM = 0.62;
+/** Every Courier glyph is 0.6em wide. */
+const COURIER_EM = 0.6;
 
-export function columnsWithoutIdentifiers(
-  headers: string[],
-  rows: ReportPdfRow[],
-): { headers: string[]; rows: ReportPdfRow[]; omitted: string[] } {
-  const kept: number[] = [];
-  const omitted: string[] = [];
-  headers.forEach((header, index) => {
-    if (identifyingColumn(header)) omitted.push(header);
-    else kept.push(index);
-  });
-  return {
-    headers: kept.map((index) => headers[index] ?? ''),
-    rows: rows.map((row) => ({ sampleId: row.sampleId, cells: kept.map((index) => row.cells[index] ?? '') })),
-    omitted,
-  };
+/** The Case ID column is always in the file. Every other kept column is in only when ticked. */
+export function pdfColumns(lineList: KeptCaseColumns | null, ticked: readonly string[]): string[] {
+  if (!lineList) return [];
+  return lineList.headers.filter((header) => lineList.uses[header] === 'caseId' || ticked.includes(header));
 }
 
 /** UTC, so a test does not depend on the machine's zone. */
@@ -74,7 +57,8 @@ export function reportPdfFilename(runName: string): string {
 }
 
 export function buildReportPdf(input: ReportPdfInput): Uint8Array {
-  const columns = columnsWithoutIdentifiers(input.headers, input.rows);
+  const included = input.headers.filter((header) => input.includedColumns.includes(header));
+  const cellIndexes = included.map((header) => input.headers.indexOf(header));
   const pages = new PdfPages();
   const viewLabel = input.view === 'tree' ? 'Tree' : 'Distance matrix';
   pages.text(input.runName, 16);
@@ -92,33 +76,41 @@ export function buildReportPdf(input: ReportPdfInput): Uint8Array {
   }
 
   pages.gap(12);
-  pages.table(['Lab sample ID', ...columns.headers], columns.rows.map((row) => [row.sampleId, ...row.cells]));
+  pages.table(
+    ['Lab sample ID', ...included],
+    input.rows.map((row) => [row.sampleId, ...cellIndexes.map((index) => row.cells[index] ?? '')]),
+  );
   pages.break();
-  for (const line of methodsLines(input, columns.omitted)) pages.text(line, 11);
+  for (const line of methodsLines(input, included)) pages.text(line, 11);
 
   return buildPdfDocument(pages.finish());
 }
 
-function methodsLines(input: ReportPdfInput, omitted: string[]): string[] {
+function methodsLines(input: ReportPdfInput, included: string[]): string[] {
+  const leftOut = input.headers.filter((header) => !included.includes(header));
   const lines = [
     'Methods',
     'This PDF was created in this browser and was not uploaded.',
     'Case data was not stored in Easy Genomics.',
-    'Name, date of birth, phone, and address are omitted.',
   ];
-  if (omitted.length > 0) lines.push(`Columns left out: ${omitted.join(', ')}.`);
+  if (input.headers.length > 0) {
+    lines.push(`Case columns included: ${included.length > 0 ? included.join(', ') : 'none'}.`);
+    if (leftOut.length > 0) lines.push(`Kept on screen but left out of this file: ${leftOut.join(', ')}.`);
+  }
   lines.push(`Run in this file: ${input.runName}.`);
   if (input.otherRunNames.length > 0) {
     lines.push(`Other selected runs are not in this file: ${input.otherRunNames.join(', ')}.`);
   }
   if (input.matchReasons.length === 0) lines.push('No sample ID in this file is linked to a case.');
   for (const reason of input.matchReasons) {
-    lines.push(reason === 'Same ID' ? 'Sample IDs were matched by Same ID.' : `Sample IDs were matched by the ${reason} column.`);
+    lines.push(
+      reason === 'Same ID' ? 'Sample IDs were matched by Same ID.' : `Sample IDs were matched by the ${reason} column.`,
+    );
   }
-  if (input.lineListFileName && input.lineListLoadedAt) {
-    lines.push(`Line list ${input.lineListFileName} was loaded at ${formatLoadedAt(input.lineListLoadedAt)}.`);
-  } else if (input.lineListFileName) {
-    lines.push(`Line list ${input.lineListFileName} was loaded in this browser.`);
+  if (input.lineListLoadedAt) {
+    lines.push(`The case line list was loaded at ${formatLoadedAt(input.lineListLoadedAt)}.`);
+  } else if (input.headers.length > 0) {
+    lines.push('The case line list was loaded in this browser.');
   } else {
     lines.push('No case line list was loaded.');
   }
@@ -132,7 +124,7 @@ class PdfPages {
   private y = PAGE_H - MARGIN;
 
   text(value: string, size: number) {
-    for (const line of wrapText(value, size, CONTENT_W)) {
+    for (const line of wrapText(value, size, CONTENT_W, TEXT_EM)) {
       this.ensure(size + 4);
       this.commands.push(`BT /F1 ${size} Tf ${MARGIN} ${(this.y - size).toFixed(2)} Td (${escapePdfText(line)}) Tj ET`);
       this.y -= size + 4;
@@ -145,6 +137,7 @@ class PdfPages {
   }
 
   tree(layout: TreeLayout, highlighted: Set<string>) {
+    // Only x shrinks to fit the page. y keeps layout units, so leaves stay a row apart and the labels do not overlap.
     const scale = Math.min(1, CONTENT_W / Math.max(layout.width, 1));
     const sliceHeight = PAGE_H - MARGIN * 2;
     let offset = 0;
@@ -152,11 +145,11 @@ class PdfPages {
       const slice = Math.min(sliceHeight, layout.height - offset);
       this.ensure(slice);
       const top = this.y;
-      const pdfY = (layoutY: number) => top - (layoutY - offset) * scale;
+      const pdfY = (layoutY: number) => top - (layoutY - offset);
       for (const leaf of layout.leaves) {
         if (!highlighted.has(leaf.name) || leaf.y < offset || leaf.y > offset + slice) continue;
-        const width = Math.max(leaf.name.length * 7 + 8, 16) * scale;
-        this.commands.push(`0.99 0.95 0.8 rg ${pdfX(leaf.x + 4, scale)} ${(pdfY(leaf.y) - 9).toFixed(2)} ${width.toFixed(2)} 18 re f`);
+        const width = Math.max(leaf.name.length * TREE_LABEL_SIZE * BOX_EM + 8, 16);
+        this.commands.push(highlight(MARGIN + (leaf.x + 4) * scale, pdfY(leaf.y) - 9, width, 18));
       }
       this.commands.push('0 0 0 RG 1 w');
       for (const segment of layout.segments) {
@@ -169,29 +162,29 @@ class PdfPages {
       for (const leaf of layout.leaves) {
         if (leaf.y < offset || leaf.y > offset + slice) continue;
         this.commands.push(
-          `BT /F1 9 Tf ${pdfX(leaf.x + 8, scale)} ${(pdfY(leaf.y) - 3).toFixed(2)} Td (${escapePdfText(leaf.name)}) Tj ET`,
+          `BT /F1 ${TREE_LABEL_SIZE} Tf ${pdfX(leaf.x + 8, scale)} ${(pdfY(leaf.y) - 3).toFixed(2)} Td (${escapePdfText(leaf.name)}) Tj ET`,
         );
       }
-      this.y -= slice * scale;
+      this.y -= slice;
       offset += slice;
       if (offset < layout.height) this.break();
     }
   }
 
+  /** Courier, one line per row. A row wider than the page is cut at the margin. */
   matrix(lines: string[], highlighted: Set<string>) {
-    for (const line of lines) {
-      const label = line.trim().split(/[\s,]/)[0] ?? '';
-      const wrapped = wrapText(line, 8, CONTENT_W);
-      const height = wrapped.length * 12;
+    const maxChars = Math.floor(CONTENT_W / (MATRIX_SIZE * COURIER_EM));
+    const height = MATRIX_SIZE + 4;
+    padColumns(lines).forEach((padded, index) => {
+      const label = (lines[index] ?? '').trim().split(/[\s,]/)[0] ?? '';
       this.ensure(height);
-      if (highlighted.has(label)) {
-        this.commands.push(`0.99 0.95 0.8 rg ${MARGIN} ${(this.y - height).toFixed(2)} ${CONTENT_W} ${height} re f`);
-      }
-      for (const part of wrapped) {
-        this.commands.push(`BT /F1 8 Tf ${MARGIN} ${(this.y - 8).toFixed(2)} Td (${escapePdfText(part)}) Tj ET`);
-        this.y -= 12;
-      }
-    }
+      if (highlighted.has(label)) this.commands.push(highlight(MARGIN, this.y - height, CONTENT_W, height));
+      const clipped = [...padded].slice(0, maxChars).join('');
+      this.commands.push(
+        `BT /F2 ${MATRIX_SIZE} Tf ${MARGIN} ${(this.y - MATRIX_SIZE).toFixed(2)} Td (${escapePdfText(clipped)}) Tj ET`,
+      );
+      this.y -= height;
+    });
   }
 
   table(headers: string[], rows: string[][]) {
@@ -217,7 +210,7 @@ class PdfPages {
   }
 
   private tableRow(cells: string[], width: number, size: number) {
-    const wrapped = cells.map((cell) => wrapText(cell, size, width - 4));
+    const wrapped = cells.map((cell) => wrapText(cell, size, width - 4, BOX_EM));
     const lines = wrapped.reduce((max, cell) => Math.max(max, cell.length), 1);
     const height = lines * (size + 3);
     this.ensure(height);
@@ -235,6 +228,11 @@ class PdfPages {
   private ensure(height: number) {
     if (this.y - height < MARGIN) this.break();
   }
+}
+
+/** q and Q keep the fill colour to this box. Text is drawn in the fill colour, so a leaked fill hides it. */
+function highlight(x: number, y: number, width: number, height: number): string {
+  return `q 0.99 0.95 0.8 rg ${x.toFixed(2)} ${y.toFixed(2)} ${width.toFixed(2)} ${height.toFixed(2)} re f Q`;
 }
 
 function pdfX(x: number, scale: number): string {
@@ -259,8 +257,22 @@ function clipSegment(
   };
 }
 
-function wrapText(value: string, size: number, width: number): string[] {
-  const maxChars = Math.max(1, Math.floor(width / (size * 0.52)));
+/** Courier has no tab stops, so tab-separated cells are padded to their column's widest cell. */
+function padColumns(lines: string[]): string[] {
+  const rows = lines.map((line) => line.split('\t'));
+  const widths: number[] = [];
+  for (const row of rows) {
+    row.forEach((cell, index) => {
+      widths[index] = Math.max(widths[index] ?? 0, cell.length);
+    });
+  }
+  return rows.map((row) =>
+    row.map((cell, index) => (index < row.length - 1 ? cell.padEnd(widths[index] ?? 0) : cell)).join('  '),
+  );
+}
+
+function wrapText(value: string, size: number, width: number, em: number): string[] {
+  const maxChars = Math.max(1, Math.floor(width / (size * em)));
   const source = value.replace(/\s+/g, ' ').trim();
   if (!source) return [''];
   const lines: string[] = [];
@@ -275,23 +287,29 @@ function wrapText(value: string, size: number, width: number): string[] {
   return lines;
 }
 
-/** shortcut: Helvetica is WinAnsi. A character outside Latin-1 becomes ?. Upgrade when a tree label needs Unicode. */
+/** WinAnsi codes 0x80 to 0x9F in order, where Latin-1 has control codes. A space marks an unused code. */
+const WIN_ANSI_0X80 = '€ ‚ƒ„…†‡ˆ‰Š‹Œ Ž  ‘’“”•–—˜™š›œ žŸ';
+
+/** shortcut: both fonts are WinAnsi, so a character outside it becomes ?. Embed a font when a label needs Unicode. */
 function escapePdfText(value: string): string {
   let out = '';
   for (const char of value) {
     const code = char.codePointAt(0) ?? 0;
+    const extra = code > 0xff ? WIN_ANSI_0X80.indexOf(char) : -1;
     if (char === '\\' || char === '(' || char === ')') out += `\\${char}`;
     else if (code < 32) out += ' ';
-    else if (code > 255) out += '?';
-    else if (code > 126) out += `\\${code.toString(8).padStart(3, '0')}`;
-    else out += char;
+    else if (code < 127) out += char;
+    else if (code >= 0xa0 && code <= 0xff) out += `\\${code.toString(8)}`;
+    else if (extra >= 0) out += `\\${(0x80 + extra).toString(8)}`;
+    else out += '?';
   }
   return out;
 }
 
 function buildPdfDocument(contents: string[]): Uint8Array {
   const pages = contents.length > 0 ? contents : ['BT /F1 11 Tf 48 740 Td ( ) Tj ET'];
-  const fontId = 3 + pages.length * 2;
+  const helveticaId = 3 + pages.length * 2;
+  const courierId = helveticaId + 1;
   const chunks: string[] = ['%PDF-1.4\n'];
   const offsets: number[] = [0];
   let length = chunks[0]!.length;
@@ -304,17 +322,22 @@ function buildPdfDocument(contents: string[]): Uint8Array {
 
   const pageIds = pages.map((_, index) => 3 + index * 2);
   add('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
-  add(`2 0 obj\n<< /Type /Pages /Kids [${pageIds.map((id) => `${id} 0 R`).join(' ')}] /Count ${pages.length} >>\nendobj\n`);
+  add(
+    `2 0 obj\n<< /Type /Pages /Kids [${pageIds.map((id) => `${id} 0 R`).join(' ')}] /Count ${pages.length} >>\nendobj\n`,
+  );
   pages.forEach((content, index) => {
     const pageId = pageIds[index] ?? 0;
     const contentId = pageId + 1;
     const stream = `${content}\n`;
     add(
-      `${pageId} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PAGE_W} ${PAGE_H}] /Contents ${contentId} 0 R /Resources << /Font << /F1 ${fontId} 0 R >> >> >>\nendobj\n`,
+      `${pageId} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PAGE_W} ${PAGE_H}] /Contents ${contentId} 0 R /Resources << /Font << /F1 ${helveticaId} 0 R /F2 ${courierId} 0 R >> >> >>\nendobj\n`,
     );
     add(`${contentId} 0 obj\n<< /Length ${stream.length} >>\nstream\n${stream}endstream\nendobj\n`);
   });
-  add(`${fontId} 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n`);
+  add(
+    `${helveticaId} 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>\nendobj\n`,
+  );
+  add(`${courierId} 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>\nendobj\n`);
 
   const xrefAt = length;
   const size = offsets.length;

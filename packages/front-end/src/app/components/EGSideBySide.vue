@@ -3,9 +3,10 @@
     SharedLaboratoryRun,
     SharedLaboratoryRunResults,
   } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/epidemiologist-sharing';
+  import { saveAs } from 'file-saver';
   import { KeptCaseColumns } from '@FE/utils/case-line-list';
   import { ReviewedIsolate } from '@FE/utils/case-match';
-  import { buildReportPdf, reportPdfFilename } from '@FE/utils/report-pdf';
+  import { buildReportPdf, pdfColumns, reportPdfFilename } from '@FE/utils/report-pdf';
   import { idsForResultView, layoutNewick, sideBySideRows } from '@FE/utils/side-by-side';
 
   const props = defineProps<{
@@ -43,7 +44,8 @@
 
   function missingReason(kind: 'tree' | 'matrix'): string {
     if (!current.value || props.loading || loaded.value === undefined) return '';
-    if (loaded.value === null) return kind === 'tree' ? 'The tree could not be read.' : 'The distance matrix could not be read.';
+    if (loaded.value === null)
+      return kind === 'tree' ? 'The tree could not be read.' : 'The distance matrix could not be read.';
     if (kind === 'tree' && (loaded.value.TreeMissing || loaded.value.Trees.length === 0)) {
       return 'No tree was found in this run.';
     }
@@ -67,7 +69,7 @@
     tab.value = 'tree';
   });
 
-  const treeText = computed(() => (loaded.value ? loaded.value.Trees[0]?.Contents ?? '' : ''));
+  const treeText = computed(() => (loaded.value ? (loaded.value.Trees[0]?.Contents ?? '') : ''));
   const layout = computed(() => (tab.value === 'tree' && treeText.value ? layoutNewick(treeText.value) : null));
   const matrix = computed(() => (loaded.value ? loaded.value.DistanceMatrices[0] : undefined));
 
@@ -83,7 +85,9 @@
 
   const matchedCount = computed(() => rows.value.filter((row) => row.matched).length);
   const unmatchedCount = computed(() => rows.value.length - matchedCount.value);
-  const selectedIds = computed(() => new Set(rows.value.filter((row) => selected.value.includes(row.key)).map((row) => row.sampleId)));
+  const selectedIds = computed(
+    () => new Set(rows.value.filter((row) => selected.value.includes(row.key)).map((row) => row.sampleId)),
+  );
 
   function chooseRun(run: SharedLaboratoryRun) {
     currentKey.value = runKey(run);
@@ -108,6 +112,30 @@
     showOnly.value = false;
   }
 
+  const pdfTicked = ref<string[]>([]);
+  const pdfIncluded = computed(() => pdfColumns(props.lineList, pdfTicked.value));
+  const pdfLeftOut = computed(() =>
+    (props.lineList?.headers ?? []).filter((header) => !pdfIncluded.value.includes(header)),
+  );
+
+  // A new file or a changed column use starts again with only the Case ID column in the PDF.
+  watch(
+    () => props.lineList,
+    () => {
+      pdfTicked.value = [];
+    },
+  );
+
+  function isCaseIdColumn(header: string): boolean {
+    return props.lineList?.uses[header] === 'caseId';
+  }
+
+  function togglePdfColumn(header: string) {
+    pdfTicked.value = pdfTicked.value.includes(header)
+      ? pdfTicked.value.filter((item) => item !== header)
+      : [...pdfTicked.value, header];
+  }
+
   const canExport = computed(() => Boolean(current.value && loaded.value && !props.loading));
 
   function exportPdf() {
@@ -129,6 +157,7 @@
       unmatchedCount: unmatchedCount.value,
       headers: props.lineList?.headers ?? [],
       rows: visibleRows.value.map((row) => ({ sampleId: row.sampleId, cells: row.cells })),
+      includedColumns: pdfIncluded.value,
       tree: tab.value === 'tree' ? layout.value : null,
       matrixLines:
         tab.value === 'matrix' && matrix.value
@@ -136,16 +165,9 @@
           : [],
       highlightedIds: [...selectedIds.value],
       matchReasons: reasons,
-      lineListFileName: props.lineList?.fileName ?? '',
       lineListLoadedAt: props.lineList?.loadedAt ?? null,
     });
-    const blob = new Blob([bytes], { type: 'application/pdf' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = reportPdfFilename(run.RunName);
-    link.click();
-    URL.revokeObjectURL(url);
+    saveAs(new Blob([bytes], { type: 'application/pdf' }), reportPdfFilename(run.RunName));
   }
 </script>
 
@@ -156,7 +178,9 @@
       One run at a time. The table lines up that run’s sample IDs with the case columns you kept.
     </p>
 
-    <p v-if="props.runs.length === 0" class="mt-3 text-sm text-gray-600">Select a shared run to see it beside the case columns.</p>
+    <p v-if="props.runs.length === 0" class="mt-3 text-sm text-gray-600">
+      Select a shared run to see it beside the case columns.
+    </p>
 
     <template v-else-if="current">
       <p class="mt-3 text-sm text-gray-700">
@@ -234,6 +258,25 @@
           Export PDF
         </button>
       </div>
+      <fieldset v-if="props.lineList && props.lineList.headers.length > 0" class="mt-3">
+        <legend class="text-sm font-medium">Columns in the PDF</legend>
+        <div class="mt-1 flex flex-wrap gap-x-4 gap-y-1">
+          <label v-for="header in props.lineList.headers" :key="header" class="flex items-center gap-1 text-sm">
+            <input
+              type="checkbox"
+              :checked="pdfIncluded.includes(header)"
+              :disabled="isCaseIdColumn(header)"
+              @change="togglePdfColumn(header)"
+            />
+            {{ header }}
+            <span v-if="isCaseIdColumn(header)" class="text-gray-500">(Case ID, always included)</span>
+          </label>
+        </div>
+        <p class="mt-1 text-sm text-gray-600">
+          Case columns in the PDF: {{ pdfIncluded.join(', ') || 'none' }}. Left out:
+          {{ pdfLeftOut.join(', ') || 'none' }}.
+        </p>
+      </fieldset>
 
       <div class="mt-4 flex flex-col gap-4 lg:flex-row">
         <div class="min-w-0 flex-1 overflow-auto rounded-xl border border-gray-200 bg-white p-3">
@@ -268,7 +311,9 @@
               <text :x="leaf.x + 8" :y="leaf.y + 4" font-size="12" fill="#111827">{{ leaf.name }}</text>
             </g>
           </svg>
-          <p v-else-if="tab === 'tree' && !props.loading && loaded" class="text-sm text-gray-500">This tree could not be drawn.</p>
+          <p v-else-if="tab === 'tree' && !props.loading && loaded" class="text-sm text-gray-500">
+            This tree could not be drawn.
+          </p>
           <table v-else-if="tab === 'matrix' && matrix" class="w-full text-sm">
             <tbody>
               <tr
@@ -296,7 +341,9 @@
             </thead>
             <tbody>
               <tr v-if="visibleRows.length === 0">
-                <td :colspan="2 + (props.lineList?.headers.length ?? 0)" class="p-3 text-gray-500">No sample IDs in this view.</td>
+                <td :colspan="2 + (props.lineList?.headers.length ?? 0)" class="p-3 text-gray-500">
+                  No sample IDs in this view.
+                </td>
               </tr>
               <tr
                 v-for="row in visibleRows"
