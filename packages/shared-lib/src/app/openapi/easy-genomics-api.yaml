@@ -2896,6 +2896,84 @@ components:
         - RunName
         - Status
         - UserId
+    SharedLaboratoryRun:
+      description: |-
+        What an epidemiologist receives for one shared run.
+        Trees are Newick key outputs. Distance matrices are key outputs the lab marked.
+      type: object
+      properties:
+        OrganizationId:
+          type: string
+        LaboratoryId:
+          type: string
+        LaboratoryName:
+          type: string
+        RunId:
+          type: string
+        RunName:
+          type: string
+        WorkflowName:
+          type: string
+        WorkflowId:
+          type: string
+        CompletedAt:
+          type: string
+        SharedThrough:
+          $ref: '#/components/schemas/EpidemiologistShareThrough'
+        Trees:
+          type: array
+          items:
+            $ref: '#/components/schemas/SharedLaboratoryRunFile'
+        DistanceMatrices:
+          type: array
+          items:
+            $ref: '#/components/schemas/SharedLaboratoryRunFile'
+        TreeMissing:
+          type: boolean
+        DistanceMatrixMissing:
+          type: boolean
+      required:
+        - DistanceMatrices
+        - DistanceMatrixMissing
+        - LaboratoryId
+        - LaboratoryName
+        - OrganizationId
+        - RunId
+        - RunName
+        - SharedThrough
+        - TreeMissing
+        - Trees
+    EpidemiologistShareThrough:
+      enum:
+        - everything
+        - run
+        - workflow
+      type: string
+    SharedLaboratoryRunFile:
+      description: A tree or distance-matrix key output an epidemiologist is allowed to see.
+      type: object
+      properties:
+        KeyOutputId:
+          type: string
+        Label:
+          type: string
+        RelativePath:
+          description: Example path or pattern. This is not a live listing of the run folder.
+          type: string
+      required:
+        - KeyOutputId
+        - Label
+        - RelativePath
+    ListSharedLaboratoryRunsResponse:
+      description: Shared runs an epidemiologist can start a report from. Read only.
+      type: object
+      properties:
+        Runs:
+          type: array
+          items:
+            $ref: '#/components/schemas/SharedLaboratoryRun'
+      required:
+        - Runs
     RequestEstimateRunCostRequest:
       type: object
       properties:
@@ -3109,74 +3187,6 @@ components:
         - LaboratoryId
         - RunId
       additionalProperties: false
-    EpidemiologistShareThrough:
-      enum:
-        - everything
-        - run
-        - workflow
-      type: string
-    SharedLaboratoryRunFile:
-      description: A tree or distance-matrix key output an epidemiologist is allowed to see.
-      type: object
-      properties:
-        KeyOutputId:
-          type: string
-        Label:
-          type: string
-        RelativePath:
-          description: Example path or pattern. This is not a live listing of the run folder.
-          type: string
-      required:
-        - KeyOutputId
-        - Label
-        - RelativePath
-    SharedLaboratoryRun:
-      description: |-
-        What an epidemiologist receives for one shared run.
-        Trees are Newick key outputs. Distance matrices are key outputs the lab marked.
-      type: object
-      properties:
-        OrganizationId:
-          type: string
-        LaboratoryId:
-          type: string
-        LaboratoryName:
-          type: string
-        RunId:
-          type: string
-        RunName:
-          type: string
-        WorkflowName:
-          type: string
-        WorkflowId:
-          type: string
-        CompletedAt:
-          type: string
-        SharedThrough:
-          $ref: '#/components/schemas/EpidemiologistShareThrough'
-        Trees:
-          type: array
-          items:
-            $ref: '#/components/schemas/SharedLaboratoryRunFile'
-        DistanceMatrices:
-          type: array
-          items:
-            $ref: '#/components/schemas/SharedLaboratoryRunFile'
-        TreeMissing:
-          type: boolean
-        DistanceMatrixMissing:
-          type: boolean
-      required:
-        - DistanceMatrices
-        - DistanceMatrixMissing
-        - LaboratoryId
-        - LaboratoryName
-        - OrganizationId
-        - RunId
-        - RunName
-        - SharedThrough
-        - TreeMissing
-        - Trees
     UpdateLaboratoryRunRequest:
       type: object
       properties:
@@ -10702,6 +10712,34 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ReadLaboratoryRun'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /easy-genomics/laboratory/run/list-shared-laboratory-runs:
+    get:
+      operationId: listSharedLaboratoryRuns
+      summary: List Shared Laboratory Runs
+      parameters:
+        - name: organizationId
+          in: query
+          required: true
+          schema:
+            type: string
+          description: Organization UUID
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListSharedLaboratoryRunsResponse'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
