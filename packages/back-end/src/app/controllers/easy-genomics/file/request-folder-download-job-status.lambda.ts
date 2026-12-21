@@ -15,12 +15,11 @@ import {
   validateOrganizationAdminAccess,
   validateSystemAdminAccess,
 } from '@BE/utils/auth-utils';
+import { folderDownloadStatusKey } from '@BE/utils/folder-download-utils';
 import { s3BodyToString } from '@BE/utils/s3-object-body';
 
 const laboratoryService = new LaboratoryService();
 const s3Service = new S3Service();
-
-const DOWNLOAD_JOBS_PREFIX = '.downloads/jobs';
 
 type StoredFolderDownloadJobStatus = {
   JobId: string;
@@ -59,14 +58,12 @@ export const handler: Handler = async (
 
     const laboratory: Laboratory = await laboratoryService.queryByLaboratoryId(request.LaboratoryId);
 
-    if (
-      !(
-        validateSystemAdminAccess(event) ||
-        validateOrganizationAdminAccess(event, laboratory.OrganizationId) ||
-        validateLaboratoryManagerAccess(event, laboratory.OrganizationId, laboratory.LaboratoryId) ||
-        validateLaboratoryTechnicianAccess(event, laboratory.OrganizationId, laboratory.LaboratoryId)
-      )
-    ) {
+    if (!(
+      validateSystemAdminAccess(event) ||
+      validateOrganizationAdminAccess(event, laboratory.OrganizationId) ||
+      validateLaboratoryManagerAccess(event, laboratory.OrganizationId, laboratory.LaboratoryId) ||
+      validateLaboratoryTechnicianAccess(event, laboratory.OrganizationId, laboratory.LaboratoryId)
+    )) {
       throw new UnauthorizedAccessError();
     }
 
@@ -75,8 +72,7 @@ export const handler: Handler = async (
       throw new InvalidRequestError('Laboratory does not have an S3 bucket configured');
     }
 
-    const laboratoryOwnedPrefix = `${laboratory.OrganizationId}/${laboratory.LaboratoryId}/`;
-    const statusKey = `${laboratoryOwnedPrefix}${DOWNLOAD_JOBS_PREFIX}/${request.JobId}.json`;
+    const statusKey = folderDownloadStatusKey(laboratory, request.JobId);
 
     const statusObject = await s3Service.getObject({
       Bucket: s3Bucket,
