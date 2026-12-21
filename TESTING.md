@@ -857,3 +857,28 @@ selected. One has a Newick tree and a distance matrix. One is missing a tree.
       table rows. The same sample IDs are highlighted on the tree or matrix. Clear selection restores the full table.
 - [ ] **Check matches** — The header count matches the table, and Check matches scrolls back to that section.
 - [ ] **No case upload** — While this section is open, requests contain the run ids only, not a case cell.
+
+---
+
+## De-identified PDF export (EGV-455)
+
+Export PDF downloads one file to this computer. It is the side-by-side view on screen: the tree or distance matrix,
+the rows currently shown, and the matched and unmatched counts. Name, date of birth, phone, and address columns are
+left out, including patient_name, dob, and the same words with spaces or underscores. The last page names the run,
+how the IDs were matched, when the line list was loaded, and that the case data was not stored. The file is not
+uploaded.
+
+Unit coverage: `report-pdf.test.ts`. No Playwright case.
+
+### Manual steps
+
+Not yet run. Reports is on, the signed-in person is an active epidemiologist, a shared run with a tree is selected,
+and the line list has a Case ID column plus columns named patient_name, dob, phone, and address.
+
+- [ ] **Download** — Export PDF saves one PDF. The browser does not send that file to Easy Genomics.
+- [ ] **On screen** — The PDF shows the tree or matrix tab that is open, the matched and unmatched counts, and only
+      the table rows on screen. Show only these limits those rows.
+- [ ] **Omitted columns** — patient_name, dob, phone, and address are not in the table. The methods page says those
+      fields are omitted.
+- [ ] **Methods** — The last page names the run, Same ID or the Lab sample ID column, when the line list was loaded,
+      and that case data was not stored in Easy Genomics.

@@ -5,6 +5,7 @@
   } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/epidemiologist-sharing';
   import { KeptCaseColumns } from '@FE/utils/case-line-list';
   import { ReviewedIsolate } from '@FE/utils/case-match';
+  import { buildReportPdf, reportPdfFilename } from '@FE/utils/report-pdf';
   import { idsForResultView, layoutNewick, sideBySideRows } from '@FE/utils/side-by-side';
 
   const props = defineProps<{
@@ -106,6 +107,46 @@
     selected.value = [];
     showOnly.value = false;
   }
+
+  const canExport = computed(() => Boolean(current.value && loaded.value && !props.loading));
+
+  function exportPdf() {
+    const run = current.value;
+    if (!run || !loaded.value) return;
+    const reasons = [
+      ...new Set(
+        visibleRows.value.flatMap((row) => {
+          const reason = props.reviewed.find((item) => item.isolate.key === row.key)?.link?.reason;
+          return reason ? [reason] : [];
+        }),
+      ),
+    ];
+    const bytes = buildReportPdf({
+      runName: run.RunName,
+      otherRunNames: props.runs.filter((item) => item.RunId !== run.RunId).map((item) => item.RunName),
+      view: tab.value,
+      matchedCount: matchedCount.value,
+      unmatchedCount: unmatchedCount.value,
+      headers: props.lineList?.headers ?? [],
+      rows: visibleRows.value.map((row) => ({ sampleId: row.sampleId, cells: row.cells })),
+      tree: tab.value === 'tree' ? layout.value : null,
+      matrixLines:
+        tab.value === 'matrix' && matrix.value
+          ? matrix.value.Contents.split(/\r?\n/).filter((line) => line.trim() !== '')
+          : [],
+      highlightedIds: [...selectedIds.value],
+      matchReasons: reasons,
+      lineListFileName: props.lineList?.fileName ?? '',
+      lineListLoadedAt: props.lineList?.loadedAt ?? null,
+    });
+    const blob = new Blob([bytes], { type: 'application/pdf' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = reportPdfFilename(run.RunName);
+    link.click();
+    URL.revokeObjectURL(url);
+  }
 </script>
 
 <template>
@@ -183,6 +224,14 @@
           @click="clearSelection"
         >
           Clear selection
+        </button>
+        <button
+          type="button"
+          class="rounded-md border border-gray-300 bg-white px-3 py-1 text-sm disabled:cursor-not-allowed disabled:opacity-50"
+          :disabled="!canExport"
+          @click="exportPdf"
+        >
+          Export PDF
         </button>
       </div>
 
