@@ -11,6 +11,8 @@
 
   const props = defineProps<{
     saved?: SavedLineList | null;
+    /** Changes each time a project is opened, so a project without a line list clears the current one. */
+    restoreToken?: number;
   }>();
 
   const emit = defineEmits<{
@@ -69,9 +71,15 @@
   );
 
   watch(
-    () => props.saved,
-    (saved) => {
-      if (!saved) return;
+    () => props.restoreToken,
+    () => {
+      const saved = props.saved;
+      errorMessage.value = '';
+      if (!saved) {
+        sourceRows.value = [];
+        lineList.value = null;
+        return;
+      }
       sourceRows.value = saved.rows.map((row) => [...row]);
       lineList.value = {
         fileName: saved.fileName,
@@ -80,7 +88,6 @@
         uses: { ...saved.uses },
         loadedAt: saved.loadedAt ?? new Date().toISOString(),
       };
-      errorMessage.value = '';
     },
     { immediate: true },
   );
@@ -147,13 +154,7 @@
 
     <div class="mt-4">
       <label :for="fileInputId" class="mb-1 block text-sm font-medium">CSV file</label>
-      <input
-        :id="fileInputId"
-        type="file"
-        accept=".csv,.xlsx,text/csv"
-        class="block text-sm"
-        @change="onFile"
-      />
+      <input :id="fileInputId" type="file" accept=".csv,.xlsx,text/csv" class="block text-sm" @change="onFile" />
     </div>
 
     <p v-if="errorMessage" class="text-alert-danger-dark mt-3 text-sm" role="alert">{{ errorMessage }}</p>

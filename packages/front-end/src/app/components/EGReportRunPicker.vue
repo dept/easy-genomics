@@ -25,7 +25,15 @@
 
   const selected = ref<SelectedRun[]>([]);
 
-  watch(selected, () => emit('select', selected.value.map((item) => item.run)), { deep: true, immediate: true });
+  watch(
+    selected,
+    () =>
+      emit(
+        'select',
+        selected.value.map((item) => item.run),
+      ),
+    { deep: true, immediate: true },
+  );
 
   watch(
     () => props.orgId,
@@ -41,13 +49,14 @@
     search.value = '';
     try {
       runs.value = await $api.labs.listSharedLaboratoryRuns(props.orgId);
+      // Only a successful load can tell which saved runs are no longer shared.
+      emit('loaded', runs.value);
     } catch (error) {
       console.error(error);
       runs.value = [];
       useToastStore().error('Failed to load shared runs. Please refresh.');
     } finally {
       applyInitial();
-      emit('loaded', runs.value);
       isLoading.value = false;
     }
   }
@@ -110,15 +119,21 @@
 
     <p class="mb-3 text-sm text-gray-700" aria-live="polite">{{ countLabel }}</p>
 
-    <ul v-if="selected.length" class="mb-4 max-w-3xl divide-y divide-gray-200 rounded-lg border border-gray-200 bg-white">
-      <li v-for="item in selected" :key="runKey(item.run)" class="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+    <ul
+      v-if="selected.length"
+      class="mb-4 max-w-3xl divide-y divide-gray-200 rounded-lg border border-gray-200 bg-white"
+    >
+      <li
+        v-for="item in selected"
+        :key="runKey(item.run)"
+        class="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
+      >
         <div class="min-w-0">
           <p class="truncate text-sm font-medium">{{ item.run.RunName }}</p>
           <p class="text-xs text-gray-500">{{ item.run.LaboratoryName }}</p>
         </div>
         <p class="text-sm text-gray-600">
-          Tree: {{ resultLabel(item.treeMissing) }}. Distance matrix:
-          {{ resultLabel(item.distanceMatrixMissing) }}.
+          Tree: {{ resultLabel(item.treeMissing) }}. Distance matrix: {{ resultLabel(item.distanceMatrixMissing) }}.
         </p>
       </li>
     </ul>

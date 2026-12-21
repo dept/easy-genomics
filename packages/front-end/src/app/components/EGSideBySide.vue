@@ -38,10 +38,20 @@
   watch(
     () => props.runs.map((run) => runKey(run)).join('|'),
     () => {
+      const previousKey = currentKey.value;
       const preferred = props.activeRunKey;
+      // With no runs the key stays, so an opening project's active run is not replaced while its runs load.
       if (preferred && props.runs.some((run) => runKey(run) === preferred)) currentKey.value = preferred;
-      else if (!props.runs.some((run) => runKey(run) === currentKey.value)) {
+      else if (props.runs.length > 0 && !props.runs.some((run) => runKey(run) === currentKey.value)) {
         currentKey.value = props.runs[0] ? runKey(props.runs[0]) : '';
+      }
+      // The shown run was unticked. Its selection does not belong to the run shown now.
+      if (previousKey && currentKey.value !== previousKey && currentKey.value !== preferred) {
+        selected.value = [];
+        showOnly.value = false;
+        tab.value = 'tree';
+        emit('selection', []);
+        return;
       }
       selected.value = props.selectedRowKeys ? [...props.selectedRowKeys] : [];
       if (!props.selectedRowKeys?.length) showOnly.value = false;
@@ -67,7 +77,8 @@
 
   function missingReason(kind: 'tree' | 'matrix'): string {
     if (!current.value || props.loading || loaded.value === undefined) return '';
-    if (loaded.value === null) return kind === 'tree' ? 'The tree could not be read.' : 'The distance matrix could not be read.';
+    if (loaded.value === null)
+      return kind === 'tree' ? 'The tree could not be read.' : 'The distance matrix could not be read.';
     if (kind === 'tree' && (loaded.value.TreeMissing || loaded.value.Trees.length === 0)) {
       return 'No tree was found in this run.';
     }
@@ -87,7 +98,7 @@
 
   watch(currentKey, (key) => emit('active', key));
 
-  const treeText = computed(() => (loaded.value ? loaded.value.Trees[0]?.Contents ?? '' : ''));
+  const treeText = computed(() => (loaded.value ? (loaded.value.Trees[0]?.Contents ?? '') : ''));
   const layout = computed(() => (tab.value === 'tree' && treeText.value ? layoutNewick(treeText.value) : null));
   const matrix = computed(() => (loaded.value ? loaded.value.DistanceMatrices[0] : undefined));
 
@@ -103,7 +114,9 @@
 
   const matchedCount = computed(() => rows.value.filter((row) => row.matched).length);
   const unmatchedCount = computed(() => rows.value.length - matchedCount.value);
-  const selectedIds = computed(() => new Set(rows.value.filter((row) => selected.value.includes(row.key)).map((row) => row.sampleId)));
+  const selectedIds = computed(
+    () => new Set(rows.value.filter((row) => selected.value.includes(row.key)).map((row) => row.sampleId)),
+  );
 
   function chooseRun(run: SharedLaboratoryRun) {
     currentKey.value = runKey(run);
@@ -184,7 +197,9 @@
       One run at a time. The table lines up that run’s sample IDs with the case columns you kept.
     </p>
 
-    <p v-if="props.runs.length === 0" class="mt-3 text-sm text-gray-600">Select a shared run to see it beside the case columns.</p>
+    <p v-if="props.runs.length === 0" class="mt-3 text-sm text-gray-600">
+      Select a shared run to see it beside the case columns.
+    </p>
 
     <template v-else-if="current">
       <p class="mt-3 text-sm text-gray-700">
@@ -296,7 +311,9 @@
               <text :x="leaf.x + 8" :y="leaf.y + 4" font-size="12" fill="#111827">{{ leaf.name }}</text>
             </g>
           </svg>
-          <p v-else-if="tab === 'tree' && !props.loading && loaded" class="text-sm text-gray-500">This tree could not be drawn.</p>
+          <p v-else-if="tab === 'tree' && !props.loading && loaded" class="text-sm text-gray-500">
+            This tree could not be drawn.
+          </p>
           <table v-else-if="tab === 'matrix' && matrix" class="w-full text-sm">
             <tbody>
               <tr
@@ -324,7 +341,9 @@
             </thead>
             <tbody>
               <tr v-if="visibleRows.length === 0">
-                <td :colspan="2 + (props.lineList?.headers.length ?? 0)" class="p-3 text-gray-500">No sample IDs in this view.</td>
+                <td :colspan="2 + (props.lineList?.headers.length ?? 0)" class="p-3 text-gray-500">
+                  No sample IDs in this view.
+                </td>
               </tr>
               <tr
                 v-for="row in visibleRows"

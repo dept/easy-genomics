@@ -6,13 +6,9 @@
   import { KeptCaseColumns } from '@FE/utils/case-line-list';
   import { ReviewedIsolate } from '@FE/utils/case-match';
   import {
-    parseReportProject,
-    readReportProject,
-    reportProjectFilename,
+    lineListForProjectFile,
     SavedLineList,
     SavedReportRun,
-    serializeReportProject,
-    writeReportProject,
     type ReportProjectFile,
   } from '@FE/utils/report-project';
 
@@ -22,6 +18,7 @@
   const { $api } = useNuxtApp();
 
   const orgId = computed(() => route.params.orgId as string);
+  const reportProjects = useReportProjects(orgId);
   const allowed = ref(false);
   const selectedRuns = ref<SharedLaboratoryRun[]>([]);
   const sharedRuns = ref<SharedLaboratoryRun[]>([]);
@@ -29,11 +26,13 @@
   const lineList = ref<KeptCaseColumns | null>(null);
   const source = ref<SavedLineList | null>(null);
   const openedLineList = ref<SavedLineList | null>(null);
+  const lineListRestoreToken = ref(0);
   const undoneKeys = ref<string[]>([]);
   const activeRunKey = ref('');
   const selectedRowKeys = ref<string[]>([]);
   const initialRunKeys = ref<string[]>([]);
   const project = ref<ReportProjectFile | null>(null);
+  const requestedProject = ref<{ id: string; name: string } | null>(null);
   const projectName = ref('Report');
   const applyingProject = ref(false);
   const review = ref<{
@@ -59,7 +58,10 @@
       await $api.orgs.readReports(orgId.value);
       allowed.value = true;
       const id = route.query.project;
-      if (typeof id === 'string') openStored(id);
+      if (typeof id === 'string') {
+        const listed = reportProjects.list().find((item) => item.id === id);
+        requestedProject.value = { id, name: listed?.name ?? '' };
+      }
     } catch (error) {
       console.error(error);
       useToastStore().error('Reports is not available for your account.');
@@ -91,7 +93,9 @@
     return `${run.LaboratoryId}:${run.RunId}`;
   }
 
-  function projectBody(file: Pick<ReportProjectFile, 'lineList' | 'undoneKeys' | 'runs' | 'activeRunKey' | 'selectedRowKeys'>): string {
+  function projectBody(
+    file: Pick<ReportProjectFile, 'lineList' | 'undoneKeys' | 'runs' | 'activeRunKey' | 'selectedRowKeys'>,
+  ): string {
     return JSON.stringify({
       lineList: file.lineList,
       undoneKeys: file.undoneKeys,
@@ -110,7 +114,7 @@
       description: project.value?.description ?? '',
       status,
       updatedAt: new Date().toISOString(),
-      lineList: source.value,
+      lineList: source.value ? lineListForProjectFile(source.value) : null,
       undoneKeys: [...undoneKeys.value],
       runs: savedRuns(),
       activeRunKey: activeRunKey.value,
@@ -122,20 +126,12 @@
     void router.push(`/orgs/${orgId.value}/reports`);
   }
 
-  function openStored(id: string) {
-    const stored = readReportProject(localStorage, orgId.value, id);
-    if (!stored) {
-      useToastStore().error('That project is not saved in this browser. Open the project file.');
-      return;
-    }
-    applyProject(stored);
-  }
-
   function applyProject(file: ReportProjectFile) {
     applyingProject.value = true;
     project.value = file;
     projectName.value = file.name;
     openedLineList.value = file.lineList;
+    lineListRestoreToken.value += 1;
     undoneKeys.value = [...file.undoneKeys];
     activeRunKey.value = file.activeRunKey;
     selectedRowKeys.value = [...file.selectedRowKeys];
@@ -151,42 +147,31 @@
   }
 
   async function onOpenFile(event: Event) {
-    const input = event.target as HTMLInputElement;
-    const file = input.files?.[0];
-    input.value = '';
+    const file = await reportProjects.readFile(event);
     if (!file) return;
-    const parsed = parseReportProject(await file.text());
-    if ('error' in parsed) {
-      useToastStore().error(parsed.error);
-      return;
+    if (requestedProject.value && requestedProject.value.id !== file.id) {
+      useToastStore().warning(`That file is ${file.name}, not the project you chose to open.`);
     }
-    writeReportProject(localStorage, orgId.value, parsed);
-    applyProject(parsed);
+    requestedProject.value = null;
+    // The project list holds name, description and Exported changes made after the file was saved.
+    const listed = reportProjects.list().find((item) => item.id === file.id && item.updatedAt > file.updatedAt);
+    applyProject(
+      listed ? { ...file, name: listed.name, description: listed.description, status: listed.status } : file,
+    );
   }
 
   function saveProject() {
     const draft = buildFile('in-progress');
     const unchanged = project.value !== null && projectBody(draft) === projectBody(project.value);
     const file = { ...draft, status: unchanged ? project.value.status : 'in-progress' };
-    project.value = file;
-    writeReportProject(localStorage, orgId.value, file);
-    downloadProject(file);
-  }
-
-  function downloadProject(file: ReportProjectFile) {
-    const blob = new Blob([serializeReportProject(file)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = reportProjectFilename(file.name);
-    link.click();
-    URL.revokeObjectURL(url);
+    if (reportProjects.save(file)) project.value = file;
   }
 
   function onExported() {
+    if (!project.value) return;
     const file = buildFile('exported');
     project.value = file;
-    writeReportProject(localStorage, orgId.value, file);
+    reportProjects.updateDetails(file.id, { status: 'exported', updatedAt: file.updatedAt });
   }
 </script>
 
@@ -214,13 +199,31 @@
       </button>
       <div>
         <label :for="openInputId" class="mb-1 block text-sm font-medium">Open a project file</label>
-        <input :id="openInputId" type="file" accept=".json,application/json" class="block text-sm" @change="onOpenFile" />
+        <input
+          :id="openInputId"
+          type="file"
+          accept=".json,application/json"
+          class="block text-sm"
+          @change="onOpenFile"
+        />
       </div>
     </div>
+    <p class="mt-2 max-w-3xl text-sm text-gray-500">
+      The file keeps the columns you kept. Not shown columns are not saved.
+    </p>
+    <p v-if="requestedProject" class="mt-2 max-w-3xl text-sm font-medium" role="status">
+      To reopen {{ requestedProject.name || 'this project' }}, choose its file in Open a project file. The case data is
+      only in that file.
+    </p>
 
     <ul v-if="unavailableRuns.length" class="mt-4 max-w-3xl space-y-2">
-      <li v-for="run in unavailableRuns" :key="`${run.LaboratoryId}:${run.RunId}`" class="text-alert-danger-dark text-sm">
-        {{ run.RunName }} is no longer shared. Its tree and distance matrix were not loaded.
+      <li
+        v-for="run in unavailableRuns"
+        :key="`${run.LaboratoryId}:${run.RunId}`"
+        class="text-alert-danger-dark text-sm"
+      >
+        {{ run.RunName }} {{ run.OrganizationId === orgId ? 'is no longer shared' : 'is from another organization' }}.
+        Its tree and distance matrix were not loaded.
       </li>
     </ul>
 
@@ -234,7 +237,12 @@
         sharedReady = true;
       "
     />
-    <EGCaseLineList :saved="openedLineList" @change="lineList = $event" @source="source = $event" />
+    <EGCaseLineList
+      :saved="openedLineList"
+      :restore-token="lineListRestoreToken"
+      @change="lineList = $event"
+      @source="source = $event"
+    />
     <EGCaseMatches
       :runs="selectedRuns"
       :line-list="lineList"

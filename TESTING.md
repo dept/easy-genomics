@@ -796,9 +796,9 @@ run whose tree is a Newick file inside that run's folder.
 ## Match lab sample IDs to cases (EGV-453)
 
 Check matches runs in the browser. A sample ID from the selected run's tree (or its distance matrix, when the tree has
-no tips) links to a case when it equals that case ID, or otherwise when it equals that case's Lab sample ID. Rows
-that share a Case ID are one case. A blank Case ID is skipped, and matching waits until a Case ID column is chosen.
-Two different Case IDs leave the isolate unmatched. Undo drops that one link. The line list is not uploaded.
+no tips) links to a case when it equals that case ID, or otherwise when it equals that case's Lab sample ID. Rows that
+share a Case ID are one case. A blank Case ID is skipped, and matching waits until a Case ID column is chosen. Two
+different Case IDs leave the isolate unmatched. Undo drops that one link. The line list is not uploaded.
 
 Unit coverage: `case-match.test.ts`. No Playwright case.
 
@@ -807,11 +807,11 @@ Unit coverage: `case-match.test.ts`. No Playwright case.
 Not yet run. Reports is on, the signed-in person is an active epidemiologist, and a shared run has a Newick tree whose
 tip names are sample IDs.
 
-- [ ] **Same ID** — Map a Case ID column. An isolate whose sample ID equals one case ID appears under Matched, linked
-      by Same ID.
-- [ ] **Lab sample ID** — A sample ID that is not a case ID, and equals one case's Lab sample ID, is matched and the
-      row names that column. A county, age, or date is not used. A value that only contains the ID is not matched.
-      `S1` does not match `s1`.
+- [ ] **Same ID** — Map a Case ID column. An isolate whose sample ID equals one case ID appears under Matched, linked by
+      Same ID.
+- [ ] **Lab sample ID** — A sample ID that is not a case ID, and equals one case's Lab sample ID, is matched and the row
+      names that column. A county, age, or date is not used. A value that only contains the ID is not matched. `S1` does
+      not match `s1`.
 - [ ] **Same case twice** — Two rows with the same Case ID are one case, so the isolate is matched.
 - [ ] **Ambiguous** — A Lab sample ID that equals two different Case IDs is listed under Unmatched, with no case, and
       says more than one case.
@@ -824,24 +824,24 @@ tip names are sample IDs.
 
 Side by side shows one selected run at a time. Tabs switch between that run’s tree and its distance matrix. A missing
 file disables its tab and says why. The table is the lab sample ID plus the kept case columns, lined up by the Check
-matches links. Unmatched rows keep the sample ID and blank case cells. Show only these limits the table. Clear
-selection clears it. The tree tips or matrix lines for the selection are highlighted. The header counts matches and
-links back to Check matches. Case cells are not sent on a request.
+matches links. Unmatched rows keep the sample ID and blank case cells. Show only these limits the table. Clear selection
+clears it. The tree tips or matrix lines for the selection are highlighted. The header counts matches and links back to
+Check matches. Case cells are not sent on a request.
 
 Unit coverage: `side-by-side.test.ts` and the existing Newick leaf test. No Playwright case.
 
 ### Manual steps
 
-Not yet run. Reports is on, the signed-in person is an active epidemiologist, and at least two shared runs are
-selected. One has a Newick tree and a distance matrix. One is missing a tree.
+Not yet run. Reports is on, the signed-in person is an active epidemiologist, and at least two shared runs are selected.
+One has a Newick tree and a distance matrix. One is missing a tree.
 
-- [ ] **One run** — The tree tab draws that run’s tips beside the kept case columns. A second selected run is not on
-      the same tree. Switching runs changes the tree.
+- [ ] **One run** — The tree tab draws that run’s tips beside the kept case columns. A second selected run is not on the
+      same tree. Switching runs changes the tree.
 - [ ] **Missing file** — The missing tree’s tab is disabled and says no tree was found. The distance matrix tab still
       opens.
 - [ ] **Unmatched** — A sample ID with no link shows blank case cells.
-- [ ] **Selection** — Selecting rows enables Show only these and Clear selection. Show only these hides the other
-      table rows. The same sample IDs are highlighted on the tree or matrix. Clear selection restores the full table.
+- [ ] **Selection** — Selecting rows enables Show only these and Clear selection. Show only these hides the other table
+      rows. The same sample IDs are highlighted on the tree or matrix. Clear selection restores the full table.
 - [ ] **Check matches** — The header count matches the table, and Check matches scrolls back to that section.
 - [ ] **No case upload** — While this section is open, requests contain the run ids only, not a case cell.
 
@@ -849,54 +849,67 @@ selected. One has a Newick tree and a distance matrix. One is missing a tree.
 
 ## De-identified PDF export (EGV-455)
 
-Export PDF downloads one file to this computer. It is the side-by-side view on screen: the tree or distance matrix,
-the rows currently shown, and the matched and unmatched counts. Name, date of birth, phone, and address columns are
-left out, including patient_name, dob, and the same words with spaces or underscores. The last page names the run,
-how the IDs were matched, when the line list was loaded, and that the case data was not stored. The file is not
-uploaded.
+Export PDF downloads one file to this computer. It is the side-by-side view on screen: the tree or distance matrix, the
+rows currently shown, and the matched and unmatched counts. Name, date of birth, phone, and address columns are left
+out, including patient_name, dob, and the same words with spaces or underscores. The last page names the run, how the
+IDs were matched, when the line list was loaded, and that the case data was not stored. The file is not uploaded.
 
 Unit coverage: `report-pdf.test.ts`. No Playwright case.
 
 ### Manual steps
 
-Not yet run. Reports is on, the signed-in person is an active epidemiologist, a shared run with a tree is selected,
-and the line list has a Case ID column plus columns named patient_name, dob, phone, and address.
+Not yet run. Reports is on, the signed-in person is an active epidemiologist, a shared run with a tree is selected, and
+the line list has a Case ID column plus columns named patient_name, dob, phone, and address.
 
 - [ ] **Download** — Export PDF saves one PDF. The browser does not send that file to Easy Genomics.
-- [ ] **On screen** — The PDF shows the tree or matrix tab that is open, the matched and unmatched counts, and only
-      the table rows on screen. Show only these limits those rows.
+- [ ] **On screen** — The PDF shows the tree or matrix tab that is open, the matched and unmatched counts, and only the
+      table rows on screen. Show only these limits those rows.
 - [ ] **Omitted columns** — patient_name, dob, phone, and address are not in the table. The methods page says those
       fields are omitted.
-- [ ] **Methods** — The last page names the run, Same ID or the Lab sample ID column, when the line list was loaded,
-      and that case data was not stored in Easy Genomics.
+- [ ] **Methods** — The last page names the run, Same ID or the Lab sample ID column, when the line list was loaded, and
+      that case data was not stored in Easy Genomics.
 
 ---
 
 ## Save a project file and reopen it (EGV-456)
 
-Save project downloads one file and keeps a list in this browser. The file has the line-list rows, the column mapping,
-the undone matches, the selected run ids, the active run, and the selected rows. It does not include the tree or
-matrix text. Open, from Reports home or from inside the report, restores that view. A run that is no longer shared is
-named and its tree and matrix are not requested. Export PDF marks the saved project Exported. The list survives
-signing out. Clearing site data removes the list; the downloaded file still opens. Nothing in the file is sent to
-Easy Genomics.
+Save project downloads one file, then lists the project in this browser. The file has the kept line-list columns and
+their rows, the column mapping, the undone matches, the selected run ids, the active run, and the selected rows. Columns
+marked Not shown are left out. It does not include the tree or matrix text. The browser list keeps only the name,
+description, status, last edited time, and run ids, per signed-in person and organization; no case rows are stored. Open
+from the list asks for the project file. Opening a file restores the report in memory and does not add it to the list. A
+run that is no longer shared, or that belongs to another organization, is named and its tree and matrix are not
+requested. Export PDF marks a listed project Exported and lists nothing when the project was never saved. Nothing in the
+file is sent to Easy Genomics.
 
 Unit coverage: `report-project.test.ts`. No Playwright case.
 
 ### Manual steps
 
-Not yet run. Reports is on, the signed-in person is an active epidemiologist, and one shared run is selected with a
-case line list.
+Not yet run. Reports is on, the signed-in person is an active epidemiologist, and one shared run is selected with a case
+line list that has at least one Not shown column.
 
-- [ ] **Save** — Save project downloads one JSON file. The Reports home lists the name, description, In progress, and
-      the last edited time. Editing the description on the home list changes that time.
-- [ ] **Reopen** — Open from the home list, and Open a project file from inside the report, returns to side by side
-      with the same runs, line list, undone match, active run, and selected rows. The tree is loaded again from the
-      shared run.
-- [ ] **Unavailable** — After a lab stops sharing that run, Open still shows the report. The run says it is no longer
-      shared, and the browser does not request its tree or matrix.
-- [ ] **Exported** — Export PDF changes the home list status to Exported. Saving again without a change keeps
-      Exported. Changing the line list, the runs, a match, the active run, or the selected rows, then saving, sets
-      In progress.
-- [ ] **Sign out** — Sign out and sign back in. The home list is still there. Clearing the site data for this browser
-      removes the list, and the downloaded file still opens.
+- [ ] **Save** — Save project downloads one JSON file. The file has no Not shown column. The Reports home lists the
+      name, description, In progress, the run count, and the last edited time. Editing the description on the home list
+      changes that time.
+- [ ] **Browser storage** — In devtools, `localStorage` has `easy-genomics.report-projects.<user id>` with only names,
+      dates, status, and run ids. No line-list value appears, and the old `easy-genomics.report-projects` key is not
+      written.
+- [ ] **Reopen** — Open from the home list asks for the project file. Choosing it returns to side by side with the same
+      runs, kept columns, undone match, active run, selected rows, and the name and description from the list. Choosing
+      another project's file opens that file and warns that it is not the chosen project. Open a project file inside the
+      report does the same without the list.
+- [ ] **No line list** — With a line list loaded, open a project saved without one. The line list is cleared.
+- [ ] **Unavailable** — After a lab stops sharing that run, opening the file still shows the report. The run says it is
+      no longer shared, and the browser does not request its tree or matrix. A file from another organization says its
+      runs are from another organization. When the shared runs fail to load, no run is called no longer shared.
+- [ ] **Exported** — Export PDF on a saved project changes the home list status to Exported. Export PDF before any save
+      adds nothing to the list. Saving again without a change keeps Exported. Changing the line list, the runs, a match,
+      the active run, or the selected rows, then saving, sets In progress.
+- [ ] **Run unticked** — With two runs and rows selected on the shown run, untick that run. The other run shows with no
+      selection, Show only off, and the Tree tab.
+- [ ] **Delete** — Delete on the home list removes the project from the list. The downloaded file still opens.
+- [ ] **Storage refused** — With site storage blocked or full, Save project still downloads the file and shows an error
+      that the list could not be updated.
+- [ ] **Other person** — Sign out and sign in as another epidemiologist of the same organization in this browser. The
+      home list is empty. Signing back in as the first person shows their list.
