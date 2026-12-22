@@ -12,6 +12,7 @@ import { toByteArray } from 'base64-js';
 import { JwtPayload } from 'jsonwebtoken';
 import { CognitoIdpService } from '@BE/services/cognito-idp-service';
 import { UserService } from '@BE/services/easy-genomics/user-service';
+import { logApiGatewayEventWithoutSecrets } from '@BE/utils/api-gateway-log-utils';
 import { verifyJwt } from '@BE/utils/jwt-utils';
 
 const cryptoClient = buildClient(CommitmentPolicy.FORBID_ENCRYPT_ALLOW_DECRYPT);
@@ -23,7 +24,7 @@ const cognitoIdpService = new CognitoIdpService({ userPoolId: process.env.COGNIT
 const userService = new UserService();
 
 export const handler: Handler = async (event: APIGatewayProxyEvent): Promise<APIGatewayProxyResult> => {
-  console.log('EVENT: \n' + JSON.stringify(event, null, 2));
+  logApiGatewayEventWithoutSecrets(event);
   try {
     // Post Request Body
     const request: ConfirmUserForgotPasswordRequest = event.isBase64Encoded

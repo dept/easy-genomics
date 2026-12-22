@@ -20,6 +20,7 @@ import { CognitoIdpService } from '@BE/services/cognito-idp-service';
 import { OrganizationUserService } from '@BE/services/easy-genomics/organization-user-service';
 import { PlatformUserService } from '@BE/services/easy-genomics/platform-user-service';
 import { UserService } from '@BE/services/easy-genomics/user-service';
+import { logApiGatewayEventWithoutSecrets } from '@BE/utils/api-gateway-log-utils';
 import { verifyJwt } from '@BE/utils/jwt-utils';
 
 const cryptoClient = buildClient(CommitmentPolicy.FORBID_ENCRYPT_ALLOW_DECRYPT);
@@ -33,7 +34,7 @@ const platformUserService = new PlatformUserService();
 const userService = new UserService();
 
 export const handler: Handler = async (event: APIGatewayProxyEvent): Promise<APIGatewayProxyResult> => {
-  console.log('EVENT: \n' + JSON.stringify(event, null, 2));
+  logApiGatewayEventWithoutSecrets(event);
   try {
     // Post Request Body
     const request: ConfirmUserInvitationRequest = event.isBase64Encoded
