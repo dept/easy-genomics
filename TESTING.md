@@ -717,3 +717,43 @@ tab.
 
 Found during this run, not changed here: clicking the preset that is already highlighted after typing a custom pattern
 does nothing, because presets apply only when the selection changes. Choosing a different preset works.
+
+---
+
+## Account confirmations — request log hides the password and link token (EGV-469)
+
+Accepting an invitation (`confirm-user-invitation-request`) and resetting a password
+(`confirm-user-forgot-password-request`) log the request through `logApiGatewayEventWithoutSecrets`, the helper
+`create-laboratory` and `update-laboratory` already use. The helper replaces these with `[REDACTED]`:
+
+- body fields ending in `Token`, `ApiKey` or `Password`: the link `Token`, the new `Password`, and the lab access tokens
+  and API keys it already hid;
+- the `Authorization` header, in any case, in both `headers` and `multiValueHeaders`.
+
+Other fields, such as `FirstName` and `LastName`, are logged as before, and the handlers still read the original
+request.
+
+### Automated checks
+
+| Check                                | Result                                      |
+| ------------------------------------ | ------------------------------------------- |
+| `pnpm lint` (back-end)               | Passes                                      |
+| `pnpm test` (back-end)               | 1955 tests pass, including 10 new log tests |
+| `openapi-guard.test.ts` (shared-lib) | Passes                                      |
+
+### Manual steps
+
+Run on 22 Dec 2026 against the branch's local back-end (`dev-demo` stack). The requests used made-up values, so the link
+token was rejected before any AWS call and nothing was written.
+
+- [x] **Password reset** — `POST /easy-genomics/user/confirm-user-forgot-password-request` with a made-up `Token` and
+      `Password` returns 400. The server log's `EVENT:` line shows `"Token":"[REDACTED]"` and `"Password":"[REDACTED]"`,
+      and neither value appears anywhere in the log.
+- [x] **Invitation** — `POST /easy-genomics/user/confirm-user-invitation-request` with the same fields plus `FirstName`
+      and `LastName` returns 400. The `EVENT:` line hides `Token` and `Password` and keeps both names.
+- [x] **Authorization header** — both requests again with `Authorization: Bearer <made-up value>`. The log shows
+      `"authorization": "[REDACTED]"`, and the value appears nowhere in it.
+- [ ] **Full invitation acceptance or password reset** — not run. On `dev-demo`, either one would change a shared test
+      user's password or need a real inbox. The forgot-password handler test covers the reset path. After deploy, reset
+      a test user's password and check the `confirm-user-forgot-password-request` Lambda's CloudWatch log for
+      `[REDACTED]`.
