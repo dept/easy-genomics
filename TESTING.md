@@ -717,3 +717,49 @@ tab.
 
 Found during this run, not changed here: clicking the preset that is already highlighted after typing a custom pattern
 does nothing, because presets apply only when the selection changes. Choosing a different preset works.
+
+---
+
+## Folder downloads — archive location comes from the job ID (EGV-465)
+
+Every folder download stores its zip at `{org}/{lab}/.downloads/archives/{jobId}.zip`. The status endpoint
+(`request-folder-download-job-status`) and the cleanup that runs on each new folder download request
+(`request-folder-download-job`) now build that key from the job ID: the request's `JobId` in the first, the status
+file's name in the second. They no longer use the `ArchiveS3Key` stored inside the status file. The cleanup skips any
+file in `.downloads/jobs/` that isn't named `{uuid}.json`. Both handlers share the key builders in
+`utils/folder-download-utils.ts`.
+
+### Automated checks
+
+| Check                                | Result                                                                      |
+| ------------------------------------ | --------------------------------------------------------------------------- |
+| `pnpm lint` (back-end)               | Passes                                                                      |
+| `pnpm test` (back-end)               | 1953 tests pass, including 3 util tests, 2 status tests and 3 cleanup tests |
+| `openapi-guard.test.ts` (shared-lib) | Passes                                                                      |
+
+### Manual steps
+
+Run on 21 Dec 2026 against the branch's local back-end and front-end (`dev-demo` stack), with the deployed folder
+download worker. The steps wrote a placeholder object in Influenza Genomics' folder and test status files in Test
+Laboratory's `.downloads/jobs/`. All of them were removed afterwards.
+
+As the lab-technician test user, who is a technician in Test Laboratory only, with status files written straight to S3
+whose `ArchiveS3Key` names the placeholder:
+
+- [x] **Completed job** — the status endpoint returns 200 with a `DownloadUrl` for `…/.downloads/archives/{jobId}.zip`,
+      not the placeholder. The link returns 404, because that job has no archive.
+- [x] **Expired job** — returns 400 "Download has expired" (EG-102). The status file is removed and the placeholder
+      stays.
+
+As the lab-manager test user:
+
+- [x] **Download run folder** — run test-notifications15, **All files**, **Download run folder · 40.04 MB**. The job
+      goes from PENDING to PROCESSING to COMPLETED, and the link is for `…/.downloads/archives/{jobId}.zip`. The zip
+      downloads (200) with all 65 files.
+- [x] **Cleanup on a new request** — the same request removed an expired test status file that named the placeholder,
+      and the placeholder stayed. It also removed three expired downloads from October, status files and archives, and
+      left a status file that had not expired.
+
+Found during this run, not changed here: the local back-end needs `SQS_FOLDER_DOWNLOAD_QUEUE_URL`, which is blank in
+`.env.local.example`. Without it, the download request fails with EG-100, after it has already written the job's status
+file.

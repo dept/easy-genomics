@@ -392,4 +392,79 @@ describe('request-folder-download-job Lambda', () => {
     expect(result.statusCode).toBe(403);
     expect(mockPublish).not.toHaveBeenCalled();
   });
+
+  describe('expired download cleanup', () => {
+    const staleJobId = '0f3b6c1e-2a4d-4e5f-9a7b-8c9d0e1f2a3b';
+    const staleStatusKey = `test-org-id/test-lab-id/.downloads/jobs/${staleJobId}.json`;
+    const otherObjectKey = 'test-org-id/other-lab-id/results/sample01.fastq.gz';
+
+    const runWithStatusFiles = async (statusFiles: Record<string, object>) => {
+      mockValidateOrgAdmin.mockReturnValue(true);
+      mockQueryByLaboratoryId.mockResolvedValue(mockLaboratory);
+      mockPutObject.mockResolvedValue({});
+      mockPublish.mockResolvedValue({});
+      mockDeleteObject.mockResolvedValue({});
+      mockListBucketObjectsV2.mockImplementation(({ Prefix }: { Prefix: string }) =>
+        Promise.resolve(
+          Prefix.includes('.downloads/jobs/')
+            ? { Contents: Object.keys(statusFiles).map((Key) => ({ Key })), IsTruncated: false }
+            : { Contents: [{ Key: 'test-org-id/test-lab-id/results/a.txt', Size: 100 }], IsTruncated: false },
+        ),
+      );
+      mockGetObject.mockImplementation(({ Key }: { Key: string }) =>
+        Promise.resolve({ Body: { transformToString: async () => JSON.stringify(statusFiles[Key]) } }),
+      );
+
+      return handler(
+        createMockEvent({
+          LaboratoryId: 'test-lab-id',
+          S3Bucket: 'test-bucket',
+          S3Prefix: 'test-org-id/test-lab-id/results/',
+        }),
+        createMockContext(),
+        () => {},
+      );
+    };
+
+    it('removes the archive named after an expired status file, not the location written in it', async () => {
+      const result = await runWithStatusFiles({
+        [staleStatusKey]: {
+          JobId: staleJobId,
+          ArchiveS3Key: otherObjectKey,
+          ExpiresAt: new Date(Date.now() - 60 * 60 * 1000).toISOString(),
+        },
+      });
+
+      expect(result.statusCode).toBe(200);
+      expect(mockDeleteObject.mock.calls.map(([params]) => params)).toEqual([
+        { Bucket: 'test-bucket', Key: `test-org-id/test-lab-id/.downloads/archives/${staleJobId}.zip` },
+        { Bucket: 'test-bucket', Key: staleStatusKey },
+      ]);
+    });
+
+    it('leaves a status file that has not expired yet', async () => {
+      const result = await runWithStatusFiles({
+        [staleStatusKey]: {
+          JobId: staleJobId,
+          ArchiveS3Key: `test-org-id/test-lab-id/.downloads/archives/${staleJobId}.zip`,
+          ExpiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+        },
+      });
+
+      expect(result.statusCode).toBe(200);
+      expect(mockDeleteObject).not.toHaveBeenCalled();
+    });
+
+    it('leaves files in the jobs folder whose name is not a job ID', async () => {
+      const result = await runWithStatusFiles({
+        'test-org-id/test-lab-id/.downloads/jobs/notes.json': {
+          ArchiveS3Key: otherObjectKey,
+          ExpiresAt: new Date(Date.now() - 60 * 60 * 1000).toISOString(),
+        },
+      });
+
+      expect(result.statusCode).toBe(200);
+      expect(mockDeleteObject).not.toHaveBeenCalled();
+    });
+  });
 });

@@ -20,6 +20,7 @@ describe('request-folder-download-job-status Lambda', () => {
   let mockQueryByLaboratoryId: jest.Mock;
   let mockGetObject: jest.Mock;
   let mockGetPreSignedDownloadUrl: jest.Mock;
+  let mockDeleteObject: jest.Mock;
 
   const mockLaboratory = {
     OrganizationId: 'test-org-id',
@@ -28,6 +29,9 @@ describe('request-folder-download-job-status Lambda', () => {
   };
 
   const jobId = '61c86013-74f2-4d30-916a-70b03a97ba14';
+  const jobArchiveKey = `test-org-id/test-lab-id/.downloads/archives/${jobId}.zip`;
+  const jobStatusKey = `test-org-id/test-lab-id/.downloads/jobs/${jobId}.json`;
+  const otherObjectKey = 'test-org-id/other-lab-id/results/sample01.fastq.gz';
 
   const createMockEvent = (body: any): APIGatewayProxyWithCognitoAuthorizerEvent => ({
     body: JSON.stringify(body),
@@ -87,8 +91,10 @@ describe('request-folder-download-job-status Lambda', () => {
     const mockS3ServiceInstance = S3Service as jest.MockedClass<typeof S3Service>;
     mockGetObject = jest.fn();
     mockGetPreSignedDownloadUrl = jest.fn();
+    mockDeleteObject = jest.fn().mockResolvedValue({});
     mockS3ServiceInstance.prototype.getObject = mockGetObject;
     mockS3ServiceInstance.prototype.getPreSignedDownloadUrl = mockGetPreSignedDownloadUrl;
+    mockS3ServiceInstance.prototype.deleteObject = mockDeleteObject;
   });
 
   it('returns completed status with signed URL', async () => {
@@ -103,7 +109,7 @@ describe('request-folder-download-job-status Lambda', () => {
             LaboratoryId: 'test-lab-id',
             Status: 'COMPLETED',
             RequestedPrefix: 'test-org-id/test-lab-id/results/',
-            ArchiveS3Key: 'test-org-id/test-lab-id/.downloads/archives/zip.zip',
+            ArchiveS3Key: jobArchiveKey,
             CreatedAt: new Date().toISOString(),
           }),
       },
@@ -126,10 +132,81 @@ describe('request-folder-download-job-status Lambda', () => {
     expect(mockGetPreSignedDownloadUrl).toHaveBeenCalledWith(
       expect.objectContaining({
         Bucket: 'test-bucket',
-        Key: 'test-org-id/test-lab-id/.downloads/archives/zip.zip',
+        Key: jobArchiveKey,
         ResponseContentDisposition: 'attachment; filename="results.zip"',
       }),
     );
+  });
+
+  it('signs the job archive, not the location written in the status file', async () => {
+    mockValidateOrgAdmin.mockReturnValue(true);
+    mockQueryByLaboratoryId.mockResolvedValue(mockLaboratory);
+    mockGetObject.mockResolvedValue({
+      Body: {
+        transformToString: async () =>
+          JSON.stringify({
+            JobId: jobId,
+            LaboratoryId: 'test-lab-id',
+            Status: 'COMPLETED',
+            RequestedPrefix: 'test-org-id/test-lab-id/results/',
+            ArchiveS3Key: otherObjectKey,
+            CreatedAt: new Date().toISOString(),
+            ExpiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+          }),
+      },
+    });
+    mockGetPreSignedDownloadUrl.mockResolvedValue('https://signed-url.example.com/folder.zip');
+
+    const result = await handler(
+      createMockEvent({
+        LaboratoryId: 'test-lab-id',
+        JobId: jobId,
+      }),
+      createMockContext(),
+      () => {},
+    );
+
+    expect(result.statusCode).toBe(200);
+    expect(mockGetPreSignedDownloadUrl).toHaveBeenCalledTimes(1);
+    expect(mockGetPreSignedDownloadUrl).toHaveBeenCalledWith(
+      expect.objectContaining({ Bucket: 'test-bucket', Key: jobArchiveKey }),
+    );
+  });
+
+  it('removes only the job archive and status file once the download has expired', async () => {
+    mockValidateOrgAdmin.mockReturnValue(true);
+    mockQueryByLaboratoryId.mockResolvedValue(mockLaboratory);
+    mockGetObject.mockResolvedValue({
+      Body: {
+        transformToString: async () =>
+          JSON.stringify({
+            JobId: jobId,
+            LaboratoryId: 'test-lab-id',
+            Status: 'COMPLETED',
+            RequestedPrefix: 'test-org-id/test-lab-id/results/',
+            ArchiveS3Key: otherObjectKey,
+            CreatedAt: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
+            ExpiresAt: new Date(Date.now() - 60 * 60 * 1000).toISOString(),
+          }),
+      },
+    });
+
+    const result = await handler(
+      createMockEvent({
+        LaboratoryId: 'test-lab-id',
+        JobId: jobId,
+      }),
+      createMockContext(),
+      () => {},
+    );
+
+    expect(result.statusCode).toBe(400);
+    expect(JSON.parse(result.body).Error).toContain('Download has expired');
+    expect(mockDeleteObject.mock.calls.map(([params]) => params)).toEqual([
+      { Bucket: 'test-bucket', Key: jobArchiveKey },
+      { Bucket: 'test-bucket', Key: jobStatusKey },
+    ]);
+    expect(mockGetPreSignedDownloadUrl).not.toHaveBeenCalled();
   });
 
   it('returns 403 for unauthorized requests', async () => {
