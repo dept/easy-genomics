@@ -18,8 +18,12 @@ import {
   validateOrganizationAdminAccess,
   validateSystemAdminAccess,
 } from '@BE/utils/auth-utils';
-import { assertLaboratoryHasS3BucketAccess } from '@BE/utils/laboratory-s3-access-utils';
-import { parseS3Uri } from '@BE/utils/s3-uri-utils';
+import {
+  assertLaboratoryHasS3BucketAccess,
+  findAllowedPrefix,
+  hasWholeBucketGrant,
+} from '@BE/utils/laboratory-s3-access-utils';
+import { isInsideLaboratoryReadablePrefix, parseS3Uri } from '@BE/utils/s3-uri-utils';
 
 const laboratoryService = new LaboratoryService();
 const laboratoryRunService = new LaboratoryRunService();
@@ -122,6 +126,18 @@ export const handler: Handler = async (
       const isWithinOutput = normalizedPrefix.startsWith(normalizedOutputPrefix);
       const isImmediateParent = outputParentPrefix ? normalizedPrefix === outputParentPrefix : false;
       if (!isWithinOutput && !isImmediateParent) {
+        throw new UnauthorizedAccessError();
+      }
+
+      // `outdir` is a user-editable workflow parameter, so the listed prefix must also be one the laboratory can read
+      const accessRows = await assertLaboratoryHasS3BucketAccess(laboratory, s3Bucket, s3AccessService);
+      const isReadable = isInsideLaboratoryReadablePrefix(
+        normalizedPrefix,
+        laboratory,
+        findAllowedPrefix(accessRows, s3Bucket),
+        hasWholeBucketGrant(accessRows, s3Bucket),
+      );
+      if (!isReadable) {
         throw new UnauthorizedAccessError();
       }
     } else {

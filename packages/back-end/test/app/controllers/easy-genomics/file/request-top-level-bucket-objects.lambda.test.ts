@@ -7,7 +7,8 @@ jest.mock('../../../../../src/app/services/easy-genomics/laboratory-run-service'
 jest.mock('../../../../../src/app/services/s3-service');
 jest.mock('../../../../../src/app/utils/auth-utils');
 jest.mock('../../../../../src/app/utils/laboratory-s3-access-utils', () => ({
-  assertLaboratoryHasS3BucketAccess: jest.fn().mockResolvedValue(undefined),
+  ...jest.requireActual('../../../../../src/app/utils/laboratory-s3-access-utils'),
+  assertLaboratoryHasS3BucketAccess: jest.fn(),
 }));
 
 import { LaboratoryRunService } from '../../../../../src/app/services/easy-genomics/laboratory-run-service';
@@ -34,6 +35,12 @@ describe('request-top-level-bucket-objects Lambda', () => {
     LaboratoryId: 'test-lab-id',
     S3Bucket: 'test-bucket',
   };
+
+  // Custom run output folders below live in the laboratory's allowed folder for each bucket
+  const accessRowsWithAllowedFolder = [
+    { LaboratoryId: 'test-lab-id', BucketName: 'test-bucket', AllowedPrefix: 'custom/' },
+    { LaboratoryId: 'test-lab-id', BucketName: 'another-bucket', AllowedPrefix: 'custom/' },
+  ];
 
   const mockRun = {
     LaboratoryId: 'test-lab-id',
@@ -105,6 +112,8 @@ describe('request-top-level-bucket-objects Lambda', () => {
     const mockS3ServiceInstance = S3Service as jest.MockedClass<typeof S3Service>;
     mockListBucketObjectsV2 = jest.fn();
     mockS3ServiceInstance.prototype.listBucketObjectsV2 = mockListBucketObjectsV2;
+
+    mockAssertBucketAccess.mockResolvedValue(accessRowsWithAllowedFolder);
   });
 
   it('allows listing when RunId is provided and requested prefix is under OutputS3Url (custom output dir)', async () => {
@@ -251,6 +260,11 @@ describe('request-top-level-bucket-objects Lambda', () => {
         Delimiter: '/',
       }),
     );
+    expect(mockAssertBucketAccess).toHaveBeenCalledWith(
+      expect.objectContaining({ LaboratoryId: 'test-lab-id' }),
+      'another-bucket',
+      expect.anything(),
+    );
   });
 
   it('allows listing for legacy runs with only InputS3Url when OutputS3Url is missing', async () => {
@@ -357,5 +371,72 @@ describe('request-top-level-bucket-objects Lambda', () => {
     expect(body.ErrorCode).toBe('EG-333');
     expect(body.Error).toContain('S3 bucket access denied');
     expect(mockListBucketObjectsV2).not.toHaveBeenCalled();
+  });
+
+  describe('run location and the laboratory S3 access', () => {
+    const listRun = async (run: object, body: object = {}) => {
+      mockValidateOrgAdmin.mockReturnValue(true);
+      mockQueryByLaboratoryId.mockResolvedValue(mockLaboratory);
+      mockGetLaboratoryRun.mockResolvedValue({ LaboratoryId: 'test-lab-id', RunId: 'run-123', ...run });
+      mockListBucketObjectsV2.mockResolvedValue({ Contents: [], CommonPrefixes: [], IsTruncated: false });
+
+      return handler(
+        createMockEvent({ LaboratoryId: 'test-lab-id', RunId: 'run-123', ...body }),
+        createMockContext(),
+        () => {},
+      );
+    };
+
+    it("denies a run stored in another organization's folder", async () => {
+      const result = await listRun({
+        OutputS3Url: 's3://test-bucket/other-org-id/other-lab-id/aws-healthomics/run-456/results/',
+      });
+
+      expect(result.statusCode).toBe(403);
+      expect(mockListBucketObjectsV2).not.toHaveBeenCalled();
+    });
+
+    it('denies the parent of a run folder when the parent is outside the readable folders', async () => {
+      mockAssertBucketAccess.mockResolvedValue([
+        { LaboratoryId: 'test-lab-id', BucketName: 'test-bucket', AllowedPrefix: 'custom/output/' },
+      ]);
+
+      const result = await listRun(
+        { OutputS3Url: 's3://test-bucket/custom/output/' },
+        { S3Bucket: 'test-bucket', S3Prefix: 'custom/' },
+      );
+
+      expect(result.statusCode).toBe(403);
+      expect(mockListBucketObjectsV2).not.toHaveBeenCalled();
+    });
+
+    it('reports a run in a bucket the laboratory may not use as S3 bucket access denied', async () => {
+      mockAssertBucketAccess.mockRejectedValueOnce(new S3BucketAccessDeniedError());
+
+      const result = await listRun(
+        { OutputS3Url: 's3://another-bucket/custom/output/results/' },
+        { S3Bucket: 'another-bucket' },
+      );
+
+      expect(result.statusCode).toBe(403);
+      expect(JSON.parse(result.body).ErrorCode).toBe('EG-333');
+      expect(mockListBucketObjectsV2).not.toHaveBeenCalled();
+    });
+
+    it("lists a run stored in the laboratory's own folder without any allowed folder", async () => {
+      mockAssertBucketAccess.mockResolvedValue([]);
+
+      const result = await listRun({
+        OutputS3Url: 's3://test-bucket/test-org-id/test-lab-id/aws-healthomics/run-123/results/',
+      });
+
+      expect(result.statusCode).toBe(200);
+      expect(mockListBucketObjectsV2).toHaveBeenCalledWith(
+        expect.objectContaining({
+          Bucket: 'test-bucket',
+          Prefix: 'test-org-id/test-lab-id/aws-healthomics/run-123/results/',
+        }),
+      );
+    });
   });
 });
