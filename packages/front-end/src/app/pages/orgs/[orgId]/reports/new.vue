@@ -35,6 +35,11 @@
   const requestedProject = ref<{ id: string; name: string } | null>(null);
   const projectName = ref('Report');
   const applyingProject = ref(false);
+  const pageTitle = computed(() => {
+    if (project.value) return project.value.name;
+    if (requestedProject.value) return requestedProject.value.name || 'Open a project';
+    return 'New report';
+  });
   const review = ref<{
     reviewed: ReviewedIsolate[];
     resultsByRun: Record<string, SharedLaboratoryRunResults | null>;
@@ -177,7 +182,7 @@
 
 <template>
   <EGPageHeader
-    title="New report"
+    :title="pageTitle"
     description="Choose the shared runs and a case line list. The line list stays in this browser."
     :show-back="true"
     back-button-label="Shared by labs"

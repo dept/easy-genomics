@@ -899,6 +899,8 @@ line list that has at least one Not shown column.
       runs, kept columns, undone match, active run, selected rows, and the name and description from the list. Choosing
       another project's file opens that file and warns that it is not the chosen project. Open a project file inside the
       report does the same without the list.
+- [ ] **Title** — A new report is titled New report. Open from the home list shows the project's name while it waits for
+      the file, and the name from the file once it is chosen. Saving a new report shows its name.
 - [ ] **No line list** — With a line list loaded, open a project saved without one. The line list is cleared.
 - [ ] **Unavailable** — After a lab stops sharing that run, opening the file still shows the report. The run says it is
       no longer shared, and the browser does not request its tree or matrix. A file from another organization says its
