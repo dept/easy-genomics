@@ -123,7 +123,8 @@ const listOrganizationUsers = async (
   }
 
   if (!organizationId && userId) {
-    const currentUserId: string = event.requestContext.authorizer.claims['cognito:username'];
+    const claims = event.requestContext.authorizer.claims;
+    const currentUserId: string = claims.UserId || claims['cognito:username'];
     const isSystemAdmin = !!validateSystemAdminAccess(event);
     const isSelf = currentUserId === userId;
 
