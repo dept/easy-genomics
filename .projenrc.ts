@@ -260,6 +260,14 @@ root.addFields({
   },
 });
 
+// Override pull-request-lint workflow to use `pull_request` instead of `pull_request_target`
+// (GitHub blocks `pull_request_target` by default on public repositories)
+const prLintWorkflow = root.tryFindObjectFile('.github/workflows/pull-request-lint.yml');
+prLintWorkflow?.addOverride('on.pull_request', {
+  types: ['labeled', 'opened', 'synchronize', 'reopened', 'ready_for_review', 'edited'],
+});
+prLintWorkflow?.addDeletionOverride('on.pull_request_target');
+
 // Defines the Easy Genomics 'shared-lib' subproject
 const sharedLib = new typescript.TypeScriptProject({
   parent: root,
@@ -326,6 +334,7 @@ sharedLib.addScripts({
   ['lint']: "eslint 'src/**/*.{js,ts}' --fix",
 });
 sharedLib.addTask('generate:openapi', { exec: 'tsx src/app/openapi/generate-openapi.ts' });
+sharedLib.addTask('generate:healthomics-rates', { exec: 'tsx src/app/utils/generate-healthomics-rates.ts' });
 sharedLib.addTask('lint:openapi', { exec: 'redocly lint src/app/openapi/easy-genomics-api.yaml' });
 sharedLib.addTask('generate:api-types', {
   exec: 'openapi-typescript src/app/openapi/easy-genomics-api.yaml -o src/app/types/easy-genomics/generated.d.ts',
@@ -505,6 +514,8 @@ backEndApp.addScripts({
   ['backfill-workflow-run-history-and-usages']: 'tsx scripts/backfill-workflow-run-history-and-usages.ts',
   ['backfill-workflow-run-history-and-usages:dry-run']:
     'tsx scripts/backfill-workflow-run-history-and-usages.ts --dry-run',
+  ['backfill-usage-daily-totals']: 'tsx scripts/backfill-usage-daily-totals.ts',
+  ['backfill-usage-daily-totals:dry-run']: 'tsx scripts/backfill-usage-daily-totals.ts --dry-run',
   ['seed-workflow-tagging-test-runs']: 'tsx scripts/seed-workflow-tagging-test-runs.ts',
   ['seed-workflow-tagging-test-runs:dry-run']: 'tsx scripts/seed-workflow-tagging-test-runs.ts --dry-run',
   ['seed-dev-environment']: 'tsx scripts/seed-dev-environment.ts',
@@ -728,6 +739,34 @@ new GithubActionsCICDRelease(root, {
   e2e: false,
   manualDispatchOnly: true,
 });
+// Hotfix release pipeline — deploys unreviewed hotfix/* heads targeting main.
+// Do this before adding the OIDC trust, or a hotfix/* branch can assume AWS credentials:
+// (1) GitHub Environment `hotfix` with required reviewers (secrets stay unavailable
+//     until someone approves the deployment).
+// (2) IAM role GitHub_to_AWS_Hotfix_via_FederatedOIDC, trusted only for
+//     `repo:dept/easy-genomics:environment:hotfix`, scoped to the hotfix stacks.
+//     Do not add that subject to GitHub_to_AWS_via_FederatedOIDC.
+// (3) Environment secrets, values of their own (not copies of quality's):
+//     AWS_ACCOUNT_ID, AWS_REGION, AWS_HOSTED_ZONE_ID, AWS_CERTIFICATE_ARN,
+//     JWT_SECRET_KEY, SYSTEM_ADMIN_PASSWORD, ORG_ADMIN_PASSWORD,
+//     LAB_MANAGER_PASSWORD, LAB_TECHNICIAN_PASSWORD.
+//     Vars: ENV_NAME=hotfix, ENV_TYPE=pre-prod, APP_DOMAIN_NAME,
+//     SYSTEM_ADMIN_EMAIL, ORG_ADMIN_EMAIL, LAB_MANAGER_EMAIL, LAB_TECHNICIAN_EMAIL,
+//     ANALYTICS_ENABLED=false, ANALYTICS_ALLOW_DEV=false.
+// Deploys only when the head branch is in this repo, not a fork. Write access is
+// what that push requires. author_association MEMBER is not used: private org
+// members are reported as CONTRIBUTOR, so that check would skip every deploy.
+// Required reviewers are a setting on the GitHub Environment, not in this workflow.
+// Turn them on before the OIDC trust for this role can be used.
+new GithubActionsCICDRelease(root, {
+  environment: 'hotfix',
+  pnpmVersion: pnpmVersion,
+  onPullRequestHeadBranchPrefix: 'hotfix/',
+  onPullRequestBaseBranch: 'main',
+  requireSameRepository: true,
+  roleName: 'GitHub_to_AWS_Hotfix_via_FederatedOIDC',
+  e2e: false,
+});
 new GithubActionsApiDiffCheck(root, { pnpmVersion });
 new GithubDependabot(root, { targetBranch: 'development' });
 new ApacheLicense(root, licenseOptions);
@@ -800,7 +839,7 @@ root.addFields({
       // Also forces any transitive js-yaml 3.x to resolve to the safe 4.x line
       // Capped at <5: js-yaml 5.x ESM build drops the default export, which breaks
       // openapi-typescript@6 (`import yaml from 'js-yaml'`) in shared-lib generate:api-types
-      'js-yaml': '>=4.3.2 <5.0.0',
+      'js-yaml': '>=4.3.3 <5.0.0',
 
       // --- PR3: CRITICAL severity ---
       // CVE-2024-55565: newline injection in quoted shell args (RCE in shell pipelines)

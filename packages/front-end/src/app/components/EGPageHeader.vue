@@ -16,8 +16,6 @@
       title: string;
       titleId?: string;
       description?: string;
-      /** Extra classes for the description line (e.g. max-width so it wraps earlier). */
-      descriptionClass?: string;
       showBack: boolean;
       backButtonLabel?: string;
       backAction?: () => void;
@@ -35,7 +33,6 @@
       isLoading: false,
       backAction: () => {},
       description: '',
-      descriptionClass: '',
     },
   );
 
@@ -62,29 +59,70 @@
   function isClickableCrumb(crumb: NormalizedBreadcrumb, index: number): boolean {
     return Boolean(crumb.to) && !isCurrentCrumb(index);
   }
+
+  const route = useRoute();
+  const userStore = useUserStore();
+  const hasBackOrBreadcrumbs = computed(
+    () => props.showBack || props.showOrgBreadcrumb || props.showLabBreadcrumb || breadcrumbs.value.length > 0,
+  );
+  const hasTopChrome = computed(() => hasBackOrBreadcrumbs.value || userStore.isSuperuser);
+  const orgsStore = useOrgsStore();
+  const labsStore = useLabsStore();
+
+  function routeParam(name: string): string | null {
+    const value = route.params[name];
+    return typeof value === 'string' && value.length > 0 ? value : null;
+  }
+
+  // System admins and Organization settings name the org in the URL; everyone else is in their working org.
+  const breadcrumbOrgName = computed<string>(() => {
+    const orgId = routeParam('orgId') ?? (userStore.isSuperuser ? null : userStore.currentOrgId);
+    return orgId ? (orgsStore.orgs[orgId]?.Name ?? '') : '';
+  });
+
+  const breadcrumbLabName = computed<string>(() => {
+    const labId = routeParam('labId');
+    return labId ? (labsStore.labs[labId]?.Name ?? '') : '';
+  });
+
+  onBeforeMount(async () => {
+    // Signing in straight to a deep lab URL can leave the lab out of the store.
+    const labId = routeParam('labId');
+    if (props.showLabBreadcrumb && labId && !labsStore.labs[labId]) {
+      await labsStore.loadLab(labId);
+    }
+  });
 </script>
 
 <template>
   <div class="mb-6 flex flex-col justify-between">
-    <div class="min-h-[40px]">
-      <div class="mb-4 flex flex-row items-center gap-6">
+    <div v-if="hasTopChrome" class="min-h-[40px]">
+      <div v-if="hasBackOrBreadcrumbs" class="mb-4 flex flex-row items-center gap-3">
         <EGBack v-if="showBack" :label="backButtonLabel" :back-action="backAction" />
+        <span
+          v-if="showBack && (showOrgBreadcrumb || showLabBreadcrumb || breadcrumbs.length)"
+          aria-hidden="true"
+          class="text-muted"
+          >·</span
+        >
 
         <nav v-if="showOrgBreadcrumb || showLabBreadcrumb || breadcrumbs.length" aria-label="Breadcrumb">
           <ol class="font-schibsted text-body flex list-none flex-row flex-wrap items-center gap-4 p-0 text-sm">
             <li v-if="showOrgBreadcrumb">
-              <EGBreadcrumbOrgs />
+              <slot name="orgBreadcrumb">
+                <span>{{ breadcrumbOrgName }}</span>
+              </slot>
             </li>
 
             <template v-if="showLabBreadcrumb">
               <li aria-hidden="true">/</li>
               <li>
-                <EGBreadcrumbLabs />
+                <span>{{ breadcrumbLabName }}</span>
               </li>
             </template>
 
             <template v-for="(crumb, crumbIndex) in breadcrumbs" :key="crumbIndex">
-              <li aria-hidden="true">/</li>
+              <li v-if="crumbIndex > 0 || showOrgBreadcrumb || showLabBreadcrumb" aria-hidden="true">/</li>
               <li>
                 <NuxtLink
                   v-if="isClickableCrumb(crumb, crumbIndex) && crumb.to"
@@ -114,7 +152,7 @@
             <!-- Optional status/badge rendered inline with the title; renders nothing when unused. -->
             <slot name="titleSuffix" />
           </div>
-          <EGText v-if="description" tag="p" class="text-muted mt-4 rounded" :class="descriptionClass">
+          <EGText v-if="description" tag="p" class="text-muted mt-4 rounded">
             {{ description }}
           </EGText>
         </template>

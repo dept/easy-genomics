@@ -136,7 +136,7 @@
 
 <template>
   <EGPageHeader title="Organizations" :show-back="false">
-    <EGButton v-if="superuser" label="Create a new Organization" to="/orgs/create" />
+    <EGButton v-if="superuser" label="Create a new organization" to="/orgs/create" />
   </EGPageHeader>
 
   <EGTable

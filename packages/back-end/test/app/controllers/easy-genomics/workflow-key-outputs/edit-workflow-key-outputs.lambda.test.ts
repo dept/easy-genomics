@@ -63,7 +63,6 @@ describe('edit-workflow-key-outputs Lambda', () => {
       .mockResolvedValue({
         LaboratoryId: LAB_ID,
         WorkflowId: WORKFLOW_ID,
-        Delivery: { Enabled: false },
         CreatedAt: '2026-01-01T00:00:00.000Z',
         CreatedBy: 'original-user',
       });
@@ -71,7 +70,7 @@ describe('edit-workflow-key-outputs Lambda', () => {
     (WorkflowKeyOutputsService as jest.MockedClass<typeof WorkflowKeyOutputsService>).prototype.save = mockSave;
   });
 
-  it('keeps the delivery setting when key outputs are saved', async () => {
+  it('keeps the creator when key outputs are saved', async () => {
     const result = await handler(
       createMockEvent({
         LaboratoryId: LAB_ID,
@@ -84,7 +83,6 @@ describe('edit-workflow-key-outputs Lambda', () => {
     const body = JSON.parse(result.body);
 
     expect(result.statusCode).toEqual(200);
-    expect(body.Delivery).toEqual({ Enabled: false });
     expect(body.KeyOutputs[0].Pattern).toEqual('reports/summary.html');
     expect(body.CreatedBy).toEqual('original-user');
   });
@@ -154,7 +152,7 @@ describe('edit-workflow-key-outputs Lambda', () => {
     expect(mockSave).not.toHaveBeenCalled();
   });
 
-  it('allows a technician to clear declared key outputs when delivery is off', async () => {
+  it('allows a technician to clear declared key outputs', async () => {
     const result = await handler(
       createMockEvent({
         LaboratoryId: LAB_ID,
@@ -171,64 +169,16 @@ describe('edit-workflow-key-outputs Lambda', () => {
     expect(mockSave).toHaveBeenCalled();
   });
 
-  it('allows a manager to save key outputs when delivery is already enabled', async () => {
-    (validateLaboratoryTechnicianAccess as jest.Mock).mockReturnValue(false);
-    (validateLaboratoryManagerAccess as jest.Mock).mockReturnValue(true);
+  it('lets a technician save and drops the workflow delivery settings saved before', async () => {
     (WorkflowKeyOutputsService as jest.MockedClass<typeof WorkflowKeyOutputsService>).prototype.get = jest
       .fn()
       .mockResolvedValue({
         LaboratoryId: LAB_ID,
         WorkflowId: WORKFLOW_ID,
-        Delivery: { Enabled: true, DestinationUri: 's3://results-bucket/incoming/' },
-        CreatedAt: '2026-01-01T00:00:00.000Z',
-        CreatedBy: 'original-user',
-      });
-
-    const result = await handler(
-      createMockEvent({
-        LaboratoryId: LAB_ID,
-        WorkflowId: WORKFLOW_ID,
-        KeyOutputs: [{ Label: 'Summary', Pattern: 'reports/*.html' }],
-      }),
-      createMockContext(),
-      () => {},
-    );
-
-    expect(result.statusCode).toEqual(200);
-    expect(mockSave).toHaveBeenCalled();
-  });
-
-  it('allows a technician to save key outputs when delivery is already enabled', async () => {
-    (WorkflowKeyOutputsService as jest.MockedClass<typeof WorkflowKeyOutputsService>).prototype.get = jest
-      .fn()
-      .mockResolvedValue({
-        LaboratoryId: LAB_ID,
-        WorkflowId: WORKFLOW_ID,
-        Delivery: { Enabled: true, DestinationUri: 's3://results-bucket/incoming/' },
-      });
-
-    const result = await handler(
-      createMockEvent({
-        LaboratoryId: LAB_ID,
-        WorkflowId: WORKFLOW_ID,
-        KeyOutputs: [{ Label: 'Summary', Pattern: 'reports/*.html' }],
-      }),
-      createMockContext(),
-      () => {},
-    );
-
-    expect(result.statusCode).toEqual(200);
-    expect(mockSave).toHaveBeenCalled();
-  });
-
-  it('rejects a technician when Microreact automatic sending is enabled', async () => {
-    (WorkflowKeyOutputsService as jest.MockedClass<typeof WorkflowKeyOutputsService>).prototype.get = jest
-      .fn()
-      .mockResolvedValue({
-        LaboratoryId: LAB_ID,
-        WorkflowId: WORKFLOW_ID,
+        KeyOutputs: [],
         Delivery: {
-          Enabled: false,
+          Enabled: true,
+          DestinationUri: 's3://results-bucket/incoming/',
           Microreact: { Enabled: true, MetadataKeyOutputId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' },
         },
       });
@@ -243,44 +193,13 @@ describe('edit-workflow-key-outputs Lambda', () => {
       () => {},
     );
 
-    expect(result.statusCode).toEqual(403);
-    expect(mockSave).not.toHaveBeenCalled();
-  });
-
-  it('drops stale Microreact roles when key outputs are replaced', async () => {
-    (validateLaboratoryTechnicianAccess as jest.Mock).mockReturnValue(false);
-    (validateLaboratoryManagerAccess as jest.Mock).mockReturnValue(true);
-    (WorkflowKeyOutputsService as jest.MockedClass<typeof WorkflowKeyOutputsService>).prototype.get = jest
-      .fn()
-      .mockResolvedValue({
-        LaboratoryId: LAB_ID,
-        WorkflowId: WORKFLOW_ID,
-        KeyOutputs: [{ KeyOutputId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', Label: 'Old', Pattern: 'old/*.tsv' }],
-        Delivery: {
-          Enabled: false,
-          Microreact: { Enabled: true, MetadataKeyOutputId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' },
-        },
-      });
-
-    const result = await handler(
-      createMockEvent({
-        LaboratoryId: LAB_ID,
-        WorkflowId: WORKFLOW_ID,
-        KeyOutputs: [{ Label: 'New', Pattern: 'new/*.tsv' }],
-      }),
-      createMockContext(),
-      () => {},
-    );
-
     expect(result.statusCode).toEqual(200);
-    expect(JSON.parse(result.body).Delivery).toEqual({ Enabled: false });
+    expect(mockSave.mock.calls[0][0]).not.toHaveProperty('Delivery');
   });
 
-  it('keeps Microreact roles when the same patterns are re-saved without KeyOutputId', async () => {
+  it('keeps each KeyOutputId when the same patterns are re-saved without it', async () => {
     const metadataId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
     const treeId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
-    (validateLaboratoryTechnicianAccess as jest.Mock).mockReturnValue(false);
-    (validateLaboratoryManagerAccess as jest.Mock).mockReturnValue(true);
     (WorkflowKeyOutputsService as jest.MockedClass<typeof WorkflowKeyOutputsService>).prototype.get = jest
       .fn()
       .mockResolvedValue({
@@ -290,10 +209,6 @@ describe('edit-workflow-key-outputs Lambda', () => {
           { KeyOutputId: metadataId, Label: 'Summary', Pattern: 'summary/*.tsv' },
           { KeyOutputId: treeId, Label: 'Tree', Pattern: 'tree/*.nwk' },
         ],
-        Delivery: {
-          Enabled: false,
-          Microreact: { Enabled: true, MetadataKeyOutputId: metadataId, TreeKeyOutputIds: [treeId] },
-        },
       });
 
     const result = await handler(
@@ -312,11 +227,6 @@ describe('edit-workflow-key-outputs Lambda', () => {
 
     expect(result.statusCode).toEqual(200);
     expect(body.KeyOutputs.map((item: { KeyOutputId: string }) => item.KeyOutputId)).toEqual([metadataId, treeId]);
-    expect(body.Delivery.Microreact).toEqual({
-      Enabled: true,
-      MetadataKeyOutputId: metadataId,
-      TreeKeyOutputIds: [treeId],
-    });
   });
 
   it('rejects a caller with no laboratory access', async () => {

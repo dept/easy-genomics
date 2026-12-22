@@ -55,12 +55,44 @@ describe('process-pre-token-generation Lambda', () => {
   });
 
   describe('System Admin bypass', () => {
-    it('should return the event unchanged when the email matches SYSTEM_ADMIN_EMAIL', async () => {
-      const event = createMockEvent(SYSTEM_ADMIN_EMAIL);
-      const result = await handler(event, {} as any, () => {});
+    it('adds only name claims for the system admin', async () => {
+      mockQueryByEmail.mockResolvedValue([
+        {
+          ...baseUser,
+          Email: SYSTEM_ADMIN_EMAIL,
+          FirstName: 'Sam',
+          LastName: 'Admin',
+          PreferredName: 'Sammy',
+          OrganizationAccess: { 'org-1': { Status: 'Active', OrganizationAdmin: true } },
+          DefaultOrganization: 'org-1',
+        },
+      ]);
+      const result = await handler(createMockEvent(SYSTEM_ADMIN_EMAIL), {} as any, () => {});
+      expect(result.response.claimsOverrideDetails.claimsToAddOrOverride).toEqual({
+        UserId: 'test-user-id',
+        PreferredName: 'Sammy',
+        FirstName: 'Sam',
+        LastName: 'Admin',
+        Status: 'Active',
+      });
+    });
 
-      expect(result).toEqual(event);
-      expect(mockQueryByEmail).not.toHaveBeenCalled();
+    it('sends empty strings for a system admin with no name yet', async () => {
+      mockQueryByEmail.mockResolvedValue([{ ...baseUser, Email: SYSTEM_ADMIN_EMAIL }]);
+      const result = await handler(createMockEvent(SYSTEM_ADMIN_EMAIL), {} as any, () => {});
+      expect(result.response.claimsOverrideDetails.claimsToAddOrOverride).toEqual({
+        UserId: 'test-user-id',
+        PreferredName: '',
+        FirstName: '',
+        LastName: '',
+        Status: 'Active',
+      });
+    });
+
+    it('leaves the system admin token unchanged when the record does not exist yet', async () => {
+      mockQueryByEmail.mockResolvedValue([]);
+      const event = createMockEvent(SYSTEM_ADMIN_EMAIL);
+      expect(await handler(event, {} as any, () => {})).toEqual(event);
     });
 
     it('should not bypass for a non-admin email even if it partially matches', async () => {

@@ -18,6 +18,7 @@ import {
 const BLOCK_TITLE = "This run can't be launched";
 const BLOCK_ADVICE = 'Split the samples into smaller runs, or ask an organization admin to change the limit.';
 const WARN_ADVICE = 'Check the samples and parameters before you launch.';
+const COST_NOT_ESTIMATED = "There aren't enough past runs of this workflow in this lab to estimate this run's cost,";
 
 function estimate(overrides: Partial<EstimateRunCostResponse> = {}): EstimateRunCostResponse {
   return {
@@ -150,10 +151,105 @@ describe('deriveRunLimitReview', () => {
     expect(review).toEqual({
       samplesRow: { countText: '96', limitText: 'Limit: 500 per run' },
       notEnoughHistoryText: '1 past run of this workflow in this lab',
-      message: null,
+      message: {
+        tone: 'warn',
+        role: 'status',
+        title: 'Cost not estimated',
+        body: `${COST_NOT_ESTIMATED} so it isn't checked against this lab's US$150 cost warning amount. It could cost more than that.`,
+      },
       launchDisabled: false,
       launchAnyway: false,
     });
+  });
+
+  it('names the block amount when the cost of a run under a cost limit cannot be estimated', () => {
+    const review = deriveRunLimitReview(
+      input({
+        verdict: verdict({ costEstimate: 'notEnoughHistory' }),
+        estimate: estimate({ estimateAvailable: false, comparableRunCount: 0, computeCostUsd: undefined }),
+        runLimits: { CostWarnAboveUsd: 150, CostBlockAboveUsd: 400 },
+      }),
+    );
+
+    expect(review.message).toEqual({
+      tone: 'warn',
+      role: 'status',
+      title: 'Cost not estimated',
+      body: `${COST_NOT_ESTIMATED} so it isn't checked against this lab's US$400 cost limit. It could cost more than that.`,
+    });
+    expect(review.launchDisabled).toBe(false);
+  });
+
+  it("names the workflow's own block amount, not the lab's, when the cost cannot be estimated", () => {
+    const review = deriveRunLimitReview(
+      input({
+        verdict: verdict({ costEstimate: 'notEnoughHistory' }),
+        estimate: estimate({ estimateAvailable: false, comparableRunCount: 0, computeCostUsd: undefined }),
+        runLimits: { CostBlockAboveUsd: 400 },
+        workflowCostLimits: { WorkflowName: 'rnaseq', CostBlockAboveUsd: 800 },
+      }),
+    );
+
+    expect(review.message?.body).toBe(
+      `${COST_NOT_ESTIMATED} so it isn't checked against this workflow's US$800 cost limit. It could cost more than that.`,
+    );
+  });
+
+  it('shows the cost notice when only the workflow has a cost amount', () => {
+    const review = deriveRunLimitReview(
+      input({
+        verdict: verdict({ costEstimate: 'notEnoughHistory' }),
+        estimate: estimate({ estimateAvailable: false, comparableRunCount: 0, computeCostUsd: undefined }),
+        workflowCostLimits: { WorkflowName: 'rnaseq', CostWarnAboveUsd: 300 },
+      }),
+    );
+
+    expect(review.message).toEqual({
+      tone: 'warn',
+      role: 'status',
+      title: 'Cost not estimated',
+      body: `${COST_NOT_ESTIMATED} so it isn't checked against this workflow's US$300 cost warning amount. It could cost more than that.`,
+    });
+  });
+
+  it("keeps the lab's block amount when the workflow only sets a warn amount", () => {
+    const review = deriveRunLimitReview(
+      input({
+        verdict: verdict({ costEstimate: 'notEnoughHistory' }),
+        estimate: estimate({ estimateAvailable: false, comparableRunCount: 0, computeCostUsd: undefined }),
+        runLimits: { CostBlockAboveUsd: 400 },
+        workflowCostLimits: { WorkflowName: 'rnaseq', CostWarnAboveUsd: 300 },
+      }),
+    );
+
+    expect(review.message?.body).toBe(
+      `${COST_NOT_ESTIMATED} so it isn't checked against this lab's US$400 cost limit. It could cost more than that.`,
+    );
+  });
+
+  it('adds the cost notice to a sample warning when the cost cannot be estimated', () => {
+    const review = deriveRunLimitReview(
+      input({
+        verdict: verdict({
+          outcome: 'warn',
+          hits: [hit('samples', 'warn', 50, 96)],
+          costEstimate: 'notEnoughHistory',
+        }),
+        estimate: estimate({ estimateAvailable: false, comparableRunCount: 2, computeCostUsd: undefined }),
+        runLimits: { SamplesWarnAbove: 50, CostBlockAboveUsd: 400 },
+      }),
+    );
+
+    expect(review.message).toEqual({
+      tone: 'warn',
+      role: 'status',
+      title: 'Sample warning',
+      body:
+        "This run has 96 samples, over this lab's warning amount of 50 per run. " +
+        `${COST_NOT_ESTIMATED} so it isn't checked against this lab's US$400 cost limit. It could cost more than that. ` +
+        WARN_ADVICE,
+    });
+    expect(review.launchAnyway).toBe(true);
   });
 
   it('prints cents when the rounded estimate would equal the amount', () => {
@@ -248,7 +344,7 @@ describe('deriveRunLimitReview', () => {
       tone: 'warn',
       role: 'status',
       title: 'Limits not checked',
-      body: "This run couldn't be checked against this lab's limits. They're checked again when you launch.",
+      body: "This run couldn't be checked against its limits. They're checked again when you launch.",
     });
     expect(withLimits.launchDisabled).toBe(false);
     expect(withoutLimits.message).toBeNull();
@@ -334,20 +430,69 @@ describe('deriveRunLimitReview', () => {
 
     expect(review.samplesRow).toEqual({ countText: null, limitText: 'Limit: 500 per run' });
   });
+
+  it("names the workflow's warning amount", () => {
+    const review = deriveRunLimitReview(
+      input({
+        verdict: verdict({ outcome: 'warn', hits: [{ ...hit('cost', 'warn', 300, 340), amountSource: 'workflow' }] }),
+      }),
+    );
+
+    expect(review.message?.body).toContain(
+      "This run is estimated at about US$340, over this workflow's US$300 warning amount.",
+    );
+  });
+
+  it("names the workflow's block amount", () => {
+    const review = deriveRunLimitReview(
+      input({
+        verdict: verdict({ outcome: 'block', hits: [{ ...hit('cost', 'block', 800, 900), amountSource: 'workflow' }] }),
+      }),
+    );
+
+    expect(review.message?.body).toContain("It's estimated at about US$900, over this workflow's US$800 limit.");
+  });
+
+  it("disables launch while loading in a lab whose only limits are the workflow's", () => {
+    const review = deriveRunLimitReview(
+      input({
+        estimate: null,
+        loading: true,
+        workflowCostLimits: { WorkflowName: 'nf-core/rnaseq', CostBlockAboveUsd: 800 },
+      }),
+    );
+
+    expect(review.launchDisabled).toBe(true);
+  });
+
+  it('shows "Limits not checked" for a failed estimate when only the workflow has limits', () => {
+    const review = deriveRunLimitReview(
+      input({
+        estimate: null,
+        estimateFailed: true,
+        workflowCostLimits: { WorkflowName: 'nf-core/rnaseq', CostBlockAboveUsd: 800 },
+      }),
+    );
+
+    expect(review.message?.title).toBe('Limits not checked');
+  });
 });
 
 describe('runLimitErrorMessage', () => {
-  const costOnlyNotCounted =
-    "The samples in this run could not be counted, so its cost could not be checked against this laboratory's cost limit. Check the sample sheet and try again.";
-
   it.each([
     ['EG-339', new RunCostLimitExceededError(470, 400)],
     ['EG-340', new RunSampleLimitExceededError(2, 1)],
     ['EG-341', new RunSamplesNotCountedError()],
-    ['EG-341 cost-only', new RunSamplesNotCountedError(costOnlyNotCounted)],
+    ['EG-341 cost-only', new RunSamplesNotCountedError('cost')],
     ['EG-342', new RunCostEstimateFailedError()],
   ])('returns the server text for %s', (_code, serverError) => {
     expect(runLimitErrorMessage(new Error('Request error: ' + serverError.message))).toBe(serverError.message);
+  });
+
+  it("still recognizes EG-342's earlier wording from a back-end deployed behind the front end", () => {
+    const earlier =
+      'The run cost estimate failed, and this laboratory has a cost limit, so the run was not started. Try again shortly.';
+    expect(runLimitErrorMessage(new Error('Request error: ' + earlier))).toBe(earlier);
   });
 
   it('returns null for any other error', () => {

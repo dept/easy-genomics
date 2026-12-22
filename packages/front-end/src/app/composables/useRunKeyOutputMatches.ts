@@ -125,12 +125,17 @@ export default function useRunKeyOutputMatches(
     zipRole(role, archiveFallback);
   }
 
-  function zipAll(archiveName: string, progressId: string, tooManyMessage: string): void {
-    if (!canZipAllKeyOutputs(toValue(matches).KeyOutputs, FOLDER_DOWNLOAD_OBJECT_KEYS_LIMIT)) {
+  function zipAll(
+    archiveName: string,
+    progressId: string,
+    tooManyMessage: string,
+    roles: RunWorkflowKeyOutput[] = toValue(matches).KeyOutputs,
+  ): void {
+    if (!canZipAllKeyOutputs(roles, FOLDER_DOWNLOAD_OBJECT_KEYS_LIMIT)) {
       toast.error(tooManyMessage);
       return;
     }
-    zipKeys(uniqueMatchedKeys.value, archiveName, progressId).catch((error) => console.error(error));
+    zipKeys(uniqueKeyOutputObjectKeys(roles), archiveName, progressId).catch((error) => console.error(error));
   }
 
   return {

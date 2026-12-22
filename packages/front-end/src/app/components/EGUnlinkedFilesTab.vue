@@ -233,54 +233,54 @@
 
       <div class="flex-1 overflow-y-auto">
         <table class="w-full text-sm">
-          <thead class="sticky top-0 bg-gray-50">
-            <tr>
+          <thead class="sticky top-0">
+            <tr class="bg-[#efefef] text-sm font-semibold text-black">
               <th class="w-10 p-3" />
-              <th class="p-3 text-left text-xs uppercase text-gray-400" scope="col" :aria-sort="ariaSort('file')">
-                <button
-                  type="button"
-                  class="inline-flex items-center gap-1 uppercase hover:text-gray-600"
-                  @click="toggleSort('file')"
-                >
+              <th class="whitespace-nowrap p-3 text-left" scope="col" :aria-sort="ariaSort('file')">
+                <button type="button" class="inline-flex items-center gap-1" @click="toggleSort('file')">
                   File
-                  <UIcon :name="sortIcon('file')" class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <UIcon
+                    :name="sortIcon('file')"
+                    class="h-3.5 w-3.5 shrink-0"
+                    :class="tableSort.column === 'file' ? 'text-black' : 'text-[#c2c2c2]'"
+                    aria-hidden="true"
+                  />
                 </button>
               </th>
-              <th class="p-3 text-left text-xs uppercase text-gray-400" scope="col" :aria-sort="ariaSort('type')">
-                <button
-                  type="button"
-                  class="inline-flex items-center gap-1 uppercase hover:text-gray-600"
-                  @click="toggleSort('type')"
-                >
+              <th class="whitespace-nowrap p-3 text-left" scope="col" :aria-sort="ariaSort('type')">
+                <button type="button" class="inline-flex items-center gap-1" @click="toggleSort('type')">
                   Type
-                  <UIcon :name="sortIcon('type')" class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <UIcon
+                    :name="sortIcon('type')"
+                    class="h-3.5 w-3.5 shrink-0"
+                    :class="tableSort.column === 'type' ? 'text-black' : 'text-[#c2c2c2]'"
+                    aria-hidden="true"
+                  />
                 </button>
               </th>
-              <th class="p-3 text-left text-xs uppercase text-gray-400" scope="col" :aria-sort="ariaSort('size')">
-                <button
-                  type="button"
-                  class="inline-flex items-center gap-1 uppercase hover:text-gray-600"
-                  @click="toggleSort('size')"
-                >
+              <th class="whitespace-nowrap p-3 text-left" scope="col" :aria-sort="ariaSort('size')">
+                <button type="button" class="inline-flex items-center gap-1" @click="toggleSort('size')">
                   Size
-                  <UIcon :name="sortIcon('size')" class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <UIcon
+                    :name="sortIcon('size')"
+                    class="h-3.5 w-3.5 shrink-0"
+                    :class="tableSort.column === 'size' ? 'text-black' : 'text-[#c2c2c2]'"
+                    aria-hidden="true"
+                  />
                 </button>
               </th>
-              <th
-                class="p-3 text-left text-xs uppercase text-gray-400"
-                scope="col"
-                :aria-sort="ariaSort('lastModified')"
-              >
-                <button
-                  type="button"
-                  class="inline-flex items-center gap-1 uppercase hover:text-gray-600"
-                  @click="toggleSort('lastModified')"
-                >
+              <th class="whitespace-nowrap p-3 text-left" scope="col" :aria-sort="ariaSort('lastModified')">
+                <button type="button" class="inline-flex items-center gap-1" @click="toggleSort('lastModified')">
                   Last modified
-                  <UIcon :name="sortIcon('lastModified')" class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <UIcon
+                    :name="sortIcon('lastModified')"
+                    class="h-3.5 w-3.5 shrink-0"
+                    :class="tableSort.column === 'lastModified' ? 'text-black' : 'text-[#c2c2c2]'"
+                    aria-hidden="true"
+                  />
                 </button>
               </th>
-              <th class="p-3 text-left text-xs uppercase text-gray-400">Expires</th>
+              <th class="whitespace-nowrap p-3 text-left">Expires</th>
             </tr>
           </thead>
           <tbody>

@@ -31,7 +31,7 @@
  * }
  */
 import { BaseAttributes, RunType } from "../base-entity";
-import { AnalysisHistoryEntry } from "../../schema/easy-genomics/laboratory-run";
+import { AnalysisHistoryEntry, RunDelivery } from "../../schema/easy-genomics/laboratory-run";
 
 export interface LaboratoryRun extends BaseAttributes {
   LaboratoryId: string; // DynamoDB Partition Key (String)
@@ -168,6 +168,9 @@ export interface LaboratoryRun extends BaseAttributes {
   MicroreactErrorMessage?: string;
   MicroreactRequestedAt?: string;
 
+  /** S3 copies of this run's selected results, newest first. */
+  Deliveries?: RunDelivery[];
+
   /**
    * Sparse marker present only while the run is non-terminal. Backs the `PollStatus_Index`
    * GSI so the notification poller can query "every active run" in O(1) regardless of total
@@ -182,6 +185,12 @@ export interface LaboratoryRun extends BaseAttributes {
    * published for this run. Prevents a duplicate status-check message from double-emailing.
    */
   NotifiedAt?: string;
+
+  /**
+   * ISO timestamp set exactly once, in the same transaction that adds the run's captured cost
+   * to the daily usage totals, so a retried capture or a rerun back-fill can't count it twice.
+   */
+  RunCostCountedAt?: string;
 
   /** Pre-run input features for historical cost similarity matching. */
   RunInputProfile?: {
@@ -218,6 +227,15 @@ export interface LaboratoryRun extends BaseAttributes {
     SyncedAt: string;
     ByService?: Record<string, number>;
   };
+
+  /**
+   * ISO timestamp set when cost capture gave up on its last attempt. The status check stops
+   * re-sending a run that carries it; a later successful capture removes it.
+   */
+  RunCostCaptureFailedAt?: string;
+
+  /** Why the last cost capture attempt failed, at most 500 characters. */
+  RunCostCaptureError?: string;
 
   /**
    * Approximate task completion percentage derived from HealthOmics ListRunTasks

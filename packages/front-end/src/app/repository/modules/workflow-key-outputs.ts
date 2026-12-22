@@ -1,14 +1,13 @@
 import {
-  EditWorkflowKeyOutputDelivery,
   EditWorkflowKeyOutputs,
   RequestPreviewWorkflowKeyOutputs,
-  RequestRunMicroreactExport,
+  RequestRunKeyOutputDelivery,
   RequestRunWorkflowKeyOutputs,
 } from '@easy-genomics/shared-lib/src/app/schema/easy-genomics/workflow-key-outputs';
 import type {
   ListWorkflowKeyOutputsResponse,
   PreviewWorkflowKeyOutputsResponse,
-  RequestRunMicroreactExportResponse,
+  RequestRunKeyOutputDeliveryResponse,
   RunWorkflowKeyOutputsResponse,
   WorkflowKeyOutputs,
 } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/workflow-key-outputs';
@@ -33,12 +32,6 @@ class WorkflowKeyOutputsModule extends HttpFactory {
     return res;
   }
 
-  async editDelivery(body: EditWorkflowKeyOutputDelivery): Promise<WorkflowKeyOutputs> {
-    const res = await this.call<WorkflowKeyOutputs>('POST', `${BASE_PATH}/edit-workflow-key-output-delivery`, body);
-    if (!res) throw new Error('Failed to save key output delivery');
-    return res;
-  }
-
   async preview(body: RequestPreviewWorkflowKeyOutputs): Promise<PreviewWorkflowKeyOutputsResponse> {
     const res = await this.call<PreviewWorkflowKeyOutputsResponse>(
       'POST',
@@ -59,13 +52,13 @@ class WorkflowKeyOutputsModule extends HttpFactory {
     return res;
   }
 
-  async requestMicroreactExport(body: RequestRunMicroreactExport): Promise<RequestRunMicroreactExportResponse> {
-    const res = await this.call<RequestRunMicroreactExportResponse>(
+  async requestRunKeyOutputDelivery(body: RequestRunKeyOutputDelivery): Promise<RequestRunKeyOutputDeliveryResponse> {
+    const res = await this.call<RequestRunKeyOutputDeliveryResponse>(
       'POST',
-      `${BASE_PATH}/request-run-microreact-export`,
+      `${BASE_PATH}/request-run-key-output-delivery`,
       body,
     );
-    if (!res) throw new Error('Failed to send this run to Microreact');
+    if (!res) throw new Error('Failed to send the selected results');
     return res;
   }
 }

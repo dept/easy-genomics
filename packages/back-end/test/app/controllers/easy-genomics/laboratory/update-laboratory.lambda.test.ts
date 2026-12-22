@@ -263,6 +263,77 @@ describe('update-laboratory.lambda', () => {
     );
   });
 
+  describe('sends-results-to settings', () => {
+    const existingDestinations = [{ Name: 'LIMS dropbox', Uri: 's3://lims-dropbox/eg/' }];
+
+    beforeEach(() => {
+      (mockLabService.prototype.queryByLaboratoryId as jest.Mock).mockResolvedValue({
+        OrganizationId: ORG_ID,
+        LaboratoryId: LAB_ID,
+        MicroreactEnabled: true,
+        S3DeliveryEnabled: true,
+        ResultsBucketUri: 's3://lab-results/',
+        ResultsDestinations: existingDestinations,
+      });
+      (mockLabService.prototype.update as jest.Mock).mockResolvedValue({ OrganizationId: ORG_ID, LaboratoryId: LAB_ID });
+    });
+
+    it('keeps the stored values when the request omits them', async () => {
+      const result = await handler(createEvent(LAB_ID, baseRequest), createContext(), () => {});
+
+      expect(result.statusCode).toBe(200);
+      expect(mockLabService.prototype.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          MicroreactEnabled: true,
+          S3DeliveryEnabled: true,
+          ResultsBucketUri: 's3://lab-results/',
+          ResultsDestinations: existingDestinations,
+        }),
+        expect.anything(),
+      );
+    });
+
+    it('turns integrations off, clears the bucket on an empty string and replaces destinations', async () => {
+      const result = await handler(
+        createEvent(LAB_ID, {
+          ...baseRequest,
+          MicroreactEnabled: false,
+          S3DeliveryEnabled: false,
+          ResultsBucketUri: '',
+          ResultsDestinations: [],
+        }),
+        createContext(),
+        () => {},
+      );
+
+      expect(result.statusCode).toBe(200);
+      expect(mockLabService.prototype.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          MicroreactEnabled: false,
+          S3DeliveryEnabled: false,
+          ResultsBucketUri: undefined,
+          ResultsDestinations: [],
+        }),
+        expect.anything(),
+      );
+    });
+
+    it.each([
+      ['is not an s3:// URI', { Name: 'Bad', Uri: 'https://x/y' }],
+      ['has no name', { Uri: 's3://lims-dropbox/eg/' }],
+      ['has no URI', { Name: 'LIMS dropbox' }],
+    ])('rejects a destination that %s', async (_case, destination) => {
+      const result = await handler(
+        createEvent(LAB_ID, { ...baseRequest, ResultsDestinations: [destination] }),
+        createContext(),
+        () => {},
+      );
+
+      expect(result.statusCode).toBe(400);
+      expect(mockLabService.prototype.update).not.toHaveBeenCalled();
+    });
+  });
+
   it('preserves existing polling intervals when they are omitted from the request', async () => {
     (mockLabService.prototype.queryByLaboratoryId as jest.Mock).mockResolvedValue({
       OrganizationId: ORG_ID,

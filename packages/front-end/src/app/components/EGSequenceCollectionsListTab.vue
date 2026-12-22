@@ -34,24 +34,26 @@
 
 <template>
   <div class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-t-xl border border-gray-200 bg-white">
-    <div class="flex items-center gap-2 border-b border-gray-200 p-3">
+    <div class="flex flex-wrap items-center gap-2 border-b border-gray-200 p-3">
       <UInput
         :model-value="search"
         placeholder="Search sequence collections…"
-        class="max-w-xs"
+        class="w-80 max-w-full shrink-0"
         @update:model-value="emit('update:search', String($event ?? ''))"
       />
-      <div class="flex-1" />
-      <UButton variant="outline" @click="emit('new-collection')">+ New Sequence Collection</UButton>
+      <div class="min-w-[1rem] flex-1" />
+      <UButton class="shrink-0 whitespace-nowrap" variant="outline" @click="emit('new-collection')">
+        + New Sequence Collection
+      </UButton>
     </div>
 
     <div class="flex-1 overflow-y-auto">
       <table class="w-full text-sm">
-        <thead class="sticky top-0 bg-gray-50">
-          <tr>
-            <th class="p-3 text-left text-xs uppercase text-gray-400">Name</th>
-            <th class="p-3 text-left text-xs uppercase text-gray-400">Samples</th>
-            <th class="p-3 text-left text-xs uppercase text-gray-400">Schema</th>
+        <thead class="sticky top-0">
+          <tr class="bg-[#efefef] text-sm font-semibold text-black">
+            <th class="whitespace-nowrap p-3 text-left">Name</th>
+            <th class="whitespace-nowrap p-3 text-left">Samples</th>
+            <th class="whitespace-nowrap p-3 text-left">Schema</th>
             <th class="p-3" />
           </tr>
         </thead>

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+  import { isLabWorkspacePath, isOrgWorkspacePath } from '@FE/utils/lab-section-nav';
+
   const routeKey = ref(0);
 
   const { setCurrentUserDataFromToken } = useUser();
@@ -6,6 +8,7 @@
   const uiStore = useUiStore();
   const route = useRoute();
   const isFullWidthContent = computed(() => Boolean(route.meta.fullWidthContent));
+  const showSidebarGutter = computed(() => isLabWorkspacePath(route.path) || isOrgWorkspacePath(route.path));
 
   // Basic shell responsiveness: collapse the sidebar on narrower viewports so content isn't crushed.
   const NARROW_SHELL_MQ = '(max-width: 1024px)';
@@ -55,8 +58,8 @@
   <main
     class="mb-4 mt-6 px-4"
     :class="{
-      'has-sidebar': uiStore.hasSidebar,
-      'has-sidebar--collapsed': uiStore.hasSidebar && uiStore.sidebarCollapsed,
+      'has-sidebar': showSidebarGutter,
+      'has-sidebar--collapsed': showSidebarGutter && uiStore.sidebarCollapsed,
       'is-full-width-content': isFullWidthContent,
     }"
   >

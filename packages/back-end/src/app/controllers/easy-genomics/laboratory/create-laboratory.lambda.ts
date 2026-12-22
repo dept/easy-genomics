@@ -102,6 +102,10 @@ export const handler: Handler = async (
         SeqeraLlmProvider: request.SeqeraLlmProvider,
         SeqeraLlmModelId: request.SeqeraLlmModelId,
         HealthOmicsLogEnrichmentEnabled: request.HealthOmicsLogEnrichmentEnabled,
+        MicroreactEnabled: request.MicroreactEnabled,
+        S3DeliveryEnabled: request.S3DeliveryEnabled,
+        ResultsBucketUri: request.ResultsBucketUri,
+        ResultsDestinations: request.ResultsDestinations,
         CreatedAt: new Date().toISOString(),
         CreatedBy: currentUserId,
       })

@@ -80,6 +80,7 @@ export class LambdaConstruct extends Construct {
    * so Custom::LogRetention resources live in a separate template.
    */
   readonly logGroupNames: string[] = [];
+  private readonly endpointsByFunctionName: Map<string, string> = new Map();
 
   constructor(scope: Construct, id: string, props: LambdaConstructProps) {
     super(scope, id);
@@ -119,6 +120,7 @@ export class LambdaConstruct extends Construct {
     const hasEventSources = (this.props.lambdaFunctionsResources[lambdaApiEndpoint]?.events?.length ?? 0) > 0;
 
     const functionName = `${this.props.lambdaFunctionsNamespace}-${lambdaName}`.slice(0, 64);
+    this.claimFunctionName(functionName, lambdaApiEndpoint);
     this.logGroupNames.push(`/aws/lambda/${functionName}`);
 
     // Attach relevant IAM policies to Lambda Function matching specific API Endpoint.
@@ -211,6 +213,24 @@ export class LambdaConstruct extends Construct {
    * @param excludedDirs absolute paths of folders to skip
    * @param lambdaFunctions
    */
+  /**
+   * Lambda function names are capped at 64 characters, so a long namespace can
+   * truncate two handlers to the same name. CloudFormation would only report that
+   * mid-deploy as an opaque "already exists" error, so fail the synth instead.
+   */
+  private claimFunctionName = (functionName: string, lambdaApiEndpoint: string) => {
+    const existingEndpoint = this.endpointsByFunctionName.get(functionName);
+    if (existingEndpoint) {
+      const namespace = this.props.lambdaFunctionsNamespace;
+      throw new Error(
+        `Function name "${functionName}" is produced by both ${existingEndpoint} and ${lambdaApiEndpoint} ` +
+          `after truncation to 64 characters (namespace "${namespace}" is ${namespace.length} characters). ` +
+          'Shorten env-type/env-name or the handler file name.',
+      );
+    }
+    this.endpointsByFunctionName.set(functionName, lambdaApiEndpoint);
+  };
+
   private getLambdaFunctions = (
     directory: string,
     excludedDirs: string[],

@@ -25,6 +25,7 @@
  *   EnableNewWorkflowsByDefault?: <boolean>,
  *   EnableNewBucketsByDefault?: <boolean>,
  *   RunLimits?: <LaboratoryRunLimits>,
+ *   WorkflowRunLimits?: <Record<string, WorkflowCostLimits>>,
  *   CreatedAt?: <string>,
  *   CreatedBy?: <string>,
  *   ModifiedAt?: <string>,
@@ -32,6 +33,7 @@
  * }
  */
 import { BaseAttributes, Status } from '../base-entity';
+import { LaboratoryWorkflowAccessPlatform } from './laboratory-workflow-access';
 
 /**
  * Per-run limits set by an organization admin. A missing amount means that check is off.
@@ -41,6 +43,37 @@ export interface LaboratoryRunLimits {
   CostBlockAboveUsd?: number;
   SamplesWarnAbove?: number;
   SamplesBlockAbove?: number;
+}
+
+/** A named `s3://bucket[/prefix]` people can pick when they send results from a run. */
+export interface LaboratoryResultsDestination {
+  Name: string;
+  Uri: string;
+}
+
+/**
+ * One workflow's own cost amounts within a lab. A missing amount uses the lab's amount for that field.
+ */
+export interface WorkflowCostLimits {
+  WorkflowName: string;
+  CostWarnAboveUsd?: number;
+  CostBlockAboveUsd?: number;
+}
+
+/**
+ * One workflow on the Usage limits page: its own cost amounts, if any, and its typical run cost in this lab.
+ */
+export interface LaboratoryWorkflowCostRow {
+  Platform: LaboratoryWorkflowAccessPlatform;
+  WorkflowId: string;
+  WorkflowName: string;
+  LatestVersionName?: string;
+  /** The workflow's own amounts only, never the lab's. */
+  CostWarnAboveUsd?: number;
+  CostBlockAboveUsd?: number;
+  /** Absent, never 0, when fewer than MIN_COMPARABLE_RUNS_FOR_COST_ESTIMATE runs were counted. */
+  TypicalRunCostUsd?: number;
+  CountedRunCount: number;
 }
 
 export interface Laboratory extends BaseAttributes {
@@ -144,6 +177,15 @@ export interface Laboratory extends BaseAttributes {
    * `/easy-genomics/organization/{OrganizationId}/laboratory/{LaboratoryId}/microreact-access-token`.
    */
   HasMicroreactAccessToken?: boolean;
+  /** Whether people can send run results to Microreact. Missing means off. */
+  MicroreactEnabled?: boolean;
+
+  /** Whether people can copy run results to S3. Missing means off. */
+  S3DeliveryEnabled?: boolean;
+  /** `s3://bucket[/prefix]` that selected results from every completed run are copied to, one folder per run. */
+  ResultsBucketUri?: string;
+  /** Other S3 destinations people pick from when they send results from a run. */
+  ResultsDestinations?: LaboratoryResultsDestination[];
 
   /**
    * AWS HealthOmics run cache id used for call caching ("resume"). Lazily provisioned on the
@@ -154,4 +196,10 @@ export interface Laboratory extends BaseAttributes {
 
   /** Saved only through update-laboratory-run-limits. Missing means the lab has no limits. */
   RunLimits?: LaboratoryRunLimits;
+
+  /**
+   * Saved only through update-laboratory-workflow-run-limits, never through Create / Update.
+   * Keyed `${Platform}#${WorkflowId}`. Missing or empty means no workflow has its own limits.
+   */
+  WorkflowRunLimits?: Record<string, WorkflowCostLimits>;
 }

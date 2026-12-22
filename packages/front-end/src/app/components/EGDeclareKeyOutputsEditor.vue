@@ -303,9 +303,9 @@
     <header v-if="!hideIntro" class="mb-6">
       <EGText :id="titleId" tag="h3" class="sr-only">Output files for {{ workflowLabel }}</EGText>
       <p class="text-muted max-w-3xl text-sm">
-        Choose the files from this workflow that matter. Integrations send these files, and they&apos;re applied to
-        every run of this workflow in {{ labName || 'this laboratory' }}. Pick from a completed run and we&apos;ll match
-        the same file in future runs.
+        Choose the files from this workflow that matter. They can be downloaded or sent from each run, and they&apos;re
+        applied to every run of this workflow in {{ labName || 'this laboratory' }}. Pick from a completed run and
+        we&apos;ll match the same file in future runs.
       </p>
     </header>
     <EGText v-else :id="titleId" tag="h3" class="sr-only">Output files for {{ workflowLabel }}</EGText>

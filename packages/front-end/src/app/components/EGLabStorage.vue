@@ -5,7 +5,7 @@
   } from '@easy-genomics/shared-lib/src/app/schema/easy-genomics/laboratory-storage';
   import { ButtonSizeEnum, ButtonVariantEnum } from '@FE/types/buttons';
   import { RunRetentionMonthsSchema } from '@FE/types/labs';
-  import { formatRelativeDateTime } from '@FE/utils/date-time';
+  import { formatCompactDateTime, formatRelativeDateTime } from '@FE/utils/date-time';
   import { formatFileSize } from '@FE/utils/file-size';
   import { countFullyProtectedRuns, formatRetentionMonthsLabel } from '@FE/utils/lab-storage-display';
 
@@ -109,16 +109,18 @@
   }
 
   /** Flagged statuses only — Active / success stay blank. */
-  function statusFlag(item: LaboratoryStorageItem): { label: string; dotClass: string } | null {
+  function statusFlag(item: LaboratoryStorageItem): { label: string; pillClass: string } | null {
     const state = protection(item);
-    if (state === 'Protected') return { label: 'Protected', dotClass: 'bg-primary' };
-    if (state === 'Partial') return { label: 'Partly protected', dotClass: 'bg-primary' };
+    const primary = 'bg-primary-muted text-primary';
+    const caution = 'bg-alert-caution-muted text-alert-caution-text';
+    if (state === 'Protected') return { label: 'Protected', pillClass: primary };
+    if (state === 'Partial') return { label: 'Partly protected', pillClass: primary };
     if (item.Type === 'Unattached' || item.Status === 'NoRunRecord') {
-      return { label: 'Not linked to a run', dotClass: 'bg-alert-caution' };
+      return { label: 'Not linked to a run', pillClass: caution };
     }
-    if (item.Status === 'Expiring') return { label: 'Scheduled for deletion', dotClass: 'bg-alert-caution' };
-    if (item.Status === 'RunFailed') return { label: 'Run failed', dotClass: 'bg-alert-caution' };
-    if (item.Status === 'Running') return { label: 'Running', dotClass: 'bg-primary' };
+    if (item.Status === 'Expiring') return { label: 'Scheduled for deletion', pillClass: caution };
+    if (item.Status === 'RunFailed') return { label: 'Run failed', pillClass: 'bg-alert-danger-muted text-alert-danger' };
+    if (item.Status === 'Running') return { label: 'Running', pillClass: primary };
     return null;
   }
 
@@ -531,18 +533,16 @@
             <span class="text-body text-sm">{{ compactSize(row.SizeBytes) }}</span>
           </template>
           <template #LastModified-data="{ row }">
-            <span class="text-body text-sm">{{ formatRelativeDateTime(row.LastModified) ?? '—' }}</span>
+            <span class="text-body text-sm" :title="formatCompactDateTime(row.LastModified) || undefined">
+              {{ formatRelativeDateTime(row.LastModified) ?? '—' }}
+            </span>
           </template>
           <template #Status-data="{ row }">
             <span
               v-if="statusFlag(row)"
-              class="text-body inline-flex items-center gap-2 text-sm"
+              class="inline-flex items-center whitespace-nowrap rounded-xl px-4 py-1 text-xs font-medium"
+              :class="statusFlag(row)?.pillClass"
             >
-              <span
-                class="h-2 w-2 shrink-0 rounded-full"
-                :class="statusFlag(row)?.dotClass"
-                aria-hidden="true"
-              />
               {{ statusFlag(row)?.label }}
             </span>
           </template>

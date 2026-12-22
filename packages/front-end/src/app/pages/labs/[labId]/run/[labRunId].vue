@@ -32,13 +32,17 @@
 
   const labId = $route.params.labId as string;
   const labRunId = $route.params.labRunId as string;
-  const { labTab } = useLabBreadcrumbs(labId);
-
+  const { labTab, sectionCrumbs } = useLabBreadcrumbs(labId);
   const lab = computed<Laboratory | null>(() => labsStore.labs[labId] ?? null);
   const detailProgressPollIntervalMs = computed<number>(() =>
     getRunDetailProgressPollIntervalMs(lab.value?.RunDetailProgressPollIntervalSeconds),
   );
   const labRun = computed<LaboratoryRun | null>(() => runStore.labRuns[labRunId] ?? null);
+  const runBreadcrumbs = computed(() => sectionCrumbs('Pipeline Runs', labRun.value?.RunName ?? ''));
+
+  function backToPipelineRuns() {
+    void $router.push(labTab('Pipeline Runs'));
+  }
   const isDeclaringKeyOutputs = ref(false);
   const isMarkingResults = ref(false);
   const keyOutputsStore = useWorkflowKeyOutputsStore();
@@ -70,7 +74,6 @@
     if (!workflowId) return null;
     return keyOutputsStore.definitionFor(labId, workflowId);
   });
-  const keyOutputDelivery = computed(() => keyOutputsDefinition.value?.Delivery ?? null);
   /** Flat list used by the file browser for output tags and the "Output files only" filter. */
   const outputFileTags = computed(() => {
     const matches = runKeyOutputs.value?.KeyOutputs ?? [];
@@ -501,15 +504,16 @@
 </script>
 
 <template>
+  <EGLabSidebar :lab-id="labId" active-key="runs" />
+
   <EGPageHeader
     :title="labRun?.RunName || ''"
     :show-back="true"
-    :back-action="() => $router.push(labTab('Lab Runs'))"
+    back-button-label="Back to pipeline runs"
+    :back-action="backToPipelineRuns"
+    :breadcrumbs="runBreadcrumbs"
     :is-loading="isLoading"
     :skeleton-config="{ titleLines: 2, descriptionLines: 1 }"
-    show-org-breadcrumb
-    show-lab-breadcrumb
-    :breadcrumbs="[{ label: 'Lab Runs', to: labTab('Lab Runs') }, labRun?.RunName || '']"
   >
     <template v-if="labRun && !isHealthOmics" #titleSuffix>
       <EGStatusChip :status="labRun.Status" />
@@ -532,7 +536,6 @@
   <EGDetailTabs
     :model-value="tabIndex"
     :items="tabItems"
-    :variant="isHealthOmics ? 'pills' : 'underline'"
     aria-label="Laboratory run sections"
     @update:model-value="handleTabChange"
   >
@@ -650,13 +653,7 @@
               <EGRunDetailsCard :lab-run="labRun" variant="omics" />
               <EGRunInputData :lab-run="labRun" :lab-id="labId" :lab-name="lab?.Name ?? ''" />
             </div>
-            <EGRunDeliveryCard
-              :lab-id="labId"
-              :run="labRun"
-              :delivery="keyOutputDelivery"
-              :workflow-id="labRun.WorkflowExternalId"
-              @open-selected-results="goToSelectedResultsTab"
-            />
+            <EGRunDeliveryCard :run="labRun" />
           </div>
         </div>
         <div v-else-if="labRun" class="grid items-start gap-3 lg:grid-cols-3">
@@ -842,8 +839,6 @@
               :matches="runKeyOutputs"
               :workflow-name="labRun.WorkflowName"
               :can-edit="canDeclareKeyOutputs"
-              :delivery="keyOutputDelivery"
-              :run="labRun"
               @edit="isDeclaringKeyOutputs = true"
             />
             <div v-else-if="canDeclareKeyOutputs && !hasKeyOutputs" class="flex justify-end">
@@ -868,16 +863,20 @@
 
       <!-- Selected results (HealthOmics) -->
       <div v-if="item.key === 'selectedResults'" class="space-y-4">
-        <EGSelectedResultsPanel
-          v-if="showKeyOutputsPanel && runKeyOutputs"
-          :lab-id="labId"
-          :matches="runKeyOutputs"
-          :workflow-name="labRun?.WorkflowName"
-          :workflow-id="labRun?.WorkflowExternalId"
-          :can-edit="canDeclareKeyOutputs"
-          @mark-more="goToAllFilesMarkMode"
-          @rename="goToSelectedResultsTab"
-        />
+        <div v-if="showKeyOutputsPanel && runKeyOutputs" class="grid items-start gap-3 lg:grid-cols-3">
+          <EGSelectedResultsPanel
+            class="lg:col-span-2"
+            :lab-id="labId"
+            :matches="runKeyOutputs"
+            :workflow-name="labRun?.WorkflowName"
+            :workflow-id="labRun?.WorkflowExternalId"
+            :can-edit="canDeclareKeyOutputs"
+            :run="labRun"
+            @mark-more="goToAllFilesMarkMode"
+            @rename="goToSelectedResultsTab"
+          />
+          <EGRunDeliveryCard v-if="labRun" :run="labRun" />
+        </div>
         <div
           v-else-if="canDeclareKeyOutputs"
           class="stroke-light rounded-2xl border border-dashed bg-white p-8 text-center"

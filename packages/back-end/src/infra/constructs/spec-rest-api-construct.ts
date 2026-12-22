@@ -125,12 +125,16 @@ export class SpecRestApiConstruct extends Construct {
     for (const endpointKey of usedEndpoints) {
       // usedEndpoints only contains endpoints that already resolved to a function.
       const lambdaFunction = props.lambdaFunctions.get(endpointKey)!;
-      new CfnPermission(this, `invoke${endpointKey.replace(/[^a-zA-Z0-9]/g, '')}`, {
+      const invokePermission = new CfnPermission(this, `invoke${endpointKey.replace(/[^a-zA-Z0-9]/g, '')}`, {
         action: 'lambda:InvokeFunction',
         functionName: lambdaFunction.functionArn,
         principal: 'apigateway.amazonaws.com',
         sourceArn,
       });
+      // When a function ARN changes (e.g. its handler moves to another nested
+      // stack), the stage must not switch to the new deployment before the new
+      // permission exists, or the moved routes return 500 until it does.
+      this.restApi.latestDeployment?.node.addDependency(invokePermission);
     }
 
     const usagePlan: UsagePlan = this.restApi.addUsagePlan(`${id}-usageplan`, {

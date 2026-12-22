@@ -6,6 +6,11 @@
  */
 export const AUTH_GUARD_EXEMPT_PATHS = ['/accept-invitation', '/forgot-password', '/reset-password', '/auth/callback'];
 
+/**
+ * Pages a superuser opens as they are, outside the `/admin` area.
+ */
+export const SUPERUSER_SHARED_PATHS = ['/profile'];
+
 export interface AuthGuardTo {
   fullPath: string;
 }
@@ -90,7 +95,7 @@ export async function resolveAuthGuard(to: AuthGuardTo, origin: string, ctx: Aut
   /**
    * @description Redirects for superuser/non-superuser - non-superuser cannot access /admin, superuser can only access /admin
    */
-  if (ctx.isSuperuser() && !to.fullPath.startsWith('/admin')) {
+  if (ctx.isSuperuser() && !to.fullPath.startsWith('/admin') && !SUPERUSER_SHARED_PATHS.includes(url.pathname)) {
     return ctx.navigateTo('/admin' + to.fullPath);
   }
   if (!ctx.isSuperuser() && to.fullPath.startsWith('/admin')) {

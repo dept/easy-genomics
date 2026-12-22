@@ -15,19 +15,8 @@
     { failedTaskCount: 0 },
   );
 
-  const statusLabel = computed(() => {
-    const raw = props.labRun.Status?.trim() || 'Unknown';
-    return raw.charAt(0).toUpperCase() + raw.slice(1).toLowerCase();
-  });
-
   const isCompleted = computed(() => props.labRun.Status?.toUpperCase() === 'COMPLETED');
   const isFailed = computed(() => props.labRun.Status?.toUpperCase() === 'FAILED');
-
-  const statusDotClass = computed(() => {
-    if (isCompleted.value) return 'bg-green-500';
-    if (isFailed.value) return 'bg-red-500';
-    return 'bg-amber-400';
-  });
 
   const statusSubtext = computed(() => {
     if (isFailed.value && props.failedTaskCount > 0) {
@@ -113,16 +102,15 @@
     aria-label="Run summary"
   >
     <div class="sm:border-stroke-light sm:border-r sm:pr-5">
-      <p class="text-muted text-xs font-medium uppercase tracking-wide">Status</p>
-      <div class="mt-2 flex items-center gap-2">
-        <span class="inline-block h-2.5 w-2.5 shrink-0 rounded-full" :class="statusDotClass" aria-hidden="true" />
-        <p class="text-lg font-semibold text-black">{{ statusLabel }}</p>
+      <p class="text-muted text-xs font-medium">Status</p>
+      <div class="mt-2">
+        <EGStatusChip :status="labRun.Status" />
       </div>
       <p class="text-muted mt-1 text-sm">{{ statusSubtext }}</p>
     </div>
 
     <div class="sm:border-stroke-light sm:border-r sm:px-5">
-      <p class="text-muted text-xs font-medium uppercase tracking-wide">Samples</p>
+      <p class="text-muted text-xs font-medium">Samples</p>
       <p class="mt-2 text-lg font-semibold text-black">
         {{ sampleCount != null ? sampleCount.toLocaleString() : '—' }}
       </p>
@@ -131,13 +119,13 @@
     </div>
 
     <div class="sm:border-stroke-light sm:border-r sm:px-5">
-      <p class="text-muted text-xs font-medium uppercase tracking-wide">Runtime</p>
+      <p class="text-muted text-xs font-medium">Runtime</p>
       <p class="mt-2 text-lg font-semibold text-black">{{ runtime || '—' }}</p>
       <p v-if="runtimeSubtext" class="text-muted mt-1 text-sm">{{ runtimeSubtext }}</p>
     </div>
 
     <div class="sm:pl-5">
-      <p class="text-muted flex items-center gap-1 text-xs font-medium uppercase tracking-wide">
+      <p class="text-muted flex items-center gap-1 text-xs font-medium">
         {{ costLabel }}
         <UTooltip
           v-if="showCost"

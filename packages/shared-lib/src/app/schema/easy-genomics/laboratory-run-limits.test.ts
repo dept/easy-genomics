@@ -1,6 +1,11 @@
 import { LaboratorySchema } from './laboratory';
 import { EstimateRunCostResponseSchema } from './laboratory-run-cost';
-import { LaboratoryRunLimitsSchema, RunLimitHitSchema, RunLimitVerdictSchema } from './laboratory-run-limits';
+import {
+  LaboratoryRunLimitsSchema,
+  RunLimitHitSchema,
+  RunLimitVerdictSchema,
+  UpdateLaboratoryWorkflowRunLimitsSchema,
+} from './laboratory-run-limits';
 import {
   RunCostEstimateFailedError,
   RunCostLimitExceededError,
@@ -11,7 +16,10 @@ import {
 describe('LaboratoryRunLimitsSchema', () => {
   it.each([
     ['no limits', {}],
-    ['all four limits', { CostWarnAboveUsd: 150, CostBlockAboveUsd: 400, SamplesWarnAbove: 300, SamplesBlockAbove: 500 }],
+    [
+      'all four limits',
+      { CostWarnAboveUsd: 150, CostBlockAboveUsd: 400, SamplesWarnAbove: 300, SamplesBlockAbove: 500 },
+    ],
     ['a single limit', { SamplesBlockAbove: 500 }],
   ])('accepts %s', (_label, limits) => {
     expect(LaboratoryRunLimitsSchema.safeParse(limits).success).toBe(true);
@@ -66,6 +74,63 @@ describe('LaboratorySchema RunLimits', () => {
   });
 });
 
+describe('UpdateLaboratoryWorkflowRunLimitsSchema', () => {
+  const base = { Platform: 'HEALTH_OMICS', WorkflowId: '5734690', WorkflowName: 'nf-core/rnaseq' };
+
+  it.each([
+    ['both amounts', { ...base, CostWarnAboveUsd: 300, CostBlockAboveUsd: 800 }],
+    ['one amount', { ...base, CostBlockAboveUsd: 800 }],
+    ['no amounts (clears the workflow)', base],
+  ])('accepts %s', (_label, body) => {
+    expect(UpdateLaboratoryWorkflowRunLimitsSchema.safeParse(body).success).toBe(true);
+  });
+
+  it.each([
+    ['block not above warn', { ...base, CostWarnAboveUsd: 800, CostBlockAboveUsd: 800 }],
+    ['a negative amount', { ...base, CostWarnAboveUsd: -1 }],
+    ['a string amount', { ...base, CostWarnAboveUsd: '300' }],
+    ['a sample amount', { ...base, SamplesBlockAbove: 10 }],
+    ['an unknown platform', { ...base, Platform: 'AWS HealthOmics' }],
+    ['a workflow id with a #', { ...base, WorkflowId: 'a#b' }],
+    ['a missing workflow name', { Platform: 'SEQERA', WorkflowId: '42' }],
+  ])('rejects %s', (_label, body) => {
+    expect(UpdateLaboratoryWorkflowRunLimitsSchema.safeParse(body).success).toBe(false);
+  });
+
+  it('uses the lab-level cost message when block is not above warn', () => {
+    const result = UpdateLaboratoryWorkflowRunLimitsSchema.safeParse({
+      ...base,
+      CostWarnAboveUsd: 800,
+      CostBlockAboveUsd: 800,
+    });
+    expect(result.error!.issues).toEqual([
+      expect.objectContaining({
+        path: ['CostBlockAboveUsd'],
+        message: 'Block above must be higher than warn above for estimated cost per run.',
+      }),
+    ]);
+  });
+});
+
+describe('LaboratorySchema WorkflowRunLimits', () => {
+  const laboratory = {
+    OrganizationId: '11111111-2222-4333-8444-555555555555',
+    LaboratoryId: '66666666-7777-4888-9999-000000000000',
+    Name: 'Lab',
+    Status: 'Active',
+  };
+
+  it('accepts a lab with workflow limits', () => {
+    const WorkflowRunLimits = { 'HEALTH_OMICS#5734690': { WorkflowName: 'nf-core/rnaseq', CostBlockAboveUsd: 800 } };
+    expect(LaboratorySchema.safeParse({ ...laboratory, WorkflowRunLimits }).success).toBe(true);
+  });
+
+  it('rejects a workflow entry with a sample amount', () => {
+    const WorkflowRunLimits = { 'HEALTH_OMICS#5734690': { WorkflowName: 'nf-core/rnaseq', SamplesBlockAbove: 10 } };
+    expect(LaboratorySchema.safeParse({ ...laboratory, WorkflowRunLimits }).success).toBe(false);
+  });
+});
+
 describe('RunLimitVerdictSchema', () => {
   it('accepts a block verdict with a cost hit', () => {
     const hit = { limit: 'cost', level: 'block', amount: 400, runValue: 470 };
@@ -73,6 +138,16 @@ describe('RunLimitVerdictSchema', () => {
     expect(RunLimitVerdictSchema.safeParse({ outcome: 'block', hits: [hit], costEstimate: 'available' }).success).toBe(
       true,
     );
+  });
+
+  it("accepts a cost hit whose amount is the workflow's", () => {
+    const hit = { limit: 'cost', level: 'block', amount: 800, runValue: 900, amountSource: 'workflow' };
+    expect(RunLimitHitSchema.safeParse(hit).success).toBe(true);
+  });
+
+  it('rejects an amountSource of "lab", since an absent amountSource means the lab\'s', () => {
+    const hit = { limit: 'cost', level: 'block', amount: 400, runValue: 470, amountSource: 'lab' };
+    expect(RunLimitHitSchema.safeParse(hit).success).toBe(false);
   });
 
   it('rejects an unknown outcome', () => {
@@ -150,14 +225,34 @@ describe('run limit errors', () => {
       'The samples in this run could not be counted, and this laboratory has a sample limit. Check the sample sheet and try again.',
     ],
     [
+      new RunSamplesNotCountedError('cost'),
+      400,
+      'EG-341',
+      'The samples in this run could not be counted, so its cost could not be checked against its cost limit. Check the sample sheet and try again.',
+    ],
+    [
       new RunCostEstimateFailedError(),
       500,
       'EG-342',
-      'The run cost estimate failed, and this laboratory has a cost limit, so the run was not started. Try again shortly.',
+      'The run cost estimate failed, and a cost limit applies to this run, so the run was not started. Try again shortly.',
     ],
   ])('%p has the expected status, code and message', (error, statusCode, errorCode, message) => {
     expect(error.statusCode).toBe(statusCode);
     expect(error.errorCode).toBe(errorCode);
     expect(error.message).toBe(message);
+  });
+});
+
+describe('RunCostLimitExceededError amount source', () => {
+  it("names the workflow's block amount", () => {
+    expect(new RunCostLimitExceededError(900, 800, 'workflow').message).toBe(
+      "Estimated run cost of $900.00 is above this workflow's block amount of $800.00. Split the samples into smaller runs, or ask an organization admin to change the limit.",
+    );
+  });
+
+  it('keeps the lab wording by default', () => {
+    expect(new RunCostLimitExceededError(470, 400).message).toContain(
+      "above this laboratory's block amount of $400.00",
+    );
   });
 });

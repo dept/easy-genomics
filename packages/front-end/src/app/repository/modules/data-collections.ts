@@ -179,6 +179,38 @@ class DataCollectionsModule extends HttpFactory {
     await this.call('POST', '/data-collections/add-files-to-sample', body);
   }
 
+  async listSampleFiles(
+    laboratoryId: string,
+    sampleId: string,
+    opts?: { limit?: number; cursor?: string },
+  ): Promise<{ Files: Array<{ Bucket: string; Key: string }>; NextCursor?: string }> {
+    const q = new URLSearchParams({ laboratoryId, sampleId });
+    if (opts?.limit) q.set('limit', String(opts.limit));
+    if (opts?.cursor) q.set('cursor', opts.cursor);
+    const res = await this.call<{ Files: Array<{ Bucket: string; Key: string }>; NextCursor?: string }>(
+      'GET',
+      `/data-collections/list-sample-files?${q.toString()}`,
+    );
+    if (!res) throw new Error('Failed to list sample files');
+    return res;
+  }
+
+  async removeFilesFromSample(body: {
+    LaboratoryId: string;
+    S3Bucket: string;
+    SampleId: string;
+    Keys: string[];
+  }): Promise<void> {
+    await this.call('POST', '/data-collections/remove-files-from-sample', body);
+  }
+
+  async deleteSample(laboratoryId: string, sampleId: string): Promise<void> {
+    await this.call(
+      'DELETE',
+      `/data-collections/delete-sample/${encodeURIComponent(sampleId)}?laboratoryId=${encodeURIComponent(laboratoryId)}`,
+    );
+  }
+
   async listSequenceCollections(laboratoryId: string): Promise<ListLaboratorySequenceCollectionsResponse> {
     const res = await this.call<ListLaboratorySequenceCollectionsResponse>(
       'GET',

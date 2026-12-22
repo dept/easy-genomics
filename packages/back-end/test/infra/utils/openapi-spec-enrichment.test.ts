@@ -1,3 +1,4 @@
+import { loadEasyGenomicsApiSpec } from '@easy-genomics/shared-lib/src/app/openapi/load-spec';
 import {
   CORS_ALLOW_METHODS,
   downgradeToOpenApi30,
@@ -228,6 +229,72 @@ describe('enrichSpecForApiGateway', () => {
         'x-amazon-apigateway-integration'
       ],
     ).toBeUndefined();
+  });
+});
+
+describe('documentation-only schemas', () => {
+  /** baseSpec plus the schema content API Gateway would only turn into unused models. */
+  const specWithSchemas = () => {
+    const spec: Record<string, any> = baseSpec();
+    spec.components.schemas = { Org: { type: 'object', properties: { Name: { type: 'string' } } } };
+    spec.components.responses = {
+      Error: { content: { 'application/json': { schema: { $ref: '#/components/schemas/Org' } } } },
+    };
+    spec.paths['/easy-genomics/organization/create-organization'].post = {
+      operationId: 'createOrganization',
+      requestBody: { content: { 'application/json': { schema: { $ref: '#/components/schemas/Org' } } } },
+      responses: {
+        200: { description: 'ok', content: { 'application/json': { schema: { $ref: '#/components/schemas/Org' } } } },
+        400: { $ref: '#/components/responses/Error' },
+      },
+    };
+    return spec;
+  };
+
+  it('keeps only the security schemes in components', () => {
+    const { document } = enrichSpecForApiGateway(specWithSchemas(), baseOptions());
+    expect(Object.keys(document.components)).toEqual(['securitySchemes']);
+  });
+
+  it('drops request bodies', () => {
+    const { document } = enrichSpecForApiGateway(specWithSchemas(), baseOptions());
+    expect(document.paths['/easy-genomics/organization/create-organization'].post.requestBody).toBeUndefined();
+  });
+
+  it('keeps each response status code with its description only', () => {
+    const { document } = enrichSpecForApiGateway(specWithSchemas(), baseOptions());
+    expect(document.paths['/easy-genomics/organization/create-organization'].post.responses).toEqual({
+      200: { description: 'ok' },
+      400: { description: '' },
+    });
+  });
+
+  it('keeps the CORS preflight response headers', () => {
+    const { document } = enrichSpecForApiGateway(specWithSchemas(), baseOptions());
+    const preflightResponse = document.paths['/easy-genomics/organization/create-organization'].options.responses[204];
+    expect(Object.keys(preflightResponse.headers)).toContain('Access-Control-Allow-Origin');
+  });
+
+  it('leaves no $ref behind', () => {
+    const { document } = enrichSpecForApiGateway(specWithSchemas(), baseOptions());
+    expect(JSON.stringify(document)).not.toContain('$ref');
+  });
+});
+
+describe('enriching the committed spec', () => {
+  // The prefixes each stack serves: easy-genomics-api-stack and back-end-stack.
+  const apiPrefixSets = [['/easy-genomics'], ['/aws-healthomics', '/nf-tower']];
+
+  it.each(apiPrefixSets)('emits a lean body with no $ref for %s', (...includePathPrefixes: string[]) => {
+    const { document } = enrichSpecForApiGateway(
+      loadEasyGenomicsApiSpec(),
+      baseOptions({ includePathPrefixes, resolveLambdaArn: () => 'arn:aws:lambda:us-west-2:123:function:fn' }),
+    );
+    const serialized = JSON.stringify(document);
+
+    expect(serialized).not.toContain('$ref');
+    // Generous ceiling: catches schemas creeping back in without failing on every new route.
+    expect(serialized.length).toBeLessThan(400_000);
   });
 });
 

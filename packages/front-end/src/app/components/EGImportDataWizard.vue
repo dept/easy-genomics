@@ -124,7 +124,7 @@
   const sourceFiles = ref<string[]>([]);
   const sourceListingNotice = ref<SourceListingNotice | null>(null);
   const autoGroupedOnePerFastaFile = ref(false);
-  const { proposedSets, unmatchedFiles, refreshPreview, resetPreview } = useRegexGroupingPreview(
+  const { proposedSets, unmatchedFiles, patternError, refreshPreview, resetPreview } = useRegexGroupingPreview(
     sourceFiles,
     regexPattern,
   );
@@ -744,7 +744,7 @@ sequencing/run-2/ (not searched)</pre>
             {{ preset.label }}
           </UButton>
         </div>
-        <UFormGroup label="Regex">
+        <UFormGroup label="Regex" :error="patternError">
           <UInput v-model="regexPattern" class="font-mono text-xs" />
         </UFormGroup>
         <p class="mt-4 text-sm text-gray-500">
@@ -939,7 +939,7 @@ sequencing/run-2/ (not searched)</pre>
         <UButton v-if="step === 1" :disabled="!canContinueStep1" :loading="uploading" @click="loadSourceFiles">
           {{ importSource === 'upload' ? 'Upload & continue to pattern' : 'Continue to pattern' }}
         </UButton>
-        <UButton v-else-if="step === 2" @click="step = 3">Continue to tags</UButton>
+        <UButton v-else-if="step === 2" :disabled="!!patternError" @click="step = 3">Continue to tags</UButton>
         <UButton v-else-if="step === 3" @click="step = 4">Continue to review</UButton>
         <UButton v-else-if="step === 4" @click="step = 5">Continue to confirm</UButton>
         <UButton v-else :loading="submitting" :disabled="!canConfirmImport" @click="confirmImport">

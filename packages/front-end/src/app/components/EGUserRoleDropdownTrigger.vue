@@ -28,7 +28,7 @@
 <template>
   <span
     :tabindex="props.disabled ? -1 : 0"
-    class="focus-visible:ring-primary-500 text-muted inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2"
+    class="focus-visible:ring-primary-500 inline-flex min-w-[11rem] items-center justify-between gap-3 rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-left text-sm text-black focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2"
     :class="{ 'opacity-50': props.disabled }"
     :aria-label="props.ariaLabel"
     :aria-disabled="props.disabled || undefined"

@@ -448,10 +448,10 @@
   });
 
   const favouriteWorkflowsTableColumns = [
+    { key: 'favourite', label: '' },
     { key: 'WorkflowName', label: 'Name' },
     { key: 'Description', label: 'Description' },
-    { key: 'favourite', label: 'Favorite' },
-    { key: 'run', label: 'Run' },
+    { key: 'run', label: '' },
   ];
 
   const displayedFavouriteWorkflows = computed(() => favouriteWorkflows.value.slice(0, 5));
@@ -482,10 +482,6 @@
         : `/labs/${props.labId}/run-workflow/${workflow.WorkflowId}`;
     const queryKey = workflow.Platform === 'Seqera Cloud' ? 'seqeraRunTempId' : 'omicsRunTempId';
     $router.push({ path, query: { [queryKey]: crypto.randomUUID() } });
-  }
-
-  function navigateBack() {
-    $router.push('/labs');
   }
 
   const TERMINAL_STATUSES = new Set(['FAILED', 'SUCCEEDED', 'CANCELLED', 'COMPLETED', 'DELETED']);
@@ -675,17 +671,9 @@
 <template>
   <div class="dashboard" :aria-busy="uiStore.isRequestPending('loadDashboardData')">
     <!-- Header: Title + Search -->
-    <div class="mb-2 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+    <div class="mb-2 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
       <div class="min-w-0">
-        <button
-          type="button"
-          class="text-primary focus-visible:outline-primary-500 mb-2 flex items-center gap-1 border-0 bg-transparent p-0 text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
-          @click="navigateBack"
-        >
-          <UIcon name="i-heroicons-arrow-left" class="h-4 w-4" aria-hidden="true" />
-          Back to laboratories
-        </button>
-        <EGText tag="h1" size="md" class="mb-0">Laboratory of {{ labName }}</EGText>
+        <EGText tag="h1" class="mb-0">{{ labName }}</EGText>
       </div>
       <div class="relative w-full max-w-[320px] sm:shrink-0">
         <label :for="searchInputId" class="sr-only">Search runs, workflows, and results</label>
@@ -773,14 +761,14 @@
           <div class="flex items-center gap-2.5">
             <EGText :id="inProgressHeadingId" tag="h2" size="sm" class="mb-0">In progress</EGText>
             <span
-              class="bg-primary inline-flex items-center justify-center rounded-full px-3 py-1.5 text-sm font-semibold leading-none text-white"
+              class="bg-primary inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-semibold leading-none text-white"
               :aria-label="`${inProgressRuns.length} in progress`"
             >
               {{ inProgressRuns.length }}
             </span>
           </div>
           <div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-            <div class="text-body flex items-center gap-4">
+            <div class="text-muted flex items-center gap-4">
               <span class="inline-flex items-center gap-1.5">
                 <span class="bg-primary h-2 w-2 rounded-full" aria-hidden="true" />
                 {{ inProgressRunningCount }} running
@@ -827,56 +815,62 @@
       </div>
     </section>
 
-    <!-- Favorite Workflows -->
-    <section class="mt-10" :aria-labelledby="favouriteWorkflowsHeadingId">
+    <!-- Favorite Workflows: hidden until this lab has at least one visible favourite. -->
+    <section
+      v-if="displayedFavouriteWorkflows.length > 0"
+      class="mt-10"
+      :aria-labelledby="favouriteWorkflowsHeadingId"
+    >
       <div class="mb-8">
         <EGText :id="favouriteWorkflowsHeadingId" tag="h2" size="sm" class="mb-0">Favorite Workflows</EGText>
         <p class="text-muted text-sm">Quick launch your most used workflows.</p>
       </div>
 
-      <EGTable
-        narrow-run-and-favourite-columns
-        :table-data="displayedFavouriteWorkflows"
-        :columns="favouriteWorkflowsTableColumns"
-        :is-loading="uiStore.isRequestPending('loadDashboardData')"
-        :show-pagination="false"
-        :labelled-by="favouriteWorkflowsHeadingId"
-      >
-        <template #WorkflowName-data="{ row: workflow }">
-          <div class="text-body text-sm font-semibold">{{ workflow.WorkflowName }}</div>
-        </template>
+      <div class="favourite-workflows-table">
+        <EGTable
+          :table-data="displayedFavouriteWorkflows"
+          :columns="favouriteWorkflowsTableColumns"
+          :is-loading="uiStore.isRequestPending('loadDashboardData')"
+          :show-pagination="false"
+          :labelled-by="favouriteWorkflowsHeadingId"
+        >
+          <template #favourite-data="{ row: workflow }">
+            <button
+              type="button"
+              class="focus-visible:outline-primary-500 flex items-center justify-center rounded-full p-0.5 transition-all duration-150 hover:scale-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+              :aria-label="`Remove ${workflow.WorkflowName} from favorites`"
+              title="Remove workflow from favorites"
+              @click.stop="favouriteWorkflowsStore.toggleFavourite(workflow)"
+            >
+              <UIcon name="i-heroicons-star-solid" class="h-5 w-5 text-amber-400" aria-hidden="true" />
+            </button>
+          </template>
 
-        <template #Description-data="{ row: workflow }">
-          <div class="text-muted text-sm">{{ workflow.Description || '—' }}</div>
-        </template>
+          <template #WorkflowName-data="{ row: workflow }">
+            <div class="flex items-center">{{ workflow.WorkflowName }}</div>
+          </template>
 
-        <template #favourite-data="{ row: workflow }">
-          <button
-            type="button"
-            class="text-primary hover:text-primary-dark hover:bg-primary-muted focus-visible:outline-primary-500 flex items-center justify-center rounded-full p-1 transition-all duration-150 hover:scale-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
-            :aria-label="`Remove ${workflow.WorkflowName} from favorites`"
-            title="Remove workflow from favorites"
-            @click.stop="favouriteWorkflowsStore.toggleFavourite(workflow)"
-          >
-            <UIcon name="i-heroicons-star-solid" class="text-primary h-6 w-6" aria-hidden="true" />
-          </button>
-        </template>
+          <template #Description-data="{ row: workflow }">
+            <span v-if="workflow.Description" class="text-body text-sm">{{ workflow.Description }}</span>
+            <span v-else class="text-muted text-sm">No description</span>
+          </template>
 
-        <template #run-data="{ row: workflow }">
-          <button
-            type="button"
-            class="text-primary hover:text-primary-dark hover:bg-primary-muted focus-visible:outline-primary-500 flex items-center justify-center rounded-full p-1 transition-all duration-150 hover:scale-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
-            :aria-label="`Run workflow ${workflow.WorkflowName}`"
-            @click.stop="runFavouriteWorkflow(workflow)"
-          >
-            <UIcon name="i-heroicons-play-circle" class="h-6 w-6" aria-hidden="true" />
-          </button>
-        </template>
-
-        <template #empty-state>
-          <div class="text-muted flex h-24 items-center justify-center font-normal">No favorite workflows yet</div>
-        </template>
-      </EGTable>
+          <template #run-data="{ row: workflow }">
+            <div class="flex items-center justify-end">
+              <button
+                type="button"
+                class="hover:border-primary hover:text-primary focus-visible:outline-primary-500 inline-flex items-center gap-1.5 rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-sm font-medium text-neutral-900 transition-colors hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+                :aria-label="`Run workflow ${workflow.WorkflowName}`"
+                title="Run workflow"
+                @click.stop="runFavouriteWorkflow(workflow)"
+              >
+                <UIcon name="i-heroicons-play-solid" class="h-4 w-4" aria-hidden="true" />
+                Run
+              </button>
+            </div>
+          </template>
+        </EGTable>
+      </div>
     </section>
 
     <!-- Recent Runs -->
@@ -925,12 +919,15 @@
         </template>
 
         <template #CreatedAt-data="{ row: run }">
-          <div class="text-body text-sm font-medium">{{ getDate(run.CreatedAt) }}</div>
-          <div class="text-muted text-xs">{{ getTime(run.CreatedAt) }}</div>
+          <div class="text-body text-sm font-medium" :title="formatCompactDateTime(run.CreatedAt) || undefined">
+            {{ formatRelativeDateTime(run.CreatedAt) }}
+          </div>
         </template>
 
         <template #lastUpdated-data="{ row: run }">
-          <div class="text-body text-sm font-medium">{{ formatRelativeDateTime(run.lastUpdated) }}</div>
+          <div class="text-body text-sm font-medium" :title="formatCompactDateTime(run.lastUpdated) || undefined">
+            {{ formatRelativeDateTime(run.lastUpdated) }}
+          </div>
         </template>
 
         <template #Status-data="{ row: run }">
@@ -958,20 +955,25 @@
 
     <!-- Lab metrics -->
     <section class="mt-10" :aria-labelledby="overviewHeadingId">
-      <div class="flex items-center justify-between">
+      <div class="flex items-center justify-between gap-4">
         <EGText :id="overviewHeadingId" tag="h2" size="sm" class="mb-0">Lab metrics</EGText>
-        <div>
+        <div class="relative inline-block shrink-0">
           <label :for="overviewTimeFilterId" class="sr-only">Overview time period</label>
           <select
             :id="overviewTimeFilterId"
             v-model="overviewTimeFilter"
-            class="text-body focus-visible:outline-primary-500 rounded-lg border border-neutral-100 bg-white px-4 py-2 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+            class="text-body focus-visible:outline-primary-500 w-auto appearance-none rounded-lg border border-neutral-100 bg-white py-2 pl-3 pr-8 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
             :aria-label="`Overview time period, ${overviewTimeFilterLabel}`"
           >
             <option v-for="opt in timeFilterOptions" :key="opt.value" :value="opt.value">
               {{ opt.label }}
             </option>
           </select>
+          <UIcon
+            name="i-heroicons-chevron-down-20-solid"
+            class="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-500"
+            aria-hidden="true"
+          />
         </div>
       </div>
 
@@ -1008,16 +1010,45 @@
 <style scoped lang="scss">
   @use '@/styles/helpers';
 
-  // Match design: compact dashboard titles (EGText defaults h1/h2 to 36px).
+  // Section titles stay smaller than the page heading.
   .dashboard {
-    :deep(h1) {
-      font-size: toRem(24px);
-      line-height: toRem(32px);
-    }
-
     :deep(h2) {
       font-size: toRem(20px);
       line-height: toRem(28px);
     }
+  }
+
+  /* Same unlabeled star column as the HealthOmics workflows table. */
+  .favourite-workflows-table :deep(thead tr th:first-child),
+  .favourite-workflows-table :deep(tbody tr td:first-child) {
+    width: 3rem;
+    min-width: 3rem;
+    max-width: 3.5rem;
+    padding-left: 1.25rem;
+    padding-right: 0;
+    text-align: center;
+    font-weight: 400;
+    color: inherit;
+  }
+
+  .favourite-workflows-table :deep(thead tr th:nth-child(2)) {
+    width: auto;
+    padding-left: 0.5rem;
+    text-align: left;
+  }
+
+  .favourite-workflows-table :deep(tbody tr td:nth-child(2)) {
+    padding-left: 0.5rem;
+    color: black;
+    font-size: 14px;
+    font-weight: 500;
+  }
+
+  .favourite-workflows-table :deep(thead tr th:last-child),
+  .favourite-workflows-table :deep(tbody tr td:last-child) {
+    width: auto;
+    min-width: 8rem;
+    white-space: nowrap;
+    text-align: right;
   }
 </style>

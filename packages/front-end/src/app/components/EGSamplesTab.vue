@@ -5,6 +5,7 @@
   } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/data-collections';
   import type { LaboratorySample } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/samples';
   import { TAG_PRESET_COLORS, DEFAULT_TAG_COLOR } from '@easy-genomics/shared-lib/src/app/constants/data-collections';
+  import EGActionButton from '@FE/components/EGActionButton.vue';
   import EGFileAnalysisHistoryTooltip from '@FE/components/EGFileAnalysisHistoryTooltip.vue';
   import EGSampleTagSidebar from '@FE/components/EGSampleTagSidebar.vue';
   import { useToastStore, useUiStore } from '@FE/stores';
@@ -47,6 +48,8 @@
     'update:tagsFilterTagIds': [ids: string[]];
     import: [];
     'build-collection': [];
+    'manage-files': [sample: LaboratorySample];
+    'delete-samples': [samples: LaboratorySample[]];
     'tags-updated': [];
     'tag-created': [];
     'tag-deleted': [tagId: string];
@@ -69,7 +72,7 @@
   const bulkPanelContentEl = ref<HTMLElement | null>(null);
 
   /** Cards grid vs tabular layout (matches file explorer). */
-  const explorerView = ref<'cards' | 'table'>('cards');
+  const explorerView = ref<'cards' | 'table'>('table');
 
   /** While a sample's analysis popover is open, that card/row is stacked above siblings. */
   const analysisPopoverOpenKey = ref<string | null>(null);
@@ -307,6 +310,20 @@
 
   function clearSelection(): void {
     emit('update:selectedIds', []);
+  }
+
+  function sampleActionItems(sample: LaboratorySample): object[] {
+    if (sample.IsPermanent) return [];
+    return [
+      [{ label: 'Manage files', click: () => emit('manage-files', sample) }],
+      [{ label: 'Delete sample', click: () => emit('delete-samples', [sample]), isHighlighted: true }],
+    ];
+  }
+
+  function deleteSelectedSamples(): void {
+    const selected = props.samples.filter((s) => props.selectedIds.includes(s.SampleId) && !s.IsPermanent);
+    if (!selected.length) return;
+    emit('delete-samples', selected);
   }
 
   function onScrollHostMouseDown(e: MouseEvent): void {
@@ -615,7 +632,7 @@
           <UInput
             id="sequence-set-search"
             :model-value="search"
-            placeholder="Search by sample ID or batch…"
+            placeholder="Search samples"
             class="max-w-xs"
             size="sm"
             @update:model-value="emit('update:search', String($event ?? ''))"
@@ -643,21 +660,22 @@
             />
           </div>
           <div class="ml-auto shrink-0">
-            <UButton
+            <EGButton
+              label="Import data"
               size="sm"
+              u-button-type="button"
               :disabled="!s3Configured"
               :title="
                 s3Configured ? undefined : 'Configure the lab default S3 bucket in Settings before importing data.'
               "
               @click="emit('import')"
-            >
-              Import data
-            </UButton>
+            />
           </div>
         </div>
 
         <div class="border-border-muted flex shrink-0 flex-wrap items-center gap-2 border-b bg-gray-50 px-4 py-2">
-          <span class="text-xs font-semibold leading-snug text-gray-900" aria-live="polite" aria-atomic="true">
+          <USkeleton v-if="loading && !samples.length" class="h-3 w-16" aria-hidden="true" />
+          <span v-else class="text-xs font-semibold leading-snug text-gray-900" aria-live="polite" aria-atomic="true">
             {{ filtered.length }} sample{{ filtered.length === 1 ? '' : 's' }}
           </span>
           <div class="ml-auto flex shrink-0">
@@ -675,10 +693,12 @@
               size="xs"
               variant="ghost"
               :disabled="!filtered.length || loading"
-              :aria-label="`Select all ${filtered.length} displayed samples`"
+              :aria-label="
+                loading && !samples.length ? 'Select all samples' : `Select all ${filtered.length} displayed samples`
+              "
               @click="selectAllDisplayed"
             >
-              Select all ({{ filtered.length }})
+              {{ loading && !samples.length ? 'Select all' : `Select all (${filtered.length})` }}
             </UButton>
           </div>
         </div>
@@ -806,6 +826,12 @@
                   </div>
                   <div class="absolute right-2 top-2 flex items-center gap-1.5" @mousedown.stop @click.stop>
                     <EGPermanentLockIcon v-if="s.IsPermanent" noun="sample" />
+                    <EGActionButton
+                      v-if="!s.IsPermanent"
+                      compact
+                      :menu-label="`Actions for ${s.Name}`"
+                      :items="sampleActionItems(s)"
+                    />
                     <UCheckbox
                       :model-value="isSelected(s.SampleId)"
                       :label="`Select sample ${s.Name}`"
@@ -855,20 +881,21 @@
 
           <div v-else class="overflow-x-auto">
             <table class="w-full min-w-[36rem] border-collapse text-left text-sm" aria-label="Samples">
-              <thead class="sticky top-0 z-10 bg-gray-50">
-                <tr>
+              <thead class="sticky top-0 z-10">
+                <tr class="bg-[#efefef] text-sm font-semibold text-black">
                   <th class="w-10 p-3" />
-                  <th class="text-muted p-3 text-left text-xs uppercase">Sample ID</th>
-                  <th class="text-muted p-3 text-left text-xs uppercase">Contents</th>
-                  <th class="text-muted p-3 text-left text-xs uppercase">Tags</th>
-                  <th class="text-muted p-3 text-left text-xs uppercase">Expires</th>
-                  <th class="text-muted p-3 text-left text-xs uppercase">Run Status</th>
+                  <th class="whitespace-nowrap p-3 text-left">Sample ID</th>
+                  <th class="whitespace-nowrap p-3 text-left">Contents</th>
+                  <th class="whitespace-nowrap p-3 text-left">Tags</th>
+                  <th class="whitespace-nowrap p-3 text-left">Expires</th>
+                  <th class="whitespace-nowrap p-3 text-left">Run Status</th>
+                  <th class="p-3" />
                 </tr>
               </thead>
               <tbody>
                 <template v-for="sec in sampleSections" :key="sec.batchId ?? 'unbatched-table'">
                   <tr class="bg-gray-50/95">
-                    <td colspan="6" class="border-t border-gray-100 px-3 py-2.5" scope="colgroup">
+                    <td colspan="7" class="border-t border-gray-100 px-3 py-2.5" scope="colgroup">
                       <div class="flex w-full min-w-0 flex-wrap items-start justify-between gap-x-3 gap-y-2">
                         <span class="text-muted min-w-0 flex-1 text-xs font-normal leading-snug tracking-wide">
                           <span class="inline-flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -987,6 +1014,16 @@
                         />
                       </span>
                     </td>
+                    <td class="p-3 text-right" @mousedown.stop @click.stop>
+                      <div class="flex justify-end">
+                        <EGActionButton
+                          v-if="!s.IsPermanent"
+                          compact
+                          :menu-label="`Actions for ${s.Name}`"
+                          :items="sampleActionItems(s)"
+                        />
+                      </div>
+                    </td>
                   </tr>
                 </template>
               </tbody>
@@ -1031,6 +1068,15 @@
           </UButton>
           <UButton size="sm" :disabled="bulkPanelBusy" @click="emit('build-collection')">
             Build sequence collection
+          </UButton>
+          <UButton
+            size="sm"
+            color="red"
+            variant="outline"
+            :disabled="bulkPanelBusy || selectionHasPermanent"
+            @click="deleteSelectedSamples"
+          >
+            Delete
           </UButton>
         </div>
       </div>

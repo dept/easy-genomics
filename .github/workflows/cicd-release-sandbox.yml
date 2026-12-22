@@ -3,6 +3,9 @@
 name: cicd-release-sandbox
 on:
   workflow_dispatch: {}
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
 jobs:
   build-deploy-back-end:
     name: Build & Deploy Back-End

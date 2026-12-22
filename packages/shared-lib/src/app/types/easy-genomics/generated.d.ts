@@ -94,6 +94,10 @@ export interface paths {
     /** Create Tag */
     post: operations["createTag"];
   };
+  "/easy-genomics/data-collections/delete-sample/{id}": {
+    /** Delete Sample */
+    delete: operations["deleteSample"];
+  };
   "/easy-genomics/data-collections/delete-sequence-collection/{id}": {
     /** Delete Sequence Collection */
     delete: operations["deleteSequenceCollection"];
@@ -422,9 +426,25 @@ export interface paths {
     /** Create File Upload Sample Sheet */
     post: operations["createFileUploadSampleSheet"];
   };
+  "/easy-genomics/usage/list-laboratory-workflow-run-limits": {
+    /** List Laboratory Workflow Run Limits */
+    get: operations["listLaboratoryWorkflowRunLimits"];
+  };
+  "/easy-genomics/usage/list-run-costs": {
+    /** List Run Costs */
+    get: operations["listRunCosts"];
+  };
+  "/easy-genomics/usage/list-run-limit-events": {
+    /** List Run Limit Events */
+    get: operations["listRunLimitEvents"];
+  };
   "/easy-genomics/usage/update-laboratory-run-limits/{id}": {
     /** Update Laboratory Run Limits */
     put: operations["updateLaboratoryRunLimits"];
+  };
+  "/easy-genomics/usage/update-laboratory-workflow-run-limits/{id}": {
+    /** Update Laboratory Workflow Run Limits */
+    put: operations["updateLaboratoryWorkflowRunLimits"];
   };
   "/easy-genomics/user/confirm-user-forgot-password-request": {
     /** Confirm User Forgot Password Request */
@@ -466,10 +486,6 @@ export interface paths {
     /** Update User Request */
     put: operations["updateUserRequest"];
   };
-  "/easy-genomics/workflow-key-outputs/edit-workflow-key-output-delivery": {
-    /** Edit Workflow Key Output Delivery */
-    post: operations["editWorkflowKeyOutputDelivery"];
-  };
   "/easy-genomics/workflow-key-outputs/edit-workflow-key-outputs": {
     /** Edit Workflow Key Outputs */
     post: operations["editWorkflowKeyOutputs"];
@@ -482,9 +498,9 @@ export interface paths {
     /** Request Preview Workflow Key Outputs */
     post: operations["requestPreviewWorkflowKeyOutputs"];
   };
-  "/easy-genomics/workflow-key-outputs/request-run-microreact-export": {
-    /** Request Run Microreact Export */
-    post: operations["requestRunMicroreactExport"];
+  "/easy-genomics/workflow-key-outputs/request-run-key-output-delivery": {
+    /** Request Run Key Output Delivery */
+    post: operations["requestRunKeyOutputDelivery"];
   };
   "/easy-genomics/workflow-key-outputs/request-run-workflow-key-outputs": {
     /** Request Run Workflow Key Outputs */
@@ -1177,9 +1193,21 @@ export interface components {
       HealthOmicsLlmApiKey?: string;
       SeqeraLlmApiKey?: string;
       MicroreactAccessToken?: string;
+      MicroreactEnabled?: boolean;
+      S3DeliveryEnabled?: boolean;
+      ResultsBucketUri?: string;
+      ResultsDestinations?: {
+          Name?: string;
+          Uri?: string;
+        }[];
     };
     /** @enum {string} */
     Status: "Active" | "Inactive";
+    /** @description A named `s3://bucket[/prefix]` people can pick when they send results from a run. */
+    LaboratoryResultsDestination: {
+      Name: string;
+      Uri: string;
+    };
     /** @description Per-run limits set by an organization admin. A missing amount means that check is off. */
     LaboratoryRunLimits: {
       CostWarnAboveUsd?: number;
@@ -1282,6 +1310,14 @@ export interface components {
        * `/easy-genomics/organization/{OrganizationId}/laboratory/{LaboratoryId}/microreact-access-token`.
        */
       HasMicroreactAccessToken?: boolean;
+      /** @description Whether people can send run results to Microreact. Missing means off. */
+      MicroreactEnabled?: boolean;
+      /** @description Whether people can copy run results to S3. Missing means off. */
+      S3DeliveryEnabled?: boolean;
+      /** @description `s3://bucket[/prefix]` that selected results from every completed run are copied to, one folder per run. */
+      ResultsBucketUri?: string;
+      /** @description Other S3 destinations people pick from when they send results from a run. */
+      ResultsDestinations?: components["schemas"]["LaboratoryResultsDestination"][];
       /**
        * @description AWS HealthOmics run cache id used for call caching ("resume"). Lazily provisioned on the
        * first HealthOmics run and reused for all subsequent runs, so a failed run can be retried and
@@ -1290,6 +1326,11 @@ export interface components {
       HealthOmicsRunCacheId?: string;
       /** @description Saved only through update-laboratory-run-limits. Missing means the lab has no limits. */
       RunLimits?: components["schemas"]["LaboratoryRunLimits"];
+      /**
+       * @description Saved only through update-laboratory-workflow-run-limits, never through Create / Update.
+       * Keyed `${Platform}#${WorkflowId}`. Missing or empty means no workflow has its own limits.
+       */
+      WorkflowRunLimits?: Record<string, never>;
       CreatedAt?: string;
       CreatedBy?: string;
       ModifiedAt?: string;
@@ -1324,6 +1365,13 @@ export interface components {
       SeqeraLlmModelId?: string;
       HealthOmicsLogEnrichmentEnabled?: boolean;
       FailureAnalysisEnabled?: boolean;
+      MicroreactEnabled?: boolean;
+      S3DeliveryEnabled?: boolean;
+      ResultsBucketUri?: string;
+      ResultsDestinations?: {
+          Name: string;
+          Uri: string;
+        }[];
       HasNextFlowTowerAccessToken?: boolean;
       HasGitHubAccessToken?: boolean;
       RetentionKeepInputData?: boolean;
@@ -1340,6 +1388,8 @@ export interface components {
         SamplesWarnAbove?: number;
         SamplesBlockAbove?: number;
       };
+      /** @description Saved only through update-laboratory-workflow-run-limits, never through Create / Update. */
+      WorkflowRunLimits?: Record<string, never>;
       CreatedAt?: string;
       CreatedBy?: string;
       ModifiedAt?: string;
@@ -1380,25 +1430,31 @@ export interface components {
       RunName: string;
       Status: string;
       OrganizationId: string;
-      UserId: string;
       /** @enum {string} */
       Platform: "AWS HealthOmics" | "Seqera Cloud";
+      UserId: string;
       Owner: string;
-      /** @description Optional user-authored note for this run; set at creation time. */
-      Description?: string;
       WorkflowName?: string;
-      CreatedAt?: string;
-      CreatedBy?: string;
-      ModifiedAt?: string;
-      ModifiedBy?: string;
-      PlatformApiBaseUrl?: string;
-      WorkflowVersionName?: string;
+      /**
+       * @description DynamoDB TTL epoch timestamp (in seconds).
+       * When enabled, DynamoDB will remove items after this timestamp.
+       */
+      ExpiresAt?: number;
       /**
        * @description Platform-side workflow identifier (HealthOmics workflowId or Seqera pipelineId).
        * Persisted at run-creation time so the data tagging system can associate inputs
        * with a stable workflow identity.
        */
       WorkflowExternalId?: string;
+      WorkflowVersionName?: string;
+      ExternalRunId?: string;
+      /** @description Optional user-authored note for this run; set at creation time. */
+      Description?: string;
+      CreatedAt?: string;
+      CreatedBy?: string;
+      ModifiedAt?: string;
+      ModifiedBy?: string;
+      PlatformApiBaseUrl?: string;
       /**
        * @description S3 object keys (within the laboratory bucket) that were used as inputs
        * for this run. Populated at run-creation time and consumed by the data
@@ -1407,7 +1463,6 @@ export interface components {
        * have this field.
        */
       InputFileKeys?: string[];
-      ExternalRunId?: string;
       InputS3Url?: string;
       OutputS3Url?: string;
       SampleSheetS3Url?: string;
@@ -1417,11 +1472,6 @@ export interface components {
        * Used as the anchor for retention/TTL recomputation.
        */
       TerminalAt?: string;
-      /**
-       * @description DynamoDB TTL epoch timestamp (in seconds).
-       * When enabled, DynamoDB will remove items after this timestamp.
-       */
-      ExpiresAt?: number;
       /**
        * @description Actual execution duration reported by the underlying platform, in seconds.
        * Populated by the status-check processor from Seqera `workflow.duration`
@@ -1526,6 +1576,12 @@ export interface components {
        */
       NotifiedAt?: string;
       /**
+       * @description ISO timestamp set exactly once, in the same transaction that adds the run's captured cost
+       * to the daily usage totals (`attribute_not_exists(RunCostCountedAt)`), so a retried capture
+       * or a rerun back-fill can't count the run twice.
+       */
+      RunCostCountedAt?: string;
+      /**
        * @description Approximate task completion percentage derived from HealthOmics ListRunTasks
        * (or Seqera progress when populated). Denominator grows as the workflow DAG
        * expands, so prefer showing TasksCompleted/TasksTotal alongside this value.
@@ -1574,6 +1630,30 @@ export interface components {
         ByService?: Record<string, never>;
       };
       /**
+       * @description ISO timestamp set when cost capture gave up on its last attempt. The status check stops
+       * re-sending a run that carries it; a later successful capture removes it.
+       */
+      RunCostCaptureFailedAt?: string;
+      /** @description Why the last cost capture attempt failed. */
+      RunCostCaptureError?: string;
+      /** @description Newest first, up to RUN_DELIVERIES_LIMIT. */
+      Deliveries?: ({
+          /** @enum {string} */
+          Status: "Failed" | "Queued" | "Succeeded";
+          DeliveryId: string;
+          /** @description Folder the files were copied into, `s3://bucket/prefix/run-folder/`. */
+          DestinationUri: string;
+          RequestedAt: string;
+          FileCount?: number;
+          ErrorMessage?: string;
+          RequestedBy?: string;
+          /** @description True for the run-completion copy to the lab results bucket. */
+          Automatic?: boolean;
+          /** @description Lab destination name for a manual send. */
+          DestinationName?: string;
+          CompletedAt?: string;
+        })[];
+      /**
        * @description State of the latest Microreact export for this run. Absent means it was never sent.
        * @enum {string}
        */
@@ -1590,28 +1670,28 @@ export interface components {
       RunName: string;
       Status: string;
       OrganizationId: string;
-      UserId: string;
       /** @enum {string} */
       Platform: "AWS HealthOmics" | "Seqera Cloud";
+      UserId: string;
       Owner: string;
+      WorkflowName?: string;
+      ExpiresAt?: number;
+      WorkflowExternalId?: string;
+      WorkflowVersionName?: string;
+      ExternalRunId?: string;
       /** @description Optional user-authored note for this run; set at creation time. */
       Description?: string;
-      WorkflowName?: string;
       CreatedAt?: string;
       CreatedBy?: string;
       ModifiedAt?: string;
       ModifiedBy?: string;
       PlatformApiBaseUrl?: string;
-      WorkflowVersionName?: string;
-      WorkflowExternalId?: string;
       InputFileKeys?: string[];
-      ExternalRunId?: string;
       InputS3Url?: string;
       OutputS3Url?: string;
       SampleSheetS3Url?: string;
       Settings?: Record<string, never> | string;
       TerminalAt?: string;
-      ExpiresAt?: number;
       RunDurationSeconds?: number;
       FailureReason?: string;
       FailureStatusMessage?: string;
@@ -1686,6 +1766,30 @@ export interface components {
         ByService?: Record<string, never>;
       };
       /**
+       * @description ISO timestamp set when cost capture gave up on its last attempt. The status check stops
+       * re-sending a run that carries it; a later successful capture removes it.
+       */
+      RunCostCaptureFailedAt?: string;
+      /** @description Why the last cost capture attempt failed. */
+      RunCostCaptureError?: string;
+      /** @description Newest first, up to RUN_DELIVERIES_LIMIT. */
+      Deliveries?: ({
+          /** @enum {string} */
+          Status: "Failed" | "Queued" | "Succeeded";
+          DeliveryId: string;
+          /** @description Folder the files were copied into, `s3://bucket/prefix/run-folder/`. */
+          DestinationUri: string;
+          RequestedAt: string;
+          FileCount?: number;
+          ErrorMessage?: string;
+          RequestedBy?: string;
+          /** @description True for the run-completion copy to the lab results bucket. */
+          Automatic?: boolean;
+          /** @description Lab destination name for a manual send. */
+          DestinationName?: string;
+          CompletedAt?: string;
+        })[];
+      /**
        * @description State of the latest Microreact export for this run. Absent means it was never sent.
        * @enum {string}
        */
@@ -1735,6 +1839,11 @@ export interface components {
             level: "block" | "warn";
             amount: number;
             runValue: number;
+            /**
+             * @description Set only when the amount is the workflow's own. Absent means the lab's, so labs without workflow limits get unchanged verdicts.
+             * @constant
+             */
+            amountSource?: "workflow";
           })[];
         /**
          * @description `notChecked` means the lab has no cost amount, so the estimate was not computed.
@@ -1838,6 +1947,13 @@ export interface components {
       HealthOmicsLlmApiKey?: string;
       SeqeraLlmApiKey?: string;
       MicroreactAccessToken?: string;
+      MicroreactEnabled?: boolean;
+      S3DeliveryEnabled?: boolean;
+      ResultsBucketUri?: string | "";
+      ResultsDestinations?: {
+          Name?: string;
+          Uri?: string;
+        }[];
     };
     AddBulkLaboratoryUsersRequest: {
       /** Format: uuid */
@@ -2033,10 +2149,10 @@ export interface components {
       UserStatus: "Active" | "Inactive" | "Invited";
       /** @enum {string} */
       OrganizationUserStatus: "Active" | "Inactive" | "Invited";
+      UserEmail?: string;
       PreferredName?: string;
       FirstName?: string;
       LastName?: string;
-      UserEmail?: string;
       Title?: string;
       OrganizationAccess?: Record<string, never>;
     };
@@ -2130,11 +2246,127 @@ export interface components {
           } | null, null]>;
         })[];
     };
+    /** @enum {string} */
+    LaboratoryWorkflowAccessPlatform: "HEALTH_OMICS" | "SEQERA";
+    /** @description One workflow on the Usage limits page: its own cost amounts, if any, and its typical run cost in this lab. */
+    LaboratoryWorkflowCostRow: {
+      Platform: components["schemas"]["LaboratoryWorkflowAccessPlatform"];
+      WorkflowId: string;
+      WorkflowName: string;
+      LatestVersionName?: string;
+      /** @description The workflow's own amounts only, never the lab's. */
+      CostWarnAboveUsd?: number;
+      CostBlockAboveUsd?: number;
+      /** @description Absent, never 0, when fewer than MIN_COMPARABLE_RUNS_FOR_COST_ESTIMATE runs were counted. */
+      TypicalRunCostUsd?: number;
+      CountedRunCount: number;
+    };
+    RunCostsLabRow: {
+      EstimatedCostUsd: number;
+      FinishedRuns: number;
+      WarnedRuns: number;
+      BlockedLaunches: number;
+    } & ({
+      LaboratoryId: string;
+      LaboratoryName: string;
+      PreviousEstimatedCostUsd: number;
+      ChangePercent: null | number;
+      SharePercent: number;
+      Workflows: components["schemas"]["RunCostsWorkflowRow"][];
+    });
+    /** @description `ChangePercent` is null when the previous period's figure is 0. */
+    RunCostsWorkflowRow: {
+      EstimatedCostUsd: number;
+      FinishedRuns: number;
+      WarnedRuns: number;
+      BlockedLaunches: number;
+    } & ({
+      Platform: components["schemas"]["RunType"];
+      WorkflowExternalId: string;
+      WorkflowName: string;
+      PreviousEstimatedCostUsd: number;
+      ChangePercent: null | number;
+      SharePercent: number;
+    });
+    /** @enum {string} */
+    RunType: "AWS HealthOmics" | "Seqera Cloud";
+    RunCostsReport: {
+      Period: {
+        Start: string;
+        End: string;
+      };
+      PreviousPeriod: {
+        Start: string;
+        End: string;
+      };
+      Totals: {
+        EstimatedCostUsd: number;
+        FinishedRuns: number;
+        WarnedRuns: number;
+        BlockedLaunches: number;
+      };
+      PreviousTotals: {
+        EstimatedCostUsd: number;
+        FinishedRuns: number;
+        WarnedRuns: number;
+        BlockedLaunches: number;
+      };
+      Labs: components["schemas"]["RunCostsLabRow"][];
+    };
+    RunLimitEventView: ({
+      LaboratoryId: string;
+      RunName?: string;
+      OrganizationId: string;
+      Platform: components["schemas"]["RunType"];
+      EventKey: string;
+      /** @enum {string} */
+      Kind: "blocked" | "warned";
+      Day: string;
+      OccurredAt: string;
+      WorkflowExternalId: string;
+      WorkflowVersionName?: string;
+      UserId: string;
+      UserEmail?: string;
+      /** @enum {string} */
+      Source: "launch" | "review";
+      /** @enum {string} */
+      Reason?: "costEstimateFailed" | "limitExceeded" | "samplesNotCounted";
+      Hits: ({
+          /** @enum {string} */
+          limit: "cost" | "samples";
+          /** @enum {string} */
+          level: "block" | "warn";
+          amount: number;
+          runValue: number;
+          /**
+           * @description Set only when the amount is the workflow's own. Absent means the lab's, so labs without workflow limits get unchanged verdicts.
+           * @constant
+           */
+          amountSource?: "workflow";
+        })[];
+      SampleCount?: number;
+      CostEstimateUsd?: number;
+      ExternalRunId?: string;
+    }) & {
+      UserDisplayName: string;
+    };
+    RunLimitEventsResponse: {
+      Events: components["schemas"]["RunLimitEventView"][];
+      Truncated: boolean;
+    };
     UpdateLaboratoryRunLimitsRequest: {
       CostWarnAboveUsd?: number;
       CostBlockAboveUsd?: number;
       SamplesWarnAbove?: number;
       SamplesBlockAbove?: number;
+    };
+    UpdateLaboratoryWorkflowRunLimitsRequest: {
+      /** @enum {string} */
+      Platform: "HEALTH_OMICS" | "SEQERA";
+      WorkflowId: string;
+      WorkflowName: string;
+      CostWarnAboveUsd?: number;
+      CostBlockAboveUsd?: number;
     };
     ConfirmUserForgotPasswordRequestRequest: {
       Token: string;
@@ -2221,76 +2453,6 @@ export interface components {
       /** @enum {string} */
       NotificationEventFilter?: "all_terminal" | "failures_only" | "successes_only";
     };
-    EditWorkflowKeyOutputDeliveryRequest: {
-      /** Format: uuid */
-      LaboratoryId: string;
-      WorkflowId: string;
-      Enabled: boolean;
-      DestinationUri?: string;
-      Microreact?: {
-        Enabled?: boolean;
-        /** Format: uuid */
-        MetadataKeyOutputId?: string;
-        TreeKeyOutputIds?: string[];
-      };
-    };
-    /**
-     * @description One role in the key-outputs definition. `Pattern` is a path glob relative to
-     * the run's File Manager root (`*` matches within a single path segment).
-     */
-    WorkflowKeyOutput: {
-      KeyOutputId: string;
-      Label: string;
-      /** @description Optional short blurb shown under the label on Selected results. */
-      Description?: string;
-      Pattern: string;
-      /** @description Relative path of the file the user ticked when this role was inferred. */
-      ExamplePath?: string;
-    };
-    /**
-     * @description Where to deliver this workflow's key outputs after a run completes successfully:
-     * an external `s3://bucket/prefix` copy, a Microreact project, or both.
-     */
-    WorkflowKeyOutputDelivery: {
-      Enabled: boolean;
-      DestinationUri?: string;
-      /**
-       * @description Sends a completed run's key outputs to Microreact as a new private project,
-       * using the lab's Microreact access token. `MetadataKeyOutputId` names the
-       * CSV/TSV key output whose first column is the sample ID; each tree key output
-       * is a Newick file whose leaf labels match that ID.
-       */
-      Microreact?: components["schemas"]["WorkflowKeyOutputMicroreactDelivery"];
-    };
-    /**
-     * @description Sends a completed run's key outputs to Microreact as a new private project,
-     * using the lab's Microreact access token. `MetadataKeyOutputId` names the
-     * CSV/TSV key output whose first column is the sample ID; each tree key output
-     * is a Newick file whose leaf labels match that ID.
-     */
-    WorkflowKeyOutputMicroreactDelivery: {
-      Enabled: boolean;
-      MetadataKeyOutputId?: string;
-      TreeKeyOutputIds?: string[];
-    };
-    WorkflowKeyOutputs: {
-      LaboratoryId: string;
-      WorkflowId: string;
-      WorkflowName?: string;
-      Platform?: string;
-      /** @description Last completed run the lab used to pick files for this definition. */
-      SourceRunId?: string;
-      KeyOutputs: components["schemas"]["WorkflowKeyOutput"][];
-      /**
-       * @description Where to deliver this workflow's key outputs after a run completes successfully:
-       * an external `s3://bucket/prefix` copy, a Microreact project, or both.
-       */
-      Delivery?: components["schemas"]["WorkflowKeyOutputDelivery"];
-      CreatedAt?: string;
-      CreatedBy?: string;
-      ModifiedAt?: string;
-      ModifiedBy?: string;
-    };
     EditWorkflowKeyOutputsRequest: {
       /** Format: uuid */
       LaboratoryId: string;
@@ -2307,6 +2469,32 @@ export interface components {
           ExamplePath?: string;
         }[];
     };
+    /**
+     * @description One role in the key-outputs definition. `Pattern` is a path glob relative to
+     * the run's File Manager root (`*` matches within a single path segment).
+     */
+    WorkflowKeyOutput: {
+      KeyOutputId: string;
+      Label: string;
+      /** @description Optional short blurb shown under the label on Selected results. */
+      Description?: string;
+      Pattern: string;
+      /** @description Relative path of the file the user ticked when this role was inferred. */
+      ExamplePath?: string;
+    };
+    WorkflowKeyOutputs: {
+      LaboratoryId: string;
+      WorkflowId: string;
+      WorkflowName?: string;
+      Platform?: string;
+      /** @description Last completed run the lab used to pick files for this definition. */
+      SourceRunId?: string;
+      KeyOutputs: components["schemas"]["WorkflowKeyOutput"][];
+      CreatedAt?: string;
+      CreatedBy?: string;
+      ModifiedAt?: string;
+      ModifiedBy?: string;
+    };
     ListWorkflowKeyOutputsResponse: {
       LaboratoryId: string;
       WorkflowId: string;
@@ -2314,11 +2502,6 @@ export interface components {
       Platform?: string;
       SourceRunId?: string;
       KeyOutputs: components["schemas"]["WorkflowKeyOutput"][];
-      /**
-       * @description Where to deliver this workflow's key outputs after a run completes successfully:
-       * an external `s3://bucket/prefix` copy, a Microreact project, or both.
-       */
-      Delivery?: components["schemas"]["WorkflowKeyOutputDelivery"];
       CreatedAt?: string;
       ModifiedAt?: string;
     };
@@ -2350,16 +2533,25 @@ export interface components {
     PreviewWorkflowKeyOutputsResponse: {
       KeyOutputs: components["schemas"]["PreviewWorkflowKeyOutput"][];
     };
-    RequestRunMicroreactExportRequest: {
+    RequestRunKeyOutputDeliveryRequest: {
       /** Format: uuid */
       LaboratoryId: string;
       RunId: string;
+      KeyOutputIds: string[];
+      S3DestinationUri?: string;
+      Microreact?: {
+        MetadataKeyOutputId: string;
+      };
     };
-    /** @enum {string} */
-    MicroreactExportStatus: "Failed" | "Queued" | "Succeeded";
-    RequestRunMicroreactExportResponse: {
+    RequestRunKeyOutputDeliveryResponse: {
       RunId: string;
-      MicroreactStatus: components["schemas"]["MicroreactExportStatus"];
+      /** @description Set when an S3 copy was queued. */
+      DeliveryId?: string;
+      /**
+       * @description Set when a Microreact project was queued.
+       * @enum {string}
+       */
+      MicroreactStatus?: "Failed" | "Queued" | "Succeeded";
     };
     RequestRunWorkflowKeyOutputsRequest: {
       /** Format: uuid */
@@ -4691,6 +4883,31 @@ export interface operations {
       500: components["responses"]["InternalError"];
     };
   };
+  /** Delete Sample */
+  deleteSample: {
+    parameters: {
+      query: {
+        /** @description Laboratory that owns the sample */
+        laboratoryId: string;
+      };
+      path: {
+        id: string;
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        content: {
+          "application/json": unknown;
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      500: components["responses"]["InternalError"];
+    };
+  };
   /** Delete Sequence Collection */
   deleteSequenceCollection: {
     parameters: {
@@ -6470,6 +6687,82 @@ export interface operations {
       500: components["responses"]["InternalError"];
     };
   };
+  /** List Laboratory Workflow Run Limits */
+  listLaboratoryWorkflowRunLimits: {
+    parameters: {
+      query: {
+        /** @description Laboratory UUID */
+        laboratoryId: string;
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        content: {
+          "application/json": components["schemas"]["LaboratoryWorkflowCostRow"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      500: components["responses"]["InternalError"];
+    };
+  };
+  /** List Run Costs */
+  listRunCosts: {
+    parameters: {
+      query: {
+        /** @description Organization UUID */
+        organizationId: string;
+        /** @description month, 30d, 60d or 90d; rolling periods end today (UTC) */
+        period: string;
+        /** @description YYYY-MM; required when period is month */
+        month?: string;
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        content: {
+          "application/json": components["schemas"]["RunCostsReport"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      500: components["responses"]["InternalError"];
+    };
+  };
+  /** List Run Limit Events */
+  listRunLimitEvents: {
+    parameters: {
+      query: {
+        /** @description Organization UUID */
+        organizationId: string;
+        /** @description month, 30d, 60d or 90d; rolling periods end today (UTC) */
+        period: string;
+        /** @description YYYY-MM; required when period is month */
+        month?: string;
+        /** @description warned or blocked */
+        kind: string;
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        content: {
+          "application/json": components["schemas"]["RunLimitEventsResponse"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      500: components["responses"]["InternalError"];
+    };
+  };
   /** Update Laboratory Run Limits */
   updateLaboratoryRunLimits: {
     parameters: {
@@ -6480,6 +6773,32 @@ export interface operations {
     requestBody: {
       content: {
         "application/json": components["schemas"]["UpdateLaboratoryRunLimitsRequest"];
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        content: {
+          "application/json": components["schemas"]["Laboratory"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      500: components["responses"]["InternalError"];
+    };
+  };
+  /** Update Laboratory Workflow Run Limits */
+  updateLaboratoryWorkflowRunLimits: {
+    parameters: {
+      path: {
+        id: string;
+      };
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["UpdateLaboratoryWorkflowRunLimitsRequest"];
       };
     };
     responses: {
@@ -6706,27 +7025,6 @@ export interface operations {
       500: components["responses"]["InternalError"];
     };
   };
-  /** Edit Workflow Key Output Delivery */
-  editWorkflowKeyOutputDelivery: {
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["EditWorkflowKeyOutputDeliveryRequest"];
-      };
-    };
-    responses: {
-      /** @description Success */
-      200: {
-        content: {
-          "application/json": components["schemas"]["WorkflowKeyOutputs"];
-        };
-      };
-      400: components["responses"]["BadRequest"];
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      404: components["responses"]["NotFound"];
-      500: components["responses"]["InternalError"];
-    };
-  };
   /** Edit Workflow Key Outputs */
   editWorkflowKeyOutputs: {
     requestBody: {
@@ -6793,18 +7091,18 @@ export interface operations {
       500: components["responses"]["InternalError"];
     };
   };
-  /** Request Run Microreact Export */
-  requestRunMicroreactExport: {
+  /** Request Run Key Output Delivery */
+  requestRunKeyOutputDelivery: {
     requestBody: {
       content: {
-        "application/json": components["schemas"]["RequestRunMicroreactExportRequest"];
+        "application/json": components["schemas"]["RequestRunKeyOutputDeliveryRequest"];
       };
     };
     responses: {
       /** @description Success */
       200: {
         content: {
-          "application/json": components["schemas"]["RequestRunMicroreactExportResponse"];
+          "application/json": components["schemas"]["RequestRunKeyOutputDeliveryResponse"];
         };
       };
       400: components["responses"]["BadRequest"];

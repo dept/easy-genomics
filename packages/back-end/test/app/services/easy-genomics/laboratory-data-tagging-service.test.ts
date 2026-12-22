@@ -28,6 +28,7 @@ import {
   decodeS3ObjectRef,
   encodeS3ObjectRef,
   LaboratoryDataTaggingService,
+  permanentTagIdForLaboratory,
 } from '../../../../src/app/services/easy-genomics/laboratory-data-tagging-service';
 
 function labFixture(overrides?: Partial<Laboratory>): Laboratory {
@@ -1731,5 +1732,48 @@ describe('LaboratoryDataTaggingService expired run output markers', () => {
       expect(unmarshall(input.Key)).toEqual({ LaboratoryId: 'lab-1', Sk: `RUNOUTPUT#${runId}` });
       expect(unmarshall(input.ExpressionAttributeValues)[':folderCleanedAt']).toEqual(expect.any(String));
     });
+  });
+});
+
+describe('LaboratoryDataTaggingService.clearMapsForDeletedSample', () => {
+  let svc: LaboratoryDataTaggingService;
+  let mockDeleteItem: jest.Mock;
+  let mockUpdateItem: jest.Mock;
+  let mockGetItem: jest.Mock;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    svc = new LaboratoryDataTaggingService();
+    mockDeleteItem = jest.fn().mockResolvedValue({});
+    mockUpdateItem = jest.fn().mockResolvedValue({});
+    mockGetItem = jest.fn().mockResolvedValue({
+      Item: marshall({ LaboratoryId: 'lab-1', Sk: 'TAG#tag-1', TagId: 'tag-1', Kind: 'standard', FileCount: 2 }),
+    });
+    (svc as unknown as { deleteItem: typeof mockDeleteItem }).deleteItem = mockDeleteItem;
+    (svc as unknown as { updateItem: typeof mockUpdateItem }).updateItem = mockUpdateItem;
+    (svc as unknown as { getItem: typeof mockGetItem }).getItem = mockGetItem;
+  });
+
+  it('skips the permanent tag and does not decrement a map row that is already gone', async () => {
+    const permanentId = permanentTagIdForLaboratory('lab-1');
+    mockDeleteItem.mockImplementation(async (input: { ConditionExpression?: string }) => {
+      if (input.ConditionExpression) {
+        throw new ConditionalCheckFailedException({ message: 'missing', $metadata: {} });
+      }
+    });
+
+    await svc.clearMapsForDeletedSample('lab-1', 'sample-1', [permanentId, 'tag-1']);
+
+    expect(mockDeleteItem).toHaveBeenCalledTimes(1);
+    expect(mockUpdateItem).not.toHaveBeenCalled();
+  });
+
+  it('decrements the tag count only when the map row is deleted', async () => {
+    await svc.clearMapsForDeletedSample('lab-1', 'sample-1', ['tag-1']);
+    expect(mockUpdateItem).toHaveBeenCalledTimes(1);
+
+    mockDeleteItem.mockRejectedValueOnce(new ConditionalCheckFailedException({ message: 'missing', $metadata: {} }));
+    await svc.clearMapsForDeletedSample('lab-1', 'sample-1', ['tag-1']);
+    expect(mockUpdateItem).toHaveBeenCalledTimes(1);
   });
 });

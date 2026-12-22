@@ -3,6 +3,7 @@ process.env.NAME_PREFIX = 'unit-test';
 import { Laboratory, LaboratoryRunLimits } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/laboratory';
 import {
   RunCostEstimateFailedError,
+  RunCostLimitExceededError,
   RunSampleLimitExceededError,
   RunSamplesNotCountedError,
 } from '@easy-genomics/shared-lib/src/app/utils/HttpError';
@@ -15,13 +16,25 @@ jest.mock('../../../../src/app/services/easy-genomics/run-cost-estimation-servic
   })),
 }));
 
+const mockRecord = jest.fn();
+jest.mock('../../../../src/app/services/easy-genomics/run-limit-event-service', () => ({
+  ...jest.requireActual('../../../../src/app/services/easy-genomics/run-limit-event-service'),
+  RunLimitEventService: jest.fn().mockImplementation(() => ({
+    record: (...args: unknown[]) => mockRecord(...args),
+  })),
+}));
+
 import { readSampleSheet, sumObjectBytes } from '../../../../src/app/services/easy-genomics/run-input-profile-service';
 import {
+  effectiveRunLimits,
   evaluateRunLimits,
   hasAnyRunLimit,
+  RunLimitActor,
   RunLimitCheckService,
   RunLimitInput,
+  runLimitActorOf,
 } from '../../../../src/app/services/easy-genomics/run-limit-check-service';
+import { blockedAttemptId } from '../../../../src/app/services/easy-genomics/run-limit-event-service';
 
 const availableEstimate = (median: number) => ({
   estimateAvailable: true,
@@ -116,6 +129,7 @@ describe('RunLimitCheckService', () => {
   const mockSumObjectBytes = sumObjectBytes as jest.Mock;
   let service: RunLimitCheckService;
   let warnSpy: jest.SpyInstance;
+  let errorSpy: jest.SpyInstance;
   const loggedLines = () => warnSpy.mock.calls.map(([line]) => JSON.parse(line as string));
 
   beforeEach(() => {
@@ -123,18 +137,45 @@ describe('RunLimitCheckService', () => {
     mockReadSampleSheet.mockResolvedValue({ outcome: 'read', sampleCount: 96, dataFileKeys: ['a.fq.gz'] });
     mockSumObjectBytes.mockResolvedValue(5000);
     mockEstimate.mockReset().mockResolvedValue(availableEstimate(120));
+    mockRecord.mockReset().mockResolvedValue('recorded');
     warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
     service = new RunLimitCheckService();
   });
 
   afterEach(() => {
     warnSpy.mockRestore();
+    errorSpy.mockRestore();
   });
 
-  describe('checkRunLimits', () => {
+  const actor: RunLimitActor = { UserId: 'user-1', UserEmail: 'user@example.com' };
+  const expectedEvent = (Kind: 'warned' | 'blocked') => ({
+    OrganizationId: 'org-1',
+    LaboratoryId: 'lab-1',
+    Platform: 'AWS HealthOmics',
+    WorkflowExternalId: 'wf-123',
+    WorkflowVersionName: 'v1',
+    UserId: 'user-1',
+    UserEmail: 'user@example.com',
+    Kind,
+    OccurredAt: expect.any(String),
+  });
+
+  /** A count write that settles a macrotask later, so a caller that doesn't await it settles first. */
+  const slowCountWrite = (outcome: 'resolve' | 'reject') => {
+    const state = { settled: false };
+    mockRecord.mockImplementation(async () => {
+      await new Promise((resolve) => setImmediate(resolve));
+      state.settled = true;
+      if (outcome === 'reject') throw new Error('ProvisionedThroughputExceededException');
+    });
+    return state;
+  };
+
+  describe('checkReviewRunLimits', () => {
     it('does no reads for a lab with no limits', async () => {
-      await expect(service.checkRunLimits(withLimits({}), input)).resolves.toBeUndefined();
-      await expect(service.checkRunLimits(laboratory, input)).resolves.toBeUndefined();
+      await expect(service.checkReviewRunLimits(withLimits({}), input, actor)).resolves.toBeUndefined();
+      await expect(service.checkReviewRunLimits(laboratory, input, actor)).resolves.toBeUndefined();
 
       expect(mockReadSampleSheet).not.toHaveBeenCalled();
       expect(mockSumObjectBytes).not.toHaveBeenCalled();
@@ -142,7 +183,7 @@ describe('RunLimitCheckService', () => {
     });
 
     it('checks a sample-only lab without computing the estimate', async () => {
-      await expect(service.checkRunLimits(withLimits({ SamplesBlockAbove: 500 }), input)).resolves.toEqual({
+      await expect(service.checkReviewRunLimits(withLimits({ SamplesBlockAbove: 500 }), input, actor)).resolves.toEqual({
         outcome: 'pass',
         hits: [],
         costEstimate: 'notChecked',
@@ -156,7 +197,7 @@ describe('RunLimitCheckService', () => {
     });
 
     it('carries the counted samples in a cost-only lab', async () => {
-      const verdict = await service.checkRunLimits(withLimits({ CostWarnAboveUsd: 150 }), input);
+      const verdict = await service.checkReviewRunLimits(withLimits({ CostWarnAboveUsd: 150 }), input, actor);
 
       expect(verdict).toEqual({ outcome: 'pass', hits: [], costEstimate: 'available', sampleCount: 96 });
     });
@@ -164,13 +205,13 @@ describe('RunLimitCheckService', () => {
     it('carries zero samples for a header-only sheet', async () => {
       mockReadSampleSheet.mockResolvedValue({ outcome: 'read', sampleCount: 0, dataFileKeys: [] });
 
-      const verdict = await service.checkRunLimits(withLimits({ SamplesWarnAbove: 300 }), input);
+      const verdict = await service.checkReviewRunLimits(withLimits({ SamplesWarnAbove: 300 }), input, actor);
 
       expect(verdict?.sampleCount).toBe(0);
     });
 
     it('estimates from the server-read samples, rethrowing history errors, with the settings it was given', async () => {
-      await service.checkRunLimits(withLimits({ CostBlockAboveUsd: 400 }), input);
+      await service.checkReviewRunLimits(withLimits({ CostBlockAboveUsd: 400 }), input, actor);
 
       expect(mockSumObjectBytes).toHaveBeenCalledWith('lab-bucket', ['a.fq.gz']);
       expect(mockEstimate).toHaveBeenCalledWith(
@@ -191,7 +232,7 @@ describe('RunLimitCheckService', () => {
     it('compares the scaled median against the cost amounts', async () => {
       mockEstimate.mockResolvedValue(availableEstimate(416.67));
 
-      const verdict = await service.checkRunLimits(withLimits({ CostBlockAboveUsd: 400 }), input);
+      const verdict = await service.checkReviewRunLimits(withLimits({ CostBlockAboveUsd: 400 }), input, actor);
 
       expect(verdict?.hits).toEqual([{ limit: 'cost', level: 'block', amount: 400, runValue: 416.67 }]);
     });
@@ -200,7 +241,7 @@ describe('RunLimitCheckService', () => {
       mockEstimate.mockResolvedValue(unavailableEstimate);
       mockReadSampleSheet.mockResolvedValue({ outcome: 'read', sampleCount: 100, dataFileKeys: [] });
 
-      const verdict = await service.checkRunLimits(withLimits({ SamplesWarnAbove: 300, CostBlockAboveUsd: 1 }), input);
+      const verdict = await service.checkReviewRunLimits(withLimits({ SamplesWarnAbove: 300, CostBlockAboveUsd: 1 }), input, actor);
 
       expect(verdict).toEqual({ outcome: 'pass', hits: [], costEstimate: 'notEnoughHistory', sampleCount: 100 });
     });
@@ -211,7 +252,7 @@ describe('RunLimitCheckService', () => {
         mockReadSampleSheet.mockResolvedValue({ outcome: 'notRead', reason });
 
         await expect(
-          service.checkRunLimits(withLimits({ SamplesWarnAbove: 300, CostBlockAboveUsd: 400 }), input),
+          service.checkReviewRunLimits(withLimits({ SamplesWarnAbove: 300, CostBlockAboveUsd: 400 }), input, actor),
         ).rejects.toBeInstanceOf(RunSamplesNotCountedError);
         expect(mockEstimate).not.toHaveBeenCalled();
       },
@@ -224,10 +265,13 @@ describe('RunLimitCheckService', () => {
       async (reason) => {
         mockReadSampleSheet.mockResolvedValue({ outcome: 'notRead', reason });
 
-        const rejection = service.checkRunLimits(withLimits({ CostWarnAboveUsd: 150 }), input);
+        const rejection = service.checkReviewRunLimits(withLimits({ CostWarnAboveUsd: 150 }), input, actor);
 
         await expect(rejection).rejects.toBeInstanceOf(RunSamplesNotCountedError);
-        await expect(rejection).rejects.toThrow(/cost limit/);
+        await expect(rejection).rejects.toHaveProperty(
+          'message',
+          'The samples in this run could not be counted, so its cost could not be checked against its cost limit. Check the sample sheet and try again.',
+        );
         expect(mockEstimate).not.toHaveBeenCalled();
       },
     );
@@ -235,7 +279,7 @@ describe('RunLimitCheckService', () => {
     it('reports a failed estimate as a cost estimate failure', async () => {
       mockEstimate.mockRejectedValue(new Error('AccessDeniedException'));
 
-      await expect(service.checkRunLimits(withLimits({ CostBlockAboveUsd: 400 }), input)).rejects.toBeInstanceOf(
+      await expect(service.checkReviewRunLimits(withLimits({ CostBlockAboveUsd: 400 }), input, actor)).rejects.toBeInstanceOf(
         RunCostEstimateFailedError,
       );
     });
@@ -243,9 +287,135 @@ describe('RunLimitCheckService', () => {
     it('reports failed input sizing as a cost estimate failure', async () => {
       mockSumObjectBytes.mockRejectedValue(new Error('boom'));
 
-      await expect(service.checkRunLimits(withLimits({ CostBlockAboveUsd: 400 }), input)).rejects.toBeInstanceOf(
+      await expect(service.checkReviewRunLimits(withLimits({ CostBlockAboveUsd: 400 }), input, actor)).rejects.toBeInstanceOf(
         RunCostEstimateFailedError,
       );
+    });
+
+
+    describe('recording a blocked review', () => {
+      const sampleBlockedLab = withLimits({ SamplesBlockAbove: 50 });
+
+      it('records a review-step block once and returns the verdict', async () => {
+        const verdict = await service.checkReviewRunLimits(sampleBlockedLab, input, actor);
+
+        expect(verdict?.outcome).toBe('block');
+        expect(mockRecord).toHaveBeenCalledTimes(1);
+        expect(mockRecord).toHaveBeenCalledWith({
+          ...expectedEvent('blocked'),
+          EventId: blockedAttemptId({
+            laboratoryId: 'lab-1',
+            platform: 'AWS HealthOmics',
+            workflowExternalId: 'wf-123',
+            userId: 'user-1',
+            sampleSheetS3Url: 's3://lab-bucket/run/samplesheet.csv',
+            source: 'review',
+          }),
+          Source: 'review',
+          Reason: 'limitExceeded',
+          Hits: [{ limit: 'samples', level: 'block', amount: 50, runValue: 96 }],
+          SampleCount: 96,
+        });
+      });
+
+      it('gives the same event id on every refresh of the same review', async () => {
+        await service.checkReviewRunLimits(sampleBlockedLab, input, actor);
+        await service.checkReviewRunLimits(sampleBlockedLab, input, actor);
+
+        expect(mockRecord.mock.calls[1][0].EventId).toBe(mockRecord.mock.calls[0][0].EventId);
+      });
+
+      it('records a review-step samplesNotCounted error with its reason and rethrows it unchanged', async () => {
+        mockReadSampleSheet.mockResolvedValue({ outcome: 'notRead', reason: 'unreadable' });
+
+        const error = await service.checkReviewRunLimits(sampleBlockedLab, input, actor).catch((err) => err);
+
+        expect(error).toBeInstanceOf(RunSamplesNotCountedError);
+        expect(mockRecord).toHaveBeenCalledWith(
+          expect.objectContaining({ Source: 'review', Reason: 'samplesNotCounted', Hits: [] }),
+        );
+      });
+
+      it('records a review-step cost estimate failure with its reason and rethrows it unchanged', async () => {
+        mockEstimate.mockRejectedValue(new Error('AccessDeniedException'));
+
+        const error = await service
+          .checkReviewRunLimits(withLimits({ CostBlockAboveUsd: 400 }), input, actor)
+          .catch((err) => err);
+
+        expect(error).toBeInstanceOf(RunCostEstimateFailedError);
+        expect(mockRecord).toHaveBeenCalledWith(
+          expect.objectContaining({ Source: 'review', Reason: 'costEstimateFailed' }),
+        );
+      });
+
+      it('records a block with no sample sheet under a stable event id', async () => {
+        mockReadSampleSheet.mockResolvedValue({ outcome: 'notRead', reason: 'noSampleSheet' });
+        const sheetless = { ...input, sampleSheetS3Url: undefined };
+
+        await service.checkReviewRunLimits(sampleBlockedLab, sheetless, actor).catch(() => undefined);
+
+        expect(mockRecord.mock.calls[0][0].EventId).toBe(
+          blockedAttemptId({
+            laboratoryId: 'lab-1',
+            platform: 'AWS HealthOmics',
+            workflowExternalId: 'wf-123',
+            userId: 'user-1',
+            source: 'review',
+          }),
+        );
+      });
+
+      it('logs a review-step block with its source, and only the first time it is recorded', async () => {
+        await service.checkReviewRunLimits(sampleBlockedLab, input, actor);
+        mockRecord.mockResolvedValue('already-recorded');
+        await service.checkReviewRunLimits(sampleBlockedLab, input, actor);
+
+        expect(warnSpy).toHaveBeenCalledTimes(1);
+        expect(loggedLines()[0]).toMatchObject({ event: 'RUN_LIMIT_BLOCKED', source: 'review' });
+      });
+
+      it('records a launch block after a review block of the same run as a separate event', async () => {
+        await service.checkReviewRunLimits(sampleBlockedLab, input, actor);
+        await service.assertLaunchWithinLimits(sampleBlockedLab, input, actor).catch(() => undefined);
+
+        expect(mockRecord.mock.calls[1][0].EventId).not.toBe(mockRecord.mock.calls[0][0].EventId);
+        expect(mockRecord.mock.calls[1][0].Source).toBe('launch');
+      });
+
+      it('records nothing for a pass or warn on the review step', async () => {
+        mockEstimate.mockResolvedValue(availableEstimate(182.5));
+
+        await service.checkReviewRunLimits(withLimits({ CostWarnAboveUsd: 150 }), input, actor);
+        await service.checkReviewRunLimits(withLimits({ SamplesBlockAbove: 500 }), input, actor);
+        await service.checkReviewRunLimits(laboratory, input, actor);
+
+        expect(mockRecord).not.toHaveBeenCalled();
+      });
+
+      it('still returns the verdict when recording fails', async () => {
+        slowCountWrite('reject');
+
+        await expect(service.checkReviewRunLimits(sampleBlockedLab, input, actor)).resolves.toMatchObject({
+          outcome: 'block',
+        });
+      });
+    });
+  });
+
+  describe('runLimitActorOf', () => {
+    const eventWithClaims = (claims: Record<string, string>) => ({ requestContext: { authorizer: { claims } } }) as any;
+
+    it('prefers UserId, then the Cognito username, then unknown, and carries the email', () => {
+      expect(runLimitActorOf(eventWithClaims({ 'UserId': 'u1', 'cognito:username': 'c1', 'email': 'a@b.c' }))).toEqual({
+        UserId: 'u1',
+        UserEmail: 'a@b.c',
+      });
+      expect(runLimitActorOf(eventWithClaims({ 'cognito:username': 'c1' }))).toEqual({
+        UserId: 'c1',
+        UserEmail: undefined,
+      });
+      expect(runLimitActorOf(eventWithClaims({})).UserId).toBe('unknown');
     });
   });
 
@@ -255,7 +425,7 @@ describe('RunLimitCheckService', () => {
       mockEstimate.mockResolvedValue(availableEstimate(416.67));
       const lab = withLimits({ SamplesBlockAbove: 500, CostBlockAboveUsd: 400 });
 
-      const rejection = service.assertLaunchWithinLimits(lab, input, 'user-1');
+      const rejection = service.assertLaunchWithinLimits(lab, input, actor);
 
       await expect(rejection).rejects.toBeInstanceOf(RunSampleLimitExceededError);
       await expect(rejection).rejects.toThrow(/1000 samples/);
@@ -267,6 +437,7 @@ describe('RunLimitCheckService', () => {
         platform: 'AWS HealthOmics',
         workflowExternalId: 'wf-123',
         workflowVersionName: 'v1',
+        source: 'launch',
         userId: 'user-1',
         reason: 'limitExceeded',
         hits: [
@@ -282,7 +453,7 @@ describe('RunLimitCheckService', () => {
       mockEstimate.mockRejectedValue(new Error('AccessDeniedException'));
       const lab = withLimits({ CostBlockAboveUsd: 400 });
 
-      const error = await service.assertLaunchWithinLimits(lab, input, 'user-1').catch((err) => err);
+      const error = await service.assertLaunchWithinLimits(lab, input, actor).catch((err) => err);
 
       expect(error).toBeInstanceOf(RunCostEstimateFailedError);
       expect(warnSpy).toHaveBeenCalledTimes(1);
@@ -293,15 +464,71 @@ describe('RunLimitCheckService', () => {
       mockReadSampleSheet.mockResolvedValue({ outcome: 'notRead', reason: 'unreadable' });
 
       await expect(
-        service.assertLaunchWithinLimits(withLimits({ SamplesBlockAbove: 500 }), input, 'user-1'),
+        service.assertLaunchWithinLimits(withLimits({ SamplesBlockAbove: 500 }), input, actor),
       ).rejects.toBeInstanceOf(RunSamplesNotCountedError);
       expect(loggedLines()[0]).toMatchObject({ reason: 'samplesNotCounted', hits: [] });
+    });
+
+    describe('counting the blocked launch', () => {
+      const sampleBlockedLab = withLimits({ SamplesBlockAbove: 50 });
+
+      it('records one blocked launch and has finished the write before it throws the limit error', async () => {
+        const countWrite = slowCountWrite('resolve');
+
+        const error = await service.assertLaunchWithinLimits(sampleBlockedLab, input, actor).catch((err) => {
+          expect(countWrite.settled).toBe(true);
+          return err;
+        });
+
+        expect(error).toBeInstanceOf(RunSampleLimitExceededError);
+        expect(mockRecord).toHaveBeenCalledTimes(1);
+        expect(mockRecord).toHaveBeenCalledWith(
+          expect.objectContaining({ ...expectedEvent('blocked'), Source: 'launch', Reason: 'limitExceeded' }),
+        );
+      });
+
+      it('records a launch blocked because its samples could not be counted, before rethrowing', async () => {
+        mockReadSampleSheet.mockResolvedValue({ outcome: 'notRead', reason: 'unreadable' });
+        const countWrite = slowCountWrite('resolve');
+
+        const error = await service.assertLaunchWithinLimits(sampleBlockedLab, input, actor).catch((err) => {
+          expect(countWrite.settled).toBe(true);
+          return err;
+        });
+
+        expect(error).toBeInstanceOf(RunSamplesNotCountedError);
+        expect(mockRecord).toHaveBeenCalledWith(
+          expect.objectContaining({ ...expectedEvent('blocked'), Source: 'launch', Reason: 'samplesNotCounted' }),
+        );
+      });
+
+      it('still throws the limit error, not the write error, when recording fails, and logs the failure', async () => {
+        const countWrite = slowCountWrite('reject');
+
+        const error = await service.assertLaunchWithinLimits(sampleBlockedLab, input, actor).catch((err) => err);
+
+        expect(countWrite.settled).toBe(true);
+        expect(error).toBeInstanceOf(RunSampleLimitExceededError);
+        expect(errorSpy).toHaveBeenCalledWith(
+          expect.stringMatching(/RUN_LIMIT_BLOCKED.*LaboratoryId=lab-1/),
+          expect.objectContaining({ message: 'ProvisionedThroughputExceededException' }),
+        );
+      });
+
+      it('does not record a launch that passed or was only warned', async () => {
+        mockEstimate.mockResolvedValue(availableEstimate(182.5));
+
+        await service.assertLaunchWithinLimits(withLimits({ CostWarnAboveUsd: 150 }), input, actor);
+        await service.assertLaunchWithinLimits(laboratory, input, actor);
+
+        expect(mockRecord).not.toHaveBeenCalled();
+      });
     });
 
     it('returns a warn verdict without logging', async () => {
       mockEstimate.mockResolvedValue(availableEstimate(182.5));
 
-      const verdict = await service.assertLaunchWithinLimits(withLimits({ CostWarnAboveUsd: 150 }), input, 'user-1');
+      const verdict = await service.assertLaunchWithinLimits(withLimits({ CostWarnAboveUsd: 150 }), input, actor);
 
       expect(verdict?.outcome).toBe('warn');
       expect(warnSpy).not.toHaveBeenCalled();
@@ -316,8 +543,8 @@ describe('RunLimitCheckService', () => {
       sampleCount: 100,
     };
 
-    it('logs the warned launch with the started run id', () => {
-      service.logWarnedLaunch(laboratory, input, 'user-1', warnVerdict, 'run-123');
+    it('logs the warned launch with the started run id', async () => {
+      await service.logWarnedLaunch(laboratory, input, actor, warnVerdict, { ExternalRunId: 'run-123', RunName: 'my run' });
 
       expect(warnSpy).toHaveBeenCalledTimes(1);
       expect(loggedLines()[0]).toEqual({
@@ -327,6 +554,7 @@ describe('RunLimitCheckService', () => {
         platform: 'AWS HealthOmics',
         workflowExternalId: 'wf-123',
         workflowVersionName: 'v1',
+        source: 'launch',
         externalRunId: 'run-123',
         userId: 'user-1',
         hits: warnVerdict.hits,
@@ -335,12 +563,153 @@ describe('RunLimitCheckService', () => {
     });
 
     it.each([undefined, { outcome: 'pass' as const, hits: [], costEstimate: 'notChecked' as const }])(
-      'logs nothing for a launch that was not warned (%p)',
-      (verdict) => {
-        service.logWarnedLaunch(laboratory, input, 'user-1', verdict, 'run-123');
+      'logs and records nothing for a launch that was not warned (%p)',
+      async (verdict) => {
+        await service.logWarnedLaunch(laboratory, input, actor, verdict, { ExternalRunId: 'run-123', RunName: 'my run' });
 
         expect(warnSpy).not.toHaveBeenCalled();
+        expect(mockRecord).not.toHaveBeenCalled();
       },
     );
+
+    it('records one warned launch and has finished the write when it resolves', async () => {
+      const countWrite = slowCountWrite('resolve');
+
+      await service.logWarnedLaunch(laboratory, input, actor, warnVerdict, { ExternalRunId: 'run-123', RunName: 'my run' });
+
+      expect(countWrite.settled).toBe(true);
+      expect(mockRecord).toHaveBeenCalledTimes(1);
+      expect(mockRecord).toHaveBeenCalledWith(
+        expect.objectContaining({
+          ...expectedEvent('warned'),
+          EventId: 'run-123',
+          ExternalRunId: 'run-123',
+          RunName: 'my run',
+          Source: 'launch',
+        }),
+      );
+    });
+
+    it('logs a failed recording without throwing, so the started launch still returns', async () => {
+      const countWrite = slowCountWrite('reject');
+
+      await expect(
+        service.logWarnedLaunch(laboratory, input, actor, warnVerdict, { ExternalRunId: 'run-123', RunName: 'my run' }),
+      ).resolves.toBeUndefined();
+
+      expect(countWrite.settled).toBe(true);
+      expect(errorSpy).toHaveBeenCalledWith(
+        expect.stringMatching(/RUN_LIMIT_WARNED.*LaboratoryId=lab-1/),
+        expect.objectContaining({ message: 'ProvisionedThroughputExceededException' }),
+      );
+    });
+  });
+
+  describe('workflow cost limits', () => {
+    const workflowLimits = { 'HEALTH_OMICS#5734690': { WorkflowName: 'nf-core/rnaseq', CostBlockAboveUsd: 800 } };
+    const limitedLab = {
+      ...laboratory,
+      RunLimits: { CostWarnAboveUsd: 150, CostBlockAboveUsd: 400 },
+      WorkflowRunLimits: workflowLimits,
+    } as Laboratory;
+    const run: RunLimitInput = { ...input, workflowExternalId: '5734690', workflowVersionName: '3.14' };
+
+    it("passes a US$600 run under the workflow's US$800 block amount, warning on the lab's US$150", async () => {
+      mockEstimate.mockResolvedValue(availableEstimate(600));
+
+      const verdict = await service.checkReviewRunLimits(limitedLab, run, actor);
+
+      expect(verdict?.outcome).toBe('warn');
+      expect(verdict?.hits).toEqual([{ limit: 'cost', level: 'warn', amount: 150, runValue: 600 }]);
+    });
+
+    it("blocks a US$900 run on the workflow's amount and says so", async () => {
+      mockEstimate.mockResolvedValue(availableEstimate(900));
+
+      const verdict = await service.checkReviewRunLimits(limitedLab, run, actor);
+      expect(verdict?.hits).toEqual([
+        { limit: 'cost', level: 'block', amount: 800, runValue: 900, amountSource: 'workflow' },
+      ]);
+
+      const launch = service.assertLaunchWithinLimits(limitedLab, run, actor);
+      await expect(launch).rejects.toBeInstanceOf(RunCostLimitExceededError);
+      await expect(launch).rejects.toThrow("this workflow's block amount of $800.00");
+    });
+
+    it("checks a lab whose only limits are the workflow's", async () => {
+      mockEstimate.mockResolvedValue(availableEstimate(900));
+      const workflowOnlyLab = { ...laboratory, WorkflowRunLimits: workflowLimits } as Laboratory;
+
+      const verdict = await service.checkReviewRunLimits(workflowOnlyLab, run, actor);
+
+      expect(verdict?.outcome).toBe('block');
+      expect(verdict?.hits).toEqual([
+        { limit: 'cost', level: 'block', amount: 800, runValue: 900, amountSource: 'workflow' },
+      ]);
+    });
+
+    it('checks a new version against the same workflow limits', async () => {
+      mockEstimate.mockResolvedValue(availableEstimate(900));
+
+      const verdict = await service.checkReviewRunLimits(limitedLab, { ...run, workflowVersionName: '3.15' }, actor);
+
+      expect(verdict?.hits).toEqual([
+        { limit: 'cost', level: 'block', amount: 800, runValue: 900, amountSource: 'workflow' },
+      ]);
+    });
+
+    it('uses the SEQERA key for a Seqera launch', async () => {
+      mockEstimate.mockResolvedValue(availableEstimate(900));
+      const seqeraLab = {
+        ...limitedLab,
+        WorkflowRunLimits: { 'SEQERA#42': { WorkflowName: 'nf-core/sarek', CostBlockAboveUsd: 800 } },
+      } as Laboratory;
+
+      const verdict = await service.checkReviewRunLimits(
+        seqeraLab,
+        { ...run, platform: 'Seqera Cloud', workflowExternalId: '42' },
+        actor,
+      );
+
+      expect(verdict?.hits).toEqual([
+        { limit: 'cost', level: 'block', amount: 800, runValue: 900, amountSource: 'workflow' },
+      ]);
+    });
+
+    it("ignores another workflow's limits", async () => {
+      mockEstimate.mockResolvedValue(availableEstimate(900));
+      const otherWorkflowLab = {
+        ...limitedLab,
+        WorkflowRunLimits: { 'HEALTH_OMICS#999': { WorkflowName: 'other', CostBlockAboveUsd: 800 } },
+      } as Laboratory;
+
+      const verdict = await service.checkReviewRunLimits(otherWorkflowLab, run, actor);
+
+      expect(verdict?.hits).toEqual([{ limit: 'cost', level: 'block', amount: 400, runValue: 900 }]);
+    });
+
+    it('still makes no reads for a lab with no lab or workflow limits', async () => {
+      const noLimitsLab = { ...laboratory, WorkflowRunLimits: {} } as Laboratory;
+
+      await expect(service.checkReviewRunLimits(noLimitsLab, run, actor)).resolves.toBeUndefined();
+
+      expect(mockReadSampleSheet).not.toHaveBeenCalled();
+      expect(mockEstimate).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('effectiveRunLimits', () => {
+    it("keeps the lab's sample amounts and resolves each cost amount on its own", () => {
+      const lab = {
+        ...laboratory,
+        RunLimits: { SamplesBlockAbove: 500, CostWarnAboveUsd: 150, CostBlockAboveUsd: 400 },
+        WorkflowRunLimits: { 'HEALTH_OMICS#wf-123': { WorkflowName: 'x', CostBlockAboveUsd: 800 } },
+      } as Laboratory;
+
+      expect(effectiveRunLimits(lab, input)).toEqual({
+        limits: { SamplesBlockAbove: 500, CostWarnAboveUsd: 150, CostBlockAboveUsd: 800 },
+        costFromWorkflow: { warn: false, block: true },
+      });
+    });
   });
 });
