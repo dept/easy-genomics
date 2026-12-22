@@ -18,6 +18,7 @@ import { InvalidRequestError } from '@easy-genomics/shared-lib/lib/app/utils/Htt
 import type { LaboratoryS3Access } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/laboratory-s3-access';
 import { LaboratoryS3AccessService } from '../../../src/app/services/easy-genomics/laboratory-s3-access-service';
 import {
+  assertLaboratoryCanReadS3Objects,
   assertLaboratoryHasS3BucketAccess,
   assertWholeBucketGrantsAllowed,
   findAllowedPrefix,
@@ -250,6 +251,89 @@ describe('laboratory-s3-access-utils', () => {
       const rows = [{ ...allowRow('bucket-a'), AllowedPrefix: 'sample-3-18/' }];
       mockListByLaboratoryId.mockResolvedValueOnce(rows);
       await expect(assertLaboratoryHasS3BucketAccess(labStrict, 'bucket-a', accessService)).resolves.toEqual(rows);
+    });
+  });
+
+  describe('assertLaboratoryCanReadS3Objects', () => {
+    const accessService = new LaboratoryS3AccessService();
+    const ORG_ID = '00000000-0000-0000-0000-000000000001';
+    const LAB_ID = '00000000-0000-0000-0000-000000000002';
+    const OTHER_LAB_ID = '00000000-0000-0000-0000-000000000003';
+    const lab = {
+      OrganizationId: ORG_ID,
+      LaboratoryId: LAB_ID,
+      EnableNewBucketsByDefault: false as const,
+      S3Bucket: 'bucket-a',
+    };
+    const labFile = { Bucket: 'bucket-a', Key: `${ORG_ID}/${LAB_ID}/aws-healthomics/tx-1/sample1_R1.fastq.gz` };
+    const otherLabFile = {
+      Bucket: 'bucket-a',
+      Key: `${ORG_ID}/${OTHER_LAB_ID}/aws-healthomics/tx-1/sample1_R1.fastq.gz`,
+    };
+
+    function grantRow(bucketName: string, extra: Partial<LaboratoryS3Access> = {}): LaboratoryS3Access {
+      return { LaboratoryId: LAB_ID, OrganizationId: ORG_ID, BucketName: bucketName, ...extra };
+    }
+
+    it("accepts a file in the lab's own folder of a granted bucket", async () => {
+      mockListByLaboratoryId.mockResolvedValue([grantRow('bucket-a')]);
+
+      await expect(assertLaboratoryCanReadS3Objects(lab, [labFile], accessService)).resolves.toBeUndefined();
+    });
+
+    it("rejects a file in another lab's folder", async () => {
+      mockListByLaboratoryId.mockResolvedValue([grantRow('bucket-a')]);
+
+      await expect(assertLaboratoryCanReadS3Objects(lab, [labFile, otherLabFile], accessService)).rejects.toThrow(
+        'S3 key is outside the laboratory prefix',
+      );
+    });
+
+    it("accepts a file under the bucket's allowed folder and rejects one outside it", async () => {
+      mockListByLaboratoryId.mockResolvedValue([grantRow('shared-bucket', { AllowedPrefix: 'run-inputs/' })]);
+
+      await expect(
+        assertLaboratoryCanReadS3Objects(
+          lab,
+          [{ Bucket: 'shared-bucket', Key: 'run-inputs/s1_R1.fastq.gz' }],
+          accessService,
+        ),
+      ).resolves.toBeUndefined();
+      await expect(
+        assertLaboratoryCanReadS3Objects(
+          lab,
+          [{ Bucket: 'shared-bucket', Key: 'other/s1_R1.fastq.gz' }],
+          accessService,
+        ),
+      ).rejects.toThrow('S3 key is outside the laboratory prefix');
+    });
+
+    it("with a whole-bucket grant, accepts shared files but not another lab's folder", async () => {
+      mockListByLaboratoryId.mockResolvedValue([grantRow('shared-bucket', { AllowsWholeBucket: true })]);
+
+      await expect(
+        assertLaboratoryCanReadS3Objects(lab, [{ Bucket: 'shared-bucket', Key: 'shared/reference.fa' }], accessService),
+      ).resolves.toBeUndefined();
+      await expect(
+        assertLaboratoryCanReadS3Objects(lab, [{ ...otherLabFile, Bucket: 'shared-bucket' }], accessService),
+      ).rejects.toThrow('S3 key is outside the laboratory prefix');
+    });
+
+    it('rejects a file in a bucket the lab has no grant for, even under its own folder name', async () => {
+      mockListByLaboratoryId.mockResolvedValue([grantRow('bucket-a')]);
+
+      await expect(
+        assertLaboratoryCanReadS3Objects(lab, [{ ...labFile, Bucket: 'bucket-b' }], accessService),
+      ).rejects.toThrow('S3 bucket access denied');
+    });
+
+    it('loads the access rows once per bucket, not once per file', async () => {
+      mockListByLaboratoryId.mockResolvedValue([grantRow('bucket-a')]);
+      const secondLabFile = { ...labFile, Key: labFile.Key.replace('_R1', '_R2') };
+
+      await assertLaboratoryCanReadS3Objects(lab, [labFile, secondLabFile], accessService);
+
+      expect(mockListByLaboratoryId).toHaveBeenCalledTimes(1);
     });
   });
 });
