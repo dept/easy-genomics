@@ -1,6 +1,9 @@
 import { ListObjectsV2CommandOutput } from '@aws-sdk/client-s3';
 import { buildErrorResponse, buildResponse } from '@easy-genomics/shared-lib/lib/app/utils/common';
-import { InvalidRequestError, UnauthorizedAccessError } from '@easy-genomics/shared-lib/lib/app/utils/HttpError';
+import HttpError, {
+  InvalidRequestError,
+  UnauthorizedAccessError,
+} from '@easy-genomics/shared-lib/lib/app/utils/HttpError';
 import { RequestTopLevelBucketObjectsSchema } from '@easy-genomics/shared-lib/src/app/schema/easy-genomics/file/request-top-level-bucket-objects';
 import { RequestTopLevelBucketObjects } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/easy-genomics-api';
 import { Laboratory } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/laboratory';
@@ -65,14 +68,12 @@ export const handler: Handler = async (
     const laboratory: Laboratory = await laboratoryService.queryByLaboratoryId(laboratoryId);
 
     // Only Organisation Admins and Laboratory Members are allowed to access file listings
-    if (
-      !(
-        validateSystemAdminAccess(event) ||
-        validateOrganizationAdminAccess(event, laboratory.OrganizationId) ||
-        validateLaboratoryManagerAccess(event, laboratory.OrganizationId, laboratory.LaboratoryId) ||
-        validateLaboratoryTechnicianAccess(event, laboratory.OrganizationId, laboratory.LaboratoryId)
-      )
-    ) {
+    if (!(
+      validateSystemAdminAccess(event) ||
+      validateOrganizationAdminAccess(event, laboratory.OrganizationId) ||
+      validateLaboratoryManagerAccess(event, laboratory.OrganizationId, laboratory.LaboratoryId) ||
+      validateLaboratoryTechnicianAccess(event, laboratory.OrganizationId, laboratory.LaboratoryId)
+    )) {
       throw new UnauthorizedAccessError();
     }
 
@@ -177,11 +178,9 @@ export const handler: Handler = async (
     );
   } catch (error: any) {
     console.error('ERROR: ' + JSON.stringify(error));
-    if (error instanceof InvalidRequestError) {
-      return buildErrorResponse(error);
-    }
-    if (error instanceof UnauthorizedAccessError) {
-      return buildErrorResponse(error);
+    // Typed errors carry a status, code and message meant for the caller; anything else stays generic
+    if (error instanceof HttpError) {
+      return buildErrorResponse(error, event);
     }
     return buildErrorResponse(new Error('Internal server error'));
   }

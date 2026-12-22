@@ -1,3 +1,4 @@
+import { S3BucketAccessDeniedError } from '@easy-genomics/shared-lib/lib/app/utils/HttpError';
 import { APIGatewayProxyWithCognitoAuthorizerEvent, Context } from 'aws-lambda';
 import { handler } from '../../../../../src/app/controllers/easy-genomics/file/request-top-level-bucket-objects.lambda';
 
@@ -17,6 +18,7 @@ import {
   validateLaboratoryTechnicianAccess,
   validateOrganizationAdminAccess,
 } from '../../../../../src/app/utils/auth-utils';
+import { assertLaboratoryHasS3BucketAccess } from '../../../../../src/app/utils/laboratory-s3-access-utils';
 
 describe('request-top-level-bucket-objects Lambda', () => {
   let mockValidateOrgAdmin: jest.MockedFunction<typeof validateOrganizationAdminAccess>;
@@ -25,6 +27,7 @@ describe('request-top-level-bucket-objects Lambda', () => {
   let mockQueryByLaboratoryId: jest.Mock;
   let mockGetLaboratoryRun: jest.Mock;
   let mockListBucketObjectsV2: jest.Mock;
+  const mockAssertBucketAccess = assertLaboratoryHasS3BucketAccess as jest.Mock;
 
   const mockLaboratory = {
     OrganizationId: 'test-org-id',
@@ -331,6 +334,28 @@ describe('request-top-level-bucket-objects Lambda', () => {
     );
 
     expect(result.statusCode).toBe(403);
+    expect(mockListBucketObjectsV2).not.toHaveBeenCalled();
+  });
+
+  it('reports a bucket the laboratory may not use as S3 bucket access denied', async () => {
+    mockValidateOrgAdmin.mockReturnValue(true);
+    mockQueryByLaboratoryId.mockResolvedValue(mockLaboratory);
+    mockAssertBucketAccess.mockRejectedValueOnce(new S3BucketAccessDeniedError());
+
+    const result = await handler(
+      createMockEvent({
+        LaboratoryId: 'test-lab-id',
+        S3Bucket: 'test-bucket',
+        S3Prefix: 'test-org-id/test-lab-id/',
+      }),
+      createMockContext(),
+      () => {},
+    );
+
+    expect(result.statusCode).toBe(403);
+    const body = JSON.parse(result.body);
+    expect(body.ErrorCode).toBe('EG-333');
+    expect(body.Error).toContain('S3 bucket access denied');
     expect(mockListBucketObjectsV2).not.toHaveBeenCalled();
   });
 });
