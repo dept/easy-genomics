@@ -782,6 +782,8 @@ test user, for their own lab, Test Laboratory. The two sheets written by the own
       and the sheet is written in Test Laboratory's folder.
 - [x] **Own lab, upload-style key** — `R1` under `aws-healthomics/<transaction>/` in Test Laboratory's folder, no
       `validate`. Returns 200.
-- [ ] **Run setup in the UI** — upload two FASTQ files in a new run in Test Laboratory and continue past the upload
-      step. The sample sheet is generated as before.
+- [x] **Run setup in the UI** — run on 22 Dec 2026 through the branch's local front-end and back-end, as the
+      lab-technician test user. Started an `nf-core/demo` run in Test Laboratory, uploaded an R1/R2 FASTQ pair and
+      continued past the upload step. The sample sheet call returns 200, the sheet is written in the run's folder inside
+      Test Laboratory's folder with both files paired under one sample, and Edit Parameters opens with it as `input`.
 - [ ] **Quality** — the same run-setup flow as a lab technician.
