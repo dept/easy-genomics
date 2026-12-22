@@ -238,14 +238,21 @@
           <p v-else-if="tab === 'tree' && !props.loading && loaded" class="text-sm text-gray-500">
             This tree could not be drawn.
           </p>
-          <table v-else-if="tab === 'matrix' && matrix" class="w-full text-sm">
+          <table v-else-if="tab === 'matrix' && matrix" class="font-mono text-xs">
             <tbody>
               <tr
                 v-for="(line, index) in matrixRowsInView"
                 :key="index"
                 :class="selectedIds.has(line.sampleId) ? 'bg-amber-100' : ''"
               >
-                <td class="whitespace-pre px-2 py-1 font-mono text-xs">{{ line.text }}</td>
+                <td
+                  v-for="(value, column) in line.cells"
+                  :key="column"
+                  class="whitespace-nowrap px-2 py-1"
+                  :class="column === 0 ? 'text-left' : 'text-right'"
+                >
+                  {{ value }}
+                </td>
               </tr>
             </tbody>
           </table>

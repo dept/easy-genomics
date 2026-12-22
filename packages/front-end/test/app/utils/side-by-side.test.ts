@@ -34,9 +34,27 @@ describe('matrixRows', () => {
     const contents = '"","S1","S2"\n"S1",0,1\n"S2",1,0\n';
 
     expect(matrixRows('distances.csv', contents)).toEqual([
-      { text: '"","S1","S2"', sampleId: '' },
-      { text: '"S1",0,1', sampleId: 'S1' },
-      { text: '"S2",1,0', sampleId: 'S2' },
+      { cells: ['', 'S1', 'S2'], sampleId: '' },
+      { cells: ['S1', '0', '1'], sampleId: 'S1' },
+      { cells: ['S2', '1', '0'], sampleId: 'S2' },
+    ]);
+  });
+
+  it('splits a snp-dists table into cells so the columns line up', () => {
+    const contents = 'snp-dists 0.8.2\tS1\tS2\nS1\t0\t14\nS2\t14\t0\n';
+
+    expect(matrixRows('distances.tsv', contents).map((row) => row.cells)).toEqual([
+      ['snp-dists 0.8.2', 'S1', 'S2'],
+      ['S1', '0', '14'],
+      ['S2', '14', '0'],
+    ]);
+  });
+
+  it('splits a PHYLIP matrix on runs of spaces', () => {
+    expect(matrixRows('distances.phylip', '2\nS1   0  14\nS2  14   0\n')).toEqual([
+      { cells: ['2'], sampleId: '2' },
+      { cells: ['S1', '0', '14'], sampleId: 'S1' },
+      { cells: ['S2', '14', '0'], sampleId: 'S2' },
     ]);
   });
 });

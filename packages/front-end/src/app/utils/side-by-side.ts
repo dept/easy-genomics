@@ -41,18 +41,20 @@ export function idsForResultView(tab: 'tree' | 'matrix', results: SharedLaborato
   return tree ? newickLeafNames(tree.Contents) : [];
 }
 
-/** Each shown matrix line with the sample ID it starts with, read as matrixSampleIds reads the file. */
-export function matrixRows(relativePath: string, contents: string): { text: string; sampleId: string }[] {
+/** Each shown matrix line split into cells, read as matrixSampleIds reads the file. The first cell is the sample ID. */
+export function matrixRows(relativePath: string, contents: string): { cells: string[]; sampleId: string }[] {
   const lines = contents
     .replace(/^\uFEFF/, '')
     .split(/\r?\n/)
     .filter((line) => line.trim() !== '');
   const phylip = isPhylipMatrix(relativePath, lines[0]?.trim() ?? '');
   const delimiter = matrixDelimiter(relativePath, contents);
-  return lines.map((text) => ({
-    text,
-    sampleId: phylip ? (text.trim().split(/\s+/)[0] ?? '') : (parseDelimitedText(text, delimiter)[0]?.[0] ?? '').trim(),
-  }));
+  return lines.map((text) => {
+    const cells = phylip
+      ? text.trim().split(/\s+/)
+      : (parseDelimitedText(text, delimiter)[0] ?? []).map((value) => value.trim());
+    return { cells, sampleId: cells[0] ?? '' };
+  });
 }
 
 export function layoutNewick(input: string): TreeLayout | null {
