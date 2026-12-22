@@ -90,7 +90,6 @@ export const handler: Handler = async (
             UserId: user.UserId,
             UserEmail: user.Email,
             UserStatus: user.Status,
-            Title: user.Title,
             PreferredName: user.PreferredName,
             FirstName: user.FirstName,
             LastName: user.LastName,
