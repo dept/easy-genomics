@@ -24,10 +24,10 @@ import { verifyJwt } from '@BE/utils/jwt-utils';
 
 const cryptoClient = buildClient(CommitmentPolicy.FORBID_ENCRYPT_ALLOW_DECRYPT);
 const generatorKeyId = process.env.COGNITO_KMS_KEY_ID;
-const keyIds = [process.env.COGNITO_KMS_KEY_ARN];
+const keyIds = [process.env.COGNITO_KMS_KEY_ARN!];
 const keyring = new KmsKeyringNode({ generatorKeyId, keyIds });
 
-const cognitoIdpService = new CognitoIdpService({ userPoolId: process.env.COGNITO_USER_POOL_ID });
+const cognitoIdpService = new CognitoIdpService({ userPoolId: process.env.COGNITO_USER_POOL_ID! });
 const organizationUserService = new OrganizationUserService();
 const platformUserService = new PlatformUserService();
 const userService = new UserService();
@@ -44,7 +44,7 @@ export const handler: Handler = async (event: APIGatewayProxyEvent): Promise<API
     if (!ConfirmUpdateUserInvitationRequestSchema.safeParse(request).success) throw new InvalidRequestError();
 
     // Verify JWT has not expired and signature is valid
-    const jwtPayload: JwtPayload | string = verifyJwt(request.Token, process.env.JWT_SECRET_KEY);
+    const jwtPayload: JwtPayload | string = verifyJwt(request.Token, process.env.JWT_SECRET_KEY!);
 
     if (typeof jwtPayload !== 'object') {
       throw new InvalidRequestError(`Unexpected User Invitation: ${jwtPayload}`);
@@ -65,7 +65,7 @@ export const handler: Handler = async (event: APIGatewayProxyEvent): Promise<API
       throw new UnauthorizedAccessError('Please contact the System Administrator for assistance.');
     }
 
-    const verification = createHmac('sha256', process.env.JWT_SECRET_KEY + payload.CreatedAt)
+    const verification = createHmac('sha256', process.env.JWT_SECRET_KEY! + payload.CreatedAt)
       .update(user.UserId + payload.OrganizationId)
       .digest('hex');
     if (payload.Verification !== verification) {
@@ -111,7 +111,7 @@ export const handler: Handler = async (event: APIGatewayProxyEvent): Promise<API
 
         // Login with temporaryPassword to obtain accessToken and complete auth challenge set new password
         const response: InitiateAuthCommandOutput | void = await cognitoIdpService
-          .initiateAuth(process.env.COGNITO_USER_POOL_CLIENT_ID, user.Email, plaintext.toString())
+          .initiateAuth(process.env.COGNITO_USER_POOL_CLIENT_ID!, user.Email, plaintext.toString())
           .catch((error: any) => {
             if (error instanceof NotAuthorizedException) {
               throw new UnauthorizedAccessError(
@@ -127,7 +127,7 @@ export const handler: Handler = async (event: APIGatewayProxyEvent): Promise<API
 
         await cognitoIdpService
           .respondToAuthChallenge(
-            process.env.COGNITO_USER_POOL_CLIENT_ID,
+            process.env.COGNITO_USER_POOL_CLIENT_ID!,
             response.Session,
             user.Email,
             request.Password,

@@ -16,10 +16,10 @@ import { verifyJwt } from '@BE/utils/jwt-utils';
 
 const cryptoClient = buildClient(CommitmentPolicy.FORBID_ENCRYPT_ALLOW_DECRYPT);
 const generatorKeyId = process.env.COGNITO_KMS_KEY_ID;
-const keyIds = [process.env.COGNITO_KMS_KEY_ARN];
+const keyIds = [process.env.COGNITO_KMS_KEY_ARN!];
 const keyring = new KmsKeyringNode({ generatorKeyId, keyIds });
 
-const cognitoIdpService = new CognitoIdpService({ userPoolId: process.env.COGNITO_USER_POOL_ID });
+const cognitoIdpService = new CognitoIdpService({ userPoolId: process.env.COGNITO_USER_POOL_ID! });
 const userService = new UserService();
 
 export const handler: Handler = async (event: APIGatewayProxyEvent): Promise<APIGatewayProxyResult> => {
@@ -34,7 +34,7 @@ export const handler: Handler = async (event: APIGatewayProxyEvent): Promise<API
     if (!ConfirmUserForgotPasswordRequestSchema.safeParse(request).success) throw new InvalidRequestError();
 
     // Verify JWT has not expired and signature is valid
-    const jwtPayload: JwtPayload | string = verifyJwt(request.Token, process.env.JWT_SECRET_KEY);
+    const jwtPayload: JwtPayload | string = verifyJwt(request.Token, process.env.JWT_SECRET_KEY!);
 
     if (typeof jwtPayload === 'object') {
       // Check JWT RequestType is the expected 'UserForgotPasswordJwt'
@@ -52,7 +52,7 @@ export const handler: Handler = async (event: APIGatewayProxyEvent): Promise<API
         throw new Error('User has been deactivated. Please contact the System Administrator for assistance.');
       }
 
-      const verification = createHmac('sha256', process.env.JWT_SECRET_KEY + payload.CreatedAt)
+      const verification = createHmac('sha256', process.env.JWT_SECRET_KEY! + payload.CreatedAt)
         .update(user.UserId + payload.Code)
         .digest('hex');
       if (payload.Verification !== verification) {
@@ -72,7 +72,7 @@ export const handler: Handler = async (event: APIGatewayProxyEvent): Promise<API
 
         // Update User's Password
         await cognitoIdpService.confirmForgotPassword(
-          process.env.COGNITO_USER_POOL_CLIENT_ID,
+          process.env.COGNITO_USER_POOL_CLIENT_ID!,
           user.UserId,
           request.Password,
           confirmationCode,
