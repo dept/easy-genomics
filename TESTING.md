@@ -717,3 +717,31 @@ tab.
 
 Found during this run, not changed here: clicking the preset that is already highlighted after typing a custom pattern
 does nothing, because presets apply only when the selection changes. Choosing a different preset works.
+
+---
+
+## Organization user details — a user looking up their own memberships (EGV-463)
+
+The organization user details lookup by user ID decided whether the caller was asking about themselves by comparing the
+requested ID with the Cognito username. Memberships are keyed by the internal user ID, which can differ from the
+username. It now compares against the `UserId` token claim and falls back to the Cognito username when the claim is
+missing. The only caller is the user access drawer. An unused `Title` mapping that stopped the handler type-checking was
+removed in a separate commit.
+
+### Automated checks
+
+| Check                                        | Result                                                                          |
+| -------------------------------------------- | ------------------------------------------------------------------------------- |
+| `pnpm lint` (back-end)                       | Passes                                                                          |
+| `pnpm test` (back-end)                       | 1951 tests pass, including `list-organization-users-details.lambda.test.ts` (6) |
+| `pnpm test` (shared-lib, with openapi-guard) | 589 tests pass                                                                  |
+
+### Manual steps
+
+Run on 22 Dec 2026 against the branch's local back-end (`dev-demo` stack). Read-only; nothing was created or changed.
+The lab technician test user's `UserId` and Cognito username differ.
+
+- [x] **Before the change** — as the lab technician, the lookup for their own `UserId` returned 403.
+- [x] **After the change** — the same call returned 200 with the technician's one membership, Default Organization.
+- [x] **User access drawer** — signed in as the organization admin, opening the drawer for the lab technician loads the
+      panel: Test Laboratory shows Lab Technician and Influenza Genomics shows Grant access.
