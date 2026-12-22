@@ -1,6 +1,9 @@
 import { ListObjectsV2CommandOutput } from '@aws-sdk/client-s3';
 import { buildErrorResponse, buildResponse } from '@easy-genomics/shared-lib/lib/app/utils/common';
-import { InvalidRequestError, UnauthorizedAccessError } from '@easy-genomics/shared-lib/lib/app/utils/HttpError';
+import HttpError, {
+  InvalidRequestError,
+  UnauthorizedAccessError,
+} from '@easy-genomics/shared-lib/lib/app/utils/HttpError';
 import { RequestTopLevelBucketObjectsSchema } from '@easy-genomics/shared-lib/src/app/schema/easy-genomics/file/request-top-level-bucket-objects';
 import { RequestTopLevelBucketObjects } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/easy-genomics-api';
 import { Laboratory } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/laboratory';
@@ -15,8 +18,12 @@ import {
   validateOrganizationAdminAccess,
   validateSystemAdminAccess,
 } from '@BE/utils/auth-utils';
-import { assertLaboratoryHasS3BucketAccess } from '@BE/utils/laboratory-s3-access-utils';
-import { parseS3Uri } from '@BE/utils/s3-uri-utils';
+import {
+  assertLaboratoryHasS3BucketAccess,
+  findAllowedPrefix,
+  hasWholeBucketGrant,
+} from '@BE/utils/laboratory-s3-access-utils';
+import { isInsideLaboratoryReadablePrefix, parseS3Uri } from '@BE/utils/s3-uri-utils';
 
 const laboratoryService = new LaboratoryService();
 const laboratoryRunService = new LaboratoryRunService();
@@ -65,14 +72,12 @@ export const handler: Handler = async (
     const laboratory: Laboratory = await laboratoryService.queryByLaboratoryId(laboratoryId);
 
     // Only Organisation Admins and Laboratory Members are allowed to access file listings
-    if (
-      !(
-        validateSystemAdminAccess(event) ||
-        validateOrganizationAdminAccess(event, laboratory.OrganizationId) ||
-        validateLaboratoryManagerAccess(event, laboratory.OrganizationId, laboratory.LaboratoryId) ||
-        validateLaboratoryTechnicianAccess(event, laboratory.OrganizationId, laboratory.LaboratoryId)
-      )
-    ) {
+    if (!(
+      validateSystemAdminAccess(event) ||
+      validateOrganizationAdminAccess(event, laboratory.OrganizationId) ||
+      validateLaboratoryManagerAccess(event, laboratory.OrganizationId, laboratory.LaboratoryId) ||
+      validateLaboratoryTechnicianAccess(event, laboratory.OrganizationId, laboratory.LaboratoryId)
+    )) {
       throw new UnauthorizedAccessError();
     }
 
@@ -121,6 +126,18 @@ export const handler: Handler = async (
       const isWithinOutput = normalizedPrefix.startsWith(normalizedOutputPrefix);
       const isImmediateParent = outputParentPrefix ? normalizedPrefix === outputParentPrefix : false;
       if (!isWithinOutput && !isImmediateParent) {
+        throw new UnauthorizedAccessError();
+      }
+
+      // `outdir` is a user-editable workflow parameter, so the listed prefix must also be one the laboratory can read
+      const accessRows = await assertLaboratoryHasS3BucketAccess(laboratory, s3Bucket, s3AccessService);
+      const isReadable = isInsideLaboratoryReadablePrefix(
+        normalizedPrefix,
+        laboratory,
+        findAllowedPrefix(accessRows, s3Bucket),
+        hasWholeBucketGrant(accessRows, s3Bucket),
+      );
+      if (!isReadable) {
         throw new UnauthorizedAccessError();
       }
     } else {
@@ -177,11 +194,9 @@ export const handler: Handler = async (
     );
   } catch (error: any) {
     console.error('ERROR: ' + JSON.stringify(error));
-    if (error instanceof InvalidRequestError) {
-      return buildErrorResponse(error);
-    }
-    if (error instanceof UnauthorizedAccessError) {
-      return buildErrorResponse(error);
+    // Typed errors carry a status, code and message meant for the caller; anything else stays generic
+    if (error instanceof HttpError) {
+      return buildErrorResponse(error, event);
     }
     return buildErrorResponse(new Error('Internal server error'));
   }

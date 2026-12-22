@@ -717,3 +717,50 @@ tab.
 
 Found during this run, not changed here: clicking the preset that is already highlighted after typing a custom pattern
 does nothing, because presets apply only when the selection changes. Choosing a different preset works.
+
+---
+
+## Run files — listing checks the lab's S3 access (EGV-464)
+
+`request-top-level-bucket-objects` lists a run's files from the run's stored location (`OutputS3Url`, or `InputS3Url`
+for older runs). With a `RunId`, it now checks that location the same way the lab's other listings do:
+
+- the bucket must be one the lab can use;
+- the listed prefix must be inside the lab's folder, its allowed folder for that bucket, or a whole-bucket grant.
+
+The check runs on the prefix actually listed, so it also covers the parent folder the explorer may open. Runs stored
+anywhere else can no longer be browsed.
+
+The handler also returns typed errors as they are:
+
+- a bucket the lab can't use reports 403 "S3 bucket access denied" (EG-333), instead of 400 "Internal server error";
+- a missing lab or run reports its own 404.
+
+### Automated checks
+
+| Check                                | Result                                         |
+| ------------------------------------ | ---------------------------------------------- |
+| `pnpm lint` (back-end)               | Passes                                         |
+| `pnpm test` (back-end)               | 1950 tests pass, including 5 new listing tests |
+| `openapi-guard.test.ts` (shared-lib) | Passes                                         |
+
+### Manual steps
+
+Run on 22 Dec 2026 against the branch's local back-end and front-end (`dev-demo` stack). Every step was read-only, so
+nothing was written.
+
+Calling the API as the lab-technician test user, who is a technician in Test Laboratory only:
+
+- [x] **Run stored outside every organization's folder** — run `test-vpc`, stored at `vpc-test-run/results`, returns 403
+      (EG-103), both for its stored folder and for the parent `vpc-test-run/`.
+- [x] **HealthOmics run in the lab's folder** — `test-notifications15` returns 200 with its `2234930/` folder.
+- [x] **Seqera run in the lab's folder** — a seeded Seqera run returns 200. Its folder is empty on `dev-demo`.
+
+In the app, as the lab-manager test user:
+
+- [x] **All files on a run in the lab's folder** — `test-notifications15` lists `logs/` and `pubdir/`, and `pubdir/`
+      expands to `fastqc/`, `fq/` and `multiqc/`.
+- [x] **All files on the run stored outside** — `test-vpc` shows "Failed to load folder contents" and "No files found".
+
+Not checked by hand: a run in a bucket the lab can't use (EG-333), because no run on `dev-demo` is in such a bucket. The
+unit tests cover it.
