@@ -10,7 +10,7 @@ import { LaboratoryService } from '@BE/services/easy-genomics/laboratory-service
 import { OrganizationService } from '@BE/services/easy-genomics/organization-service';
 import { OrganizationUserService } from '@BE/services/easy-genomics/organization-user-service';
 import { WorkflowKeyOutputsService } from '@BE/services/easy-genomics/workflow-key-outputs-service';
-import { assertActiveEpidemiologist } from '@BE/utils/epidemiologist-access';
+import { assertActiveEpidemiologist, epidemiologistCanSeeLaboratory } from '@BE/utils/epidemiologist-access';
 
 const laboratoryService = new LaboratoryService();
 const laboratoryRunService = new LaboratoryRunService();
@@ -28,7 +28,15 @@ export const handler: Handler = async (
     if (!parsed.success) throw new InvalidRequestError();
     const request = parsed.data;
 
-    await assertActiveEpidemiologist(event, request.OrganizationId, organizationService, organizationUserService);
+    const membership = await assertActiveEpidemiologist(
+      event,
+      request.OrganizationId,
+      organizationService,
+      organizationUserService,
+    );
+    if (!epidemiologistCanSeeLaboratory(membership, request.LaboratoryId)) {
+      throw new UnauthorizedAccessError();
+    }
 
     const run = await laboratoryRunService.get(request.LaboratoryId, request.RunId);
     if (run.OrganizationId !== request.OrganizationId) {
