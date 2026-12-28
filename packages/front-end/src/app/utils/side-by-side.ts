@@ -20,6 +20,11 @@ export type SideBySideRow = {
   cells: string[];
 };
 
+export type MatrixRow = {
+  cells: string[];
+  sampleId: string;
+};
+
 const ROW = 22;
 const STEP = 28;
 const PAD = 8;
@@ -42,7 +47,7 @@ export function idsForResultView(tab: 'tree' | 'matrix', results: SharedLaborato
 }
 
 /** Each shown matrix line split into cells, read as matrixSampleIds reads the file. The first cell is the sample ID. */
-export function matrixRows(relativePath: string, contents: string): { cells: string[]; sampleId: string }[] {
+export function matrixRows(relativePath: string, contents: string): MatrixRow[] {
   const lines = contents
     .replace(/^\uFEFF/, '')
     .split(/\r?\n/)

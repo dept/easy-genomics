@@ -207,10 +207,7 @@
       rows: visibleRows.value.map((row) => ({ sampleId: row.sampleId, cells: row.cells })),
       includedColumns: pdfIncluded.value,
       tree: tab.value === 'tree' ? layout.value : null,
-      matrixLines:
-        tab.value === 'matrix' && matrix.value
-          ? matrix.value.Contents.split(/\r?\n/).filter((line) => line.trim() !== '')
-          : [],
+      matrixRows: matrixRowsInView.value,
       highlightedIds: [...selectedIds.value],
       matchReasons: reasons,
       lineListLoadedAt: props.lineList?.loadedAt ?? null,

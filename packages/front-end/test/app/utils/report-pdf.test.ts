@@ -5,7 +5,7 @@ import {
   ReportPdfInput,
   reportPdfFilename,
 } from '../../../src/app/utils/report-pdf';
-import { layoutNewick } from '../../../src/app/utils/side-by-side';
+import { layoutNewick, matrixRows } from '../../../src/app/utils/side-by-side';
 
 const input: ReportPdfInput = {
   runName: 'Listeria (ward)',
@@ -20,7 +20,7 @@ const input: ReportPdfInput = {
   ],
   includedColumns: ['case_id', 'county'],
   tree: layoutNewick('(S1,S9);'),
-  matrixLines: [],
+  matrixRows: [],
   highlightedIds: ['S1'],
   matchReasons: ['Same ID', 'lab_id'],
   lineListLoadedAt: '2026-12-18T18:00:00.000Z',
@@ -100,7 +100,11 @@ describe('buildReportPdf', () => {
   });
 
   it('draws each highlight inside q and Q, so the text after it stays black', () => {
-    const matrix = pdfText({ view: 'matrix', tree: null, matrixLines: ['\tS1\tS9', 'S1\t0\t12', 'S9\t12\t0'] });
+    const matrix = pdfText({
+      view: 'matrix',
+      tree: null,
+      matrixRows: matrixRows('distances.tsv', '\tS1\tS9\nS1\t0\t12\nS9\t12\t0\n'),
+    });
     for (const pdf of [text, matrix]) {
       const fills = pdf.split('\n').filter((line) => line.includes(' re f'));
       expect(fills.length).toBeGreaterThan(0);
@@ -130,15 +134,41 @@ describe('buildReportPdf', () => {
     offsets.forEach((offset, index) => expect(pdf.slice(offset).startsWith(`${index + 1} 0 obj`)).toBe(true));
   });
 
-  it('draws the matrix in Courier and keeps its tabs as padding', () => {
-    const matrix = pdfText({ view: 'matrix', tree: null, matrixLines: ['\tS1\tS9', 'S1\t0\t12', 'S9\t12\t0'] });
+  it('draws the matrix in Courier and pads its columns to line up', () => {
+    const matrix = pdfText({
+      view: 'matrix',
+      tree: null,
+      matrixRows: matrixRows('distances.tsv', '\tS1\tS9\nS1\t0\t12\nS9\t12\t0\n'),
+    });
     expect(matrix).toContain('/F2');
     expect(matrix).toContain('/BaseFont /Courier');
     expect(drawnIn(matrix, 'F2', 8).map((line) => line.value)).toEqual(['    S1  S9', 'S1  0   12', 'S9  12  0']);
   });
 
+  it.each([
+    ['distances.tsv', '\tWard 3\tS9\nWard 3\t0\t12\nS9\t12\t0\n', 'Ward 3'],
+    ['distances.csv', '"","Doe, 1","S9"\n"Doe, 1",0,12\n"S9",12,0\n', 'Doe, 1'],
+  ])('highlights the selected row in %s when its sample ID has a space or comma', (path, contents, sampleId) => {
+    const matrix = pdfText({
+      view: 'matrix',
+      tree: null,
+      matrixRows: matrixRows(path, contents),
+      highlightedIds: [sampleId],
+    });
+    const boxes = [...matrix.matchAll(/rg [\d.]+ ([\d.]+) [\d.]+ ([\d.]+) re f Q/g)];
+    const row = drawnIn(matrix, 'F2', 8).find((line) => line.value.startsWith(sampleId));
+    expect(boxes).toHaveLength(1);
+    const bottom = Number(boxes[0]?.[1]);
+    expect(row?.y).toBeGreaterThan(bottom);
+    expect(row?.y).toBeLessThan(bottom + Number(boxes[0]?.[2]));
+  });
+
   it('cuts a matrix line wider than the page instead of wrapping it', () => {
-    const matrix = pdfText({ view: 'matrix', tree: null, matrixLines: [`S1${'\t0.0001'.repeat(40)}`] });
+    const matrix = pdfText({
+      view: 'matrix',
+      tree: null,
+      matrixRows: matrixRows('distances.tsv', `S1${'\t0.0001'.repeat(40)}`),
+    });
     const lines = drawnIn(matrix, 'F2', 8);
     expect(lines).toHaveLength(1);
     expect(lines[0]?.value.length).toBeLessThanOrEqual(Math.floor((612 - 96) / (8 * 0.6)));
