@@ -51,16 +51,19 @@ class UsersModule extends HttpFactory {
     return res;
   }
 
-  async invite(orgId: string, email: string): Promise<CreateUserInvitationRequest | undefined> {
-    CreateUserInvitationRequestSchema.parse({
+  async invite(
+    orgId: string,
+    email: string,
+    epidemiologist = false,
+  ): Promise<CreateUserInvitationRequest | undefined> {
+    const body = {
       OrganizationId: orgId,
       Email: email,
-    });
+      ...(epidemiologist ? { Epidemiologist: true } : {}),
+    };
+    CreateUserInvitationRequestSchema.parse(body);
 
-    const res = await this.call<CreateUserInvitationRequest>('POST', '/user/create-user-invitation-request', {
-      OrganizationId: orgId,
-      Email: email,
-    });
+    const res = await this.call<CreateUserInvitationRequest>('POST', '/user/create-user-invitation-request', body);
 
     if (!res) {
       throw new Error('Error with user invite');

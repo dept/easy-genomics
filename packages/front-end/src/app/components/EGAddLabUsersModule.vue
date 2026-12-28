@@ -25,7 +25,12 @@
   const roleSelectId = useId();
   const addUsersStatusId = 'add-lab-users-status';
 
-  const roleOptions = [LaboratoryRolesEnumSchema.enum.LabTechnician, LaboratoryRolesEnumSchema.enum.LabManager];
+  const EPIDEMIOLOGIST_ROLE = 'Epidemiologist';
+  const roleOptions = [
+    LaboratoryRolesEnumSchema.enum.LabTechnician,
+    LaboratoryRolesEnumSchema.enum.LabManager,
+    EPIDEMIOLOGIST_ROLE,
+  ];
   const selectedRole = ref<string>(LaboratoryRolesEnumSchema.enum.LabTechnician);
   const bulkResult = ref<LaboratoryUserBulkResult[] | null>(null);
   const selectedUsersSnapshot = ref<Map<string, string>>(new Map());
@@ -78,6 +83,11 @@
       }),
     );
 
+    if (selectedRole.value === EPIDEMIOLOGIST_ROLE) {
+      await makeSelectedUsersEpidemiologists();
+      return;
+    }
+
     try {
       const isLabManager = selectedRole.value === LaboratoryRolesEnumSchema.enum.LabManager;
       const results = await $api.labs.addBulkLabUsers(props.labId, inviteSelectedUserIds.value, isLabManager);
@@ -92,6 +102,32 @@
     } catch (e) {
       toastStore.error('An error occurred while adding users to the lab. No users were added.');
       throw e;
+    } finally {
+      uiStore.setRequestComplete('addUsersToLab');
+    }
+  }
+
+  // Epidemiologist access to this lab's shares does not add lab access.
+  async function makeSelectedUsersEpidemiologists() {
+    try {
+      const results = await Promise.allSettled(
+        inviteSelectedUserIds.value.map((userId) =>
+          $api.orgs.editEpidemiologist(props.orgId, true, { userId }, props.labId),
+        ),
+      );
+      bulkResult.value = results.map((result, index) => ({
+        UserId: inviteSelectedUserIds.value[index],
+        Outcome: result.status === 'fulfilled' ? 'Added' : 'Failed',
+        ...(result.status === 'rejected' ? { Reason: 'Could not make this person an epidemiologist' } : {}),
+      })) as LaboratoryUserBulkResult[];
+      const madeCount = results.filter((result) => result.status === 'fulfilled').length;
+      if (madeCount > 0) {
+        toastStore.success(
+          `${madeCount === 1 ? '1 person is' : `${madeCount} people are`} now an epidemiologist for ${props.labName}. They see what ${props.labName} shares in Reports.`,
+        );
+      }
+      inviteSelectedUserIds.value = [];
+      await getOrgUsersWithoutLabAccess();
     } finally {
       uiStore.setRequestComplete('addUsersToLab');
     }
@@ -206,6 +242,9 @@
         </div>
       </div>
 
+      <p v-if="selectedRole === EPIDEMIOLOGIST_ROLE" class="text-muted mt-3 text-sm">
+        Epidemiologists don't join the lab. They see the runs this lab shares in Reports.
+      </p>
       <div v-if="bulkResultSummary" class="border-stroke-light mt-4 rounded border border-solid p-3" role="status">
         <p class="text-sm font-medium">
           Added {{ bulkResultSummary.added }}, Skipped {{ bulkResultSummary.skipped }}, Failed
