@@ -618,7 +618,7 @@
               <UPopover
                 v-model:open="folderInfoOpen"
                 mode="hover"
-                :popper="{ placement: 'bottom-start' }"
+                :popper="{ placement: 'top-start', locked: true }"
                 :ui="{ background: 'bg-zinc-900', ring: 'ring-0', rounded: 'rounded-xl', shadow: 'shadow-xl' }"
                 class="ml-1 inline-flex align-middle"
               >
