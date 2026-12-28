@@ -33,7 +33,7 @@
     title="New report"
     description="Choose the shared runs to include. Only their trees and distance matrices are loaded."
     :show-back="true"
-    back-button-label="Shared by labs"
+    back-button-label="Reports"
     :back-action="backToSharedRuns"
   />
   <EGReportRunPicker v-if="allowed" class="mt-6" :org-id="orgId" />
