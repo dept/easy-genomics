@@ -717,3 +717,64 @@ tab.
 
 Found during this run, not changed here: clicking the preset that is already highlighted after typing a custom pattern
 does nothing, because presets apply only when the selection changes. Choosing a different preset works.
+
+---
+
+## Uploads — same lab role check as other lab endpoints (EGV-447)
+
+`create-file-upload-request` and `create-file-upload-sample-sheet` now run the role check the other lab endpoints use.
+Right after the lab is loaded, the caller must be a system admin, an org admin of the lab's stored organization, or a
+manager or technician in that lab; anyone else gets 403 before the bucket check or any S3 call.
+
+### Automated checks
+
+| Check                                | Result                                                                      |
+| ------------------------------------ | --------------------------------------------------------------------------- |
+| `pnpm lint` (back-end)               | Passes                                                                      |
+| `pnpm test` (back-end)               | 1957 tests pass, including the two new upload handler test files (12 tests) |
+| `openapi-guard.test.ts` (shared-lib) | Passes                                                                      |
+
+### Manual steps
+
+Run on 17 Dec 2026 by calling the branch's local back-end directly (`dev-demo` stack), signed in as the lab-technician
+test user, whose only lab is Test Laboratory. The sample sheet written by the own-lab call was deleted afterwards; the
+upload request only returns presigned URLs and writes nothing.
+
+- [x] **Upload request, own lab** — `create-file-upload-request` for Test Laboratory returns 200, with the key under
+      Test Laboratory's folder.
+- [x] **Sample sheet, own lab** — `create-file-upload-sample-sheet` for Test Laboratory returns 200, with the sheet
+      under Test Laboratory's folder.
+- [x] **Upload request, other lab** — the same call with Influenza Genomics' `LaboratoryId` returns 403 "Unauthorized
+      access" (EG-103).
+- [x] **Sample sheet, other lab** — the same call with Influenza Genomics' `LaboratoryId` returns 403 "Unauthorized
+      access" (EG-103).
+- [ ] **Quality** — as a lab technician, upload files and launch a run in your own lab. The upload and sample-sheet
+      steps behave as before.
+
+---
+
+## Invitations — same org admin check as bulk invitations (EGV-460)
+
+`create-user-invitation-request` now runs the check `create-bulk-user-invitation-requests` already uses: the caller must
+be a system admin or an org admin of the organization in the request, otherwise 403. The check runs before the
+organization is loaded, so the answer is the same whether or not the organization exists.
+
+### Automated checks
+
+| Check                                | Result                                                                    |
+| ------------------------------------ | ------------------------------------------------------------------------- |
+| `pnpm lint` (back-end)               | Passes                                                                    |
+| `pnpm test` (back-end)               | 1949 tests pass, including the new invitation handler test file (4 tests) |
+| `openapi-guard.test.ts` (shared-lib) | Passes                                                                    |
+
+### Manual steps
+
+Run on 17 Dec 2026 by calling the branch's local back-end directly (`dev-demo` stack), signed in as the lab-technician
+test user, who isn't an org admin. Both calls used an `example.com` address and were refused before any lookup, so no
+user or invitation was created.
+
+- [x] **Unknown organization** — a random `OrganizationId` returns 403 "Unauthorized access" (EG-103).
+- [x] **Technician's own organization** — Test Laboratory's organization returns 403 "Unauthorized access" (EG-103).
+- [ ] **Org admin** — on the organization's Users tab, invite an address you control. The invitation arrives, and
+      **Resend invite** works on the pending row.
+- [ ] **System admin** — the same from **Admin view → Organizations**.
