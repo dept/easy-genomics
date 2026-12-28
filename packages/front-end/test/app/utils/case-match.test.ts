@@ -1,6 +1,11 @@
 import { SharedLaboratoryRunResults } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/epidemiologist-sharing';
 import { KeptCaseColumns } from '../../../src/app/utils/case-line-list';
-import { matchSampleIds, matrixSampleIds, newickLeafNames, sampleIdsFromSharedResults } from '../../../src/app/utils/case-match';
+import {
+  matchSampleIds,
+  matrixSampleIds,
+  newickLeafNames,
+  sampleIdsFromSharedResults,
+} from '../../../src/app/utils/case-match';
 
 const lineList = (rows: string[][], uses: KeptCaseColumns['uses']): KeptCaseColumns => ({
   fileName: 'cases.csv',
@@ -57,7 +62,7 @@ describe('matchSampleIds', () => {
       [],
     );
 
-    expect(reviewed[0]?.link).toEqual({ caseId: 'S1', reason: 'Same ID' });
+    expect(reviewed[0]?.link).toEqual({ caseId: 'S1', reason: 'Same ID', via: 'caseId' });
     expect(reviewed[0]?.ambiguous).toBe(false);
   });
 
@@ -68,7 +73,7 @@ describe('matchSampleIds', () => {
       [],
     );
 
-    expect(reviewed[0]?.link).toEqual({ caseId: 'C9', reason: 'lab_id' });
+    expect(reviewed[0]?.link).toEqual({ caseId: 'C9', reason: 'lab_id', via: 'labSampleId' });
   });
 
   it('does not match a different case or part of a cell', () => {
@@ -102,9 +107,9 @@ describe('matchSampleIds', () => {
       [],
     );
 
-    expect(reviewed[0]?.link).toEqual({ caseId: 'S1', reason: 'Same ID' });
+    expect(reviewed[0]?.link).toEqual({ caseId: 'S1', reason: 'Same ID', via: 'caseId' });
     expect(reviewed[0]?.ambiguous).toBe(false);
-    expect(reviewed[1]?.link).toEqual({ caseId: 'C9', reason: 'lab_id' });
+    expect(reviewed[1]?.link).toEqual({ caseId: 'C9', reason: 'lab_id', via: 'labSampleId' });
     expect(reviewed[1]?.ambiguous).toBe(false);
   });
 

@@ -847,27 +847,35 @@ One has a Newick tree and a distance matrix. One is missing a tree.
 
 ---
 
-## De-identified PDF export (EGV-455)
+## PDF with chosen case columns (EGV-455)
 
 Export PDF downloads one file to this computer. It is the side-by-side view on screen: the tree or distance matrix, the
-rows currently shown, and the matched and unmatched counts. Name, date of birth, phone, and address columns are left
-out, including patient_name, dob, and the same words with spaces or underscores. The last page names the run, how the
-IDs were matched, when the line list was loaded, and that the case data was not stored. The file is not uploaded.
+rows currently shown, and the matched and unmatched counts. Columns in the PDF lists the kept case columns. The Case ID
+column is always included and every other column starts unticked, so a case column is in the file only when it is
+ticked. The last page lists the case columns included and the ones left out, names the run, how the IDs were matched,
+and when the line list was loaded, and says that the case data was not stored. It does not name the line list file. The
+file is not uploaded.
 
 Unit coverage: `report-pdf.test.ts`. No Playwright case.
 
 ### Manual steps
 
-Not yet run. Reports is on, the signed-in person is an active epidemiologist, a shared run with a tree is selected, and
-the line list has a Case ID column plus columns named patient_name, dob, phone, and address.
+Not yet run. Reports is on, the signed-in person is an active epidemiologist, a shared run with a tree and a distance
+matrix is selected, and the line list has a Case ID column plus kept columns such as county, patient_name, and dob, with
+accented values such as José Peña.
 
 - [ ] **Download** — Export PDF saves one PDF. The browser does not send that file to Easy Genomics.
 - [ ] **On screen** — The PDF shows the tree or matrix tab that is open, the matched and unmatched counts, and only the
       table rows on screen. Show only these limits those rows.
-- [ ] **Omitted columns** — patient_name, dob, phone, and address are not in the table. The methods page says those
-      fields are omitted.
-- [ ] **Methods** — The last page names the run, Same ID or the Lab sample ID column, when the line list was loaded, and
-      that case data was not stored in Easy Genomics.
+- [ ] **Chosen columns** — Columns in the PDF shows the Case ID column checked and disabled, and every other kept column
+      unticked. With nothing ticked, the PDF table has Lab sample ID and the Case ID column only. Ticking county adds
+      it, and the line under the checkboxes moves it from Left out to the PDF.
+- [ ] **Reset** — Loading another file, or changing a column's use, unticks every column except Case ID.
+- [ ] **Readable text** — Select a row so it is highlighted, then export the tree and the matrix. In Preview and Chrome
+      the text after the highlight is black, é and ñ print correctly, and the matrix columns line up.
+- [ ] **Methods** — The last page lists the case columns included and the ones kept on screen but left out, names the
+      run, Same ID or the Lab sample ID column, when the line list was loaded, and that case data was not stored in Easy
+      Genomics. It does not name the line list file.
 
 ---
 
@@ -909,7 +917,7 @@ line list that has at least one Not shown column.
       adds nothing to the list. Saving again without a change keeps Exported. Changing the line list, the runs, a match,
       the active run, or the selected rows, then saving, sets In progress.
 - [ ] **Run unticked** — With two runs and rows selected on the shown run, untick that run. The other run shows with no
-      selection, Show only off, and the Tree tab.
+      selection, Show only off, and the Tree tab, or the Distance matrix tab when that run has no tree.
 - [ ] **Delete** — Delete on the home list removes the project from the list. The downloaded file still opens.
 - [ ] **Storage refused** — With site storage blocked or full, Save project still downloads the file and shows an error
       that the list could not be updated.

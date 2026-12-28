@@ -8,10 +8,13 @@ export type ReportIsolate = {
   sampleId: string;
 };
 
+/** `reason` is display text. `via` names the column the sample ID was found in. */
+export type CaseLink = { caseId: string; reason: string; via: 'caseId' | 'labSampleId' };
+
 export type ReviewedIsolate = {
   isolate: ReportIsolate;
   /** Set when exactly one case matched. Absent means the isolate stays in the report with no case. */
-  link?: { caseId: string; reason: string };
+  link?: CaseLink;
   /** More than one case matched. The link is left unset. */
   ambiguous: boolean;
 };
@@ -124,10 +127,8 @@ export function matrixSampleIds(filename: string, text: string): string[] {
     .map((line) => line.trim())
     .filter((line) => line !== '');
   if (lines.length === 0) return [];
-  const lower = filename.toLowerCase();
   const counted = /^\d+$/.test(lines[0] ?? '');
-  const phylip = lower.endsWith('.phylip') || lower.endsWith('.phy') || (lower.endsWith('.txt') && counted);
-  if (phylip) {
+  if (isPhylipMatrix(filename, lines[0] ?? '')) {
     const count = counted ? Number(lines[0]) : lines.length;
     const body = counted ? lines.slice(1) : lines;
     return body
@@ -156,7 +157,13 @@ function firstRowIsHeader(table: string[][]): boolean {
   return headerLabels.every((label, index) => label === rowLabels[index]);
 }
 
-function matrixDelimiter(filename: string, text: string): string {
+/** A phylip matrix is read as a name column, anything else as delimited text. */
+export function isPhylipMatrix(filename: string, firstLine: string): boolean {
+  const lower = filename.toLowerCase();
+  return lower.endsWith('.phylip') || lower.endsWith('.phy') || (lower.endsWith('.txt') && /^\d+$/.test(firstLine));
+}
+
+export function matrixDelimiter(filename: string, text: string): string {
   const lower = filename.toLowerCase();
   if (lower.endsWith('.csv')) return ',';
   if (lower.endsWith('.tsv') || lower.endsWith('.tab')) return '\t';
@@ -239,7 +246,7 @@ export function matchSampleIds(
     };
     if (!index || undone.has(reviewed.isolate.key) || sampleId === '') return reviewed;
     if (index.caseIds.has(sampleId)) {
-      reviewed.link = { caseId: sampleId, reason: 'Same ID' };
+      reviewed.link = { caseId: sampleId, reason: 'Same ID', via: 'caseId' };
       return reviewed;
     }
     const labHeader = index.labHeader;
@@ -250,7 +257,7 @@ export function matchSampleIds(
       return reviewed;
     }
     const caseId = hits.values().next().value;
-    if (caseId) reviewed.link = { caseId, reason: labHeader };
+    if (caseId) reviewed.link = { caseId, reason: labHeader, via: 'labSampleId' };
     return reviewed;
   });
 }
