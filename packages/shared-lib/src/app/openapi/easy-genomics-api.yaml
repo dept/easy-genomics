@@ -3850,6 +3850,11 @@ components:
         Epidemiologist:
           description: Reports access for this organization. Independent of OrganizationAdmin.
           type: boolean
+        EpidemiologistLaboratoryIds:
+          description: Labs whose shared runs this epidemiologist can see. Absent means every lab in the organization.
+          type: array
+          items:
+            type: string
         CreatedAt:
           type: string
         CreatedBy:
@@ -3877,6 +3882,9 @@ components:
           format: email
         Epidemiologist:
           type: boolean
+        LaboratoryId:
+          type: string
+          format: uuid
       required:
         - OrganizationId
         - Epidemiologist
@@ -3927,6 +3935,10 @@ components:
           type: string
         Epidemiologist:
           type: boolean
+        EpidemiologistLaboratoryIds:
+          type: array
+          items:
+            type: string
         UserEmail:
           type: string
         PreferredName:
@@ -4566,6 +4578,8 @@ components:
           format: uuid
         Email:
           type: string
+        Epidemiologist:
+          type: boolean
       required:
         - OrganizationId
         - Email

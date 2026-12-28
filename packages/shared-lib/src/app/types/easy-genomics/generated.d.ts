@@ -2221,6 +2221,8 @@ export interface components {
       OrganizationAdmin: boolean;
       /** @description Reports access for this organization. Independent of OrganizationAdmin. */
       Epidemiologist?: boolean;
+      /** @description Labs whose shared runs this epidemiologist can see. Absent means every lab in the organization. */
+      EpidemiologistLaboratoryIds?: string[];
       CreatedAt?: string;
       CreatedBy?: string;
       ModifiedAt?: string;
@@ -2234,6 +2236,8 @@ export interface components {
       /** Format: email */
       Email?: string;
       Epidemiologist: boolean;
+      /** Format: uuid */
+      LaboratoryId?: string;
     };
     EditOrganizationUserRequest: {
       /** Format: uuid */
@@ -2253,6 +2257,7 @@ export interface components {
       /** @enum {string} */
       OrganizationUserStatus: "Active" | "Inactive" | "Invited";
       Epidemiologist?: boolean;
+      EpidemiologistLaboratoryIds?: string[];
       UserEmail?: string;
       PreferredName?: string;
       FirstName?: string;
@@ -2494,6 +2499,7 @@ export interface components {
       /** Format: uuid */
       OrganizationId: string;
       Email: string;
+      Epidemiologist?: boolean;
     };
     /** @enum {string} */
     UserStatus: "Active" | "Inactive" | "Invited";

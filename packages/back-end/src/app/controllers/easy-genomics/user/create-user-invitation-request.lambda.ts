@@ -29,13 +29,14 @@ export const handler: Handler = async (
     // Check if Organization & User records exists
     const organization: Organization = await organizationService.get(request.OrganizationId); // Throws error if not found
     const existingUser: User | undefined = (await userService.queryByEmail(request.Email)).shift();
+    const epidemiologist = request.Epidemiologist === true;
 
     if (!existingUser) {
       console.log(
         `New User to invite to Platform & Organization: Email=${request.Email}, OrganizationId=${organization.OrganizationId}`,
       );
       // New User processing logic
-      await userInviteService.inviteNewUserToOrganization(organization, request.Email, currentUserId);
+      await userInviteService.inviteNewUserToOrganization(organization, request.Email, currentUserId, epidemiologist);
       return buildResponse(200, JSON.stringify({ Status: 'Success' }), event);
     } else {
       // Existing User processing logic
@@ -44,13 +45,13 @@ export const handler: Handler = async (
           console.log(
             `Existing User to re-invite to Platform & Organization: Email=${existingUser.Email}, OrganizationId=${organization.OrganizationId}`,
           );
-          await userInviteService.reinviteExistingUserToOrganization(organization, existingUser, currentUserId);
+          await userInviteService.reinviteExistingUserToOrganization(organization, existingUser, currentUserId, epidemiologist);
           return buildResponse(200, JSON.stringify({ Status: 'Re-inviting' }), event);
         case 'Active':
           console.log(
             `Existing User to add to Organization: Email=${existingUser.Email}, OrganizationId=${organization.OrganizationId}`,
           );
-          await userInviteService.addExistingUserToOrganization(organization, existingUser, currentUserId);
+          await userInviteService.addExistingUserToOrganization(organization, existingUser, currentUserId, epidemiologist);
           return buildResponse(200, JSON.stringify({ Status: 'Success' }), event);
         default:
           throw new Error(
