@@ -1,5 +1,9 @@
 import { marshall } from '@aws-sdk/util-dynamodb';
-import { InvalidRequestError, NotFoundError } from '@easy-genomics/shared-lib/lib/app/utils/HttpError';
+import {
+  InvalidRequestError,
+  NotFoundError,
+  UnauthorizedAccessError,
+} from '@easy-genomics/shared-lib/lib/app/utils/HttpError';
 import { OrgUserStatus } from '@easy-genomics/shared-lib/src/app/types/base-entity';
 import { LaboratoryUser } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/laboratory-user';
 import { OrganizationUser } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/organization-user';
@@ -415,8 +419,8 @@ export class PlatformUserService extends DynamoDBService {
   }
 
   /**
-   * Grants or clears Epidemiologist. A lab manager only clears the flag.
-   * An organization admin may remove a membership that has no other role.
+   * Grants or clears Epidemiologist. A lab manager only toggles the flag on existing members.
+   * An organization admin may also add a non-member, or remove an Active membership that has no other role.
    * A grant requires an Active membership, or no membership yet.
    */
   async setOrganizationEpidemiologist(
@@ -425,14 +429,23 @@ export class PlatformUserService extends DynamoDBService {
     existingUser: User,
     membership: OrganizationUser | undefined,
     epidemiologist: boolean,
-    canRemoveMembership: boolean,
+    canManageMembership: boolean,
+    laboratoryScope?: EpidemiologistLaboratoryScope,
   ): Promise<void> {
     const now = new Date().toISOString();
     const user: User = { ...existingUser, ModifiedAt: now, ModifiedBy: actorUserId };
+    const laboratoryIds = laboratoryScope
+      ? nextEpidemiologistLaboratoryIds(membership, epidemiologist, laboratoryScope)
+      : undefined;
+    const granted = laboratoryIds ? laboratoryIds.length > 0 : epidemiologist;
+    const laboratoryAccess = granted && laboratoryIds ? { EpidemiologistLaboratoryIds: laboratoryIds } : {};
 
     if (!membership) {
       if (!epidemiologist) {
         throw new NotFoundError('That user is not an epidemiologist in this organization.');
+      }
+      if (!canManageMembership) {
+        throw new UnauthorizedAccessError('Only an organization admin can add someone who is not a member.');
       }
       await this.addExistingUserToOrganization(user, {
         OrganizationId: organizationId,
@@ -440,6 +453,7 @@ export class PlatformUserService extends DynamoDBService {
         Status: 'Active',
         OrganizationAdmin: false,
         Epidemiologist: true,
+        ...laboratoryAccess,
         CreatedAt: now,
         CreatedBy: actorUserId,
       });
@@ -451,8 +465,9 @@ export class PlatformUserService extends DynamoDBService {
     }
 
     if (
-      !epidemiologist &&
-      canRemoveMembership &&
+      !granted &&
+      canManageMembership &&
+      membership.Status === 'Active' &&
       membership.Epidemiologist === true &&
       isEpidemiologistOnly(existingUser, membership)
     ) {
@@ -464,9 +479,12 @@ export class PlatformUserService extends DynamoDBService {
       return;
     }
 
+    const membershipWithoutLaboratories: OrganizationUser = { ...membership };
+    delete membershipWithoutLaboratories.EpidemiologistLaboratoryIds;
     await this.editExistingUserAccessToOrganization(user, {
-      ...membership,
-      Epidemiologist: epidemiologist,
+      ...membershipWithoutLaboratories,
+      Epidemiologist: granted,
+      ...laboratoryAccess,
       ModifiedAt: now,
       ModifiedBy: actorUserId,
     });
@@ -506,7 +524,7 @@ export class PlatformUserService extends DynamoDBService {
         const status: OrgUserStatus =
           organizationUsers.find((_: OrganizationUser) => _.OrganizationId === orgId)?.Status ||
           orgAccessDetails.Status;
-        return (obj[orgId] = { ...orgAccessDetails, Status: status }), obj;
+        return ((obj[orgId] = { ...orgAccessDetails, Status: status }), obj);
       }, {});
   }
 
@@ -774,4 +792,24 @@ function isEpidemiologistOnly(user: User, membership: OrganizationUser): boolean
   }
   const labs = user.OrganizationAccess?.[membership.OrganizationId]?.LaboratoryAccess;
   return !labs || Object.keys(labs).length === 0;
+}
+
+export interface EpidemiologistLaboratoryScope {
+  laboratoryId: string;
+  /** Every lab in the organization, used when an all-labs epidemiologist is narrowed to a list. */
+  organizationLaboratoryIds: string[];
+}
+
+function nextEpidemiologistLaboratoryIds(
+  membership: OrganizationUser | undefined,
+  epidemiologist: boolean,
+  scope: EpidemiologistLaboratoryScope,
+): string[] {
+  const current =
+    membership?.Epidemiologist === true
+      ? (membership.EpidemiologistLaboratoryIds ?? scope.organizationLaboratoryIds)
+      : [];
+  return epidemiologist
+    ? [...new Set([...current, scope.laboratoryId])]
+    : current.filter((laboratoryId) => laboratoryId !== scope.laboratoryId);
 }

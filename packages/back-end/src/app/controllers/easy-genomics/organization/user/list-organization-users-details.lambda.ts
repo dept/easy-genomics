@@ -66,6 +66,9 @@ export const handler: Handler = async (
             OrganizationUserStatus: orgUser.Status,
             OrganizationAdmin: orgUser.OrganizationAdmin,
             Epidemiologist: orgUser.Epidemiologist === true,
+            ...(orgUser.EpidemiologistLaboratoryIds
+              ? { EpidemiologistLaboratoryIds: orgUser.EpidemiologistLaboratoryIds }
+              : {}),
             OrganizationAccess: organizationAccess,
           } as OrganizationUserDetails;
         }

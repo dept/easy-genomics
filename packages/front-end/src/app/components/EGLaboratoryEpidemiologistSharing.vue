@@ -22,7 +22,7 @@
     () =>
       !!orgId.value &&
       orgsStore.orgs[orgId.value]?.ReportsEnabled === true &&
-      userStore.isLabManagerForOrg(orgId.value, props.labId),
+      (userStore.isOrgAdminForOrg(orgId.value) || userStore.isLabManagerForOrg(orgId.value, props.labId)),
   );
 
   const sharing = ref<EpidemiologistSharing>({ ShareCompletedRuns: false, WorkflowIds: [], RunIds: [] });
@@ -58,9 +58,7 @@
     return [...rows.values()];
   });
 
-  const completedRuns = computed(() =>
-    props.runs.filter((run) => isCompletedRunStatus(run.Status) && !!run.RunId),
-  );
+  const completedRuns = computed(() => props.runs.filter((run) => isCompletedRunStatus(run.Status) && !!run.RunId));
   const visibleRuns = computed(() => {
     const query = runSearch.value.trim().toLowerCase();
     const matched = !query
@@ -135,7 +133,9 @@
     <div class="border-stroke-light mt-4 flex items-center justify-between gap-4 rounded border bg-white p-4">
       <div>
         <p id="lab-epi-share-all-label" class="text-sm font-medium">Every completed run</p>
-        <p class="text-muted text-xs">Includes runs that finish later. Turn this off without removing the other grants.</p>
+        <p class="text-muted text-xs">
+          Includes runs that finish later. Turn this off without removing the other grants.
+        </p>
       </div>
       <UToggle
         :model-value="sharing.ShareCompletedRuns"
@@ -175,7 +175,9 @@
         <div class="min-w-0">
           <p class="truncate text-sm font-medium">{{ run.RunName }}</p>
           <p class="text-muted truncate text-xs">{{ run.WorkflowName || 'Workflow' }}</p>
-          <p v-if="alsoShared(run) && !includes(sharing.RunIds, run.RunId)" class="text-muted text-xs">{{ alsoShared(run) }}</p>
+          <p v-if="alsoShared(run) && !includes(sharing.RunIds, run.RunId)" class="text-muted text-xs">
+            {{ alsoShared(run) }}
+          </p>
         </div>
         <UToggle
           :model-value="includes(sharing.RunIds, run.RunId)"

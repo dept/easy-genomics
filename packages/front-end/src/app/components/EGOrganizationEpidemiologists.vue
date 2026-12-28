@@ -2,6 +2,7 @@
   import { z } from 'zod';
   import { OrganizationUserDetails } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/organization-user-details';
   import { VALIDATION_MESSAGES } from '@FE/constants/validation';
+  import { extractApiErrorMessage } from '@FE/utils/api-utils';
 
   const props = defineProps<{
     orgId: string;
@@ -54,7 +55,10 @@
       await $api.orgs.editEpidemiologist(props.orgId, enabled, { userId: user.UserId });
       await loadUsers();
       const removed =
-        !enabled && isEpidemiologistOnly(user) && useUserStore().isOrgAdminForOrg(props.orgId);
+        !enabled &&
+        user.OrganizationUserStatus === 'Active' &&
+        isEpidemiologistOnly(user) &&
+        useUserStore().isOrgAdminForOrg(props.orgId);
       useToastStore().success(
         enabled
           ? `${displayName(user)} can use Reports`
@@ -80,7 +84,9 @@
       useToastStore().success('Epidemiologist added');
     } catch (error) {
       console.error(error);
-      useToastStore().error('Failed to add that person. They need an existing Easy Genomics account.');
+      useToastStore().error(
+        extractApiErrorMessage(error) ?? 'Failed to add that person. They need an existing Easy Genomics account.',
+      );
     } finally {
       useUiStore().setRequestComplete('editEpidemiologist');
     }
@@ -95,7 +101,7 @@
       an organization admin or give them a lab role.
     </p>
 
-    <EGCard :padding="4" class="mb-6 max-w-xl">
+    <EGCard v-if="useUserStore().isOrgAdminForOrg(orgId)" :padding="4" class="mb-6 max-w-xl">
       <form class="flex items-center gap-2" @submit.prevent="addByEmail">
         <div class="grow">
           <label :for="emailInputId" class="sr-only">Email address</label>

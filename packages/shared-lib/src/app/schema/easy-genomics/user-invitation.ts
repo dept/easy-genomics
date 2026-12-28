@@ -4,6 +4,7 @@ export const CreateUserInvitationRequestSchema = z
   .object({
     OrganizationId: z.string().uuid(),
     Email: z.string(),
+    Epidemiologist: z.boolean().optional(),
   })
   .strict();
 

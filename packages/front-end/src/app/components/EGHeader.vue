@@ -59,9 +59,9 @@
     const org = orgsStore.orgs[orgId];
     return !org || org.ReportsEnabled === true;
   });
-  const canManageEpidemiologists = computed<boolean>(() => {
+  const epidemiologistOnly = computed<boolean>(() => {
     const orgId = userStore.currentOrgId;
-    return !!orgId && userStore.canManageEpidemiologists(orgId);
+    return !!orgId && userStore.isEpidemiologistOnlyForOrg(orgId);
   });
 
   const chipAriaLabel = computed<string>(() => {
@@ -196,13 +196,6 @@
     $router.push(orgsAndLabsRow.value.to);
   }
 
-  function goToEpidemiologists(): void {
-    closeAccountMenu();
-    const orgId = userStore.currentOrgId;
-    if (!orgId) return;
-    $router.push(`/orgs/${orgId}?tab=epidemiologists`);
-  }
-
   function onSignOut(): void {
     closeAccountMenu();
     signOutAndRedirect();
@@ -239,7 +232,7 @@
         <div class="flex min-w-0 items-center gap-2 md:gap-4">
           <nav aria-label="Primary" class="flex min-w-0 items-center gap-2 md:gap-4">
             <NuxtLink
-              v-if="!userStore.isSuperuser"
+              v-if="!userStore.isSuperuser && !epidemiologistOnly"
               :to="labsPath"
               :aria-current="$route.path === labsPath ? 'page' : undefined"
               :aria-label="chipAriaLabel"
@@ -252,7 +245,7 @@
               <UIcon name="i-heroicons-chevron-down" class="h-4 w-4 shrink-0" aria-hidden="true" />
             </NuxtLink>
             <ULink
-              v-else
+              v-else-if="userStore.isSuperuser"
               :to="orgsPath"
               :aria-current="isSubpath(orgsPath) ? 'page' : undefined"
               inactive-class="text-body"
@@ -329,20 +322,7 @@
               </button>
 
               <button
-                v-if="canManageEpidemiologists"
-                type="button"
-                class="text-body hover:bg-primary-muted hover:text-primary-dark focus-visible:bg-primary-muted focus-visible:text-primary-dark group mx-2 flex min-h-11 w-[calc(100%-1rem)] items-center gap-3 rounded-lg px-3 text-left text-sm font-medium focus-visible:outline-none"
-                @click="goToEpidemiologists"
-              >
-                <UIcon
-                  name="i-heroicons-document-chart-bar"
-                  class="text-muted group-hover:text-primary group-focus-visible:text-primary h-[18px] w-[18px]"
-                  aria-hidden="true"
-                />
-                Epidemiologists
-              </button>
-
-              <button
+                v-if="!epidemiologistOnly"
                 type="button"
                 class="text-body hover:bg-primary-muted hover:text-primary-dark focus-visible:bg-primary-muted focus-visible:text-primary-dark group mx-2 flex min-h-11 w-[calc(100%-1rem)] items-center gap-3 rounded-lg px-3 text-left text-sm font-medium focus-visible:outline-none"
                 @click="goToOrgsAndLabs"
