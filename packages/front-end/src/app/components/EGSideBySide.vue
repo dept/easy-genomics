@@ -7,7 +7,7 @@
   import { KeptCaseColumns } from '@FE/utils/case-line-list';
   import { ReviewedIsolate } from '@FE/utils/case-match';
   import { buildReportPdf, pdfColumns, reportPdfFilename } from '@FE/utils/report-pdf';
-  import { idsForResultView, layoutNewick, sideBySideRows } from '@FE/utils/side-by-side';
+  import { idsForResultView, layoutNewick, matrixRows, sideBySideRows } from '@FE/utils/side-by-side';
 
   const props = defineProps<{
     runs: SharedLaboratoryRun[];
@@ -58,20 +58,31 @@
   const treeReason = computed(() => missingReason('tree'));
   const matrixReason = computed(() => missingReason('matrix'));
 
-  watch([treeReason, matrixReason], () => {
-    if (tab.value === 'tree' && treeReason.value && !matrixReason.value) tab.value = 'matrix';
-    if (tab.value === 'matrix' && matrixReason.value && !treeReason.value) tab.value = 'tree';
-  });
+  function firstAvailableTab(): 'tree' | 'matrix' {
+    return treeReason.value ? 'matrix' : 'tree';
+  }
+
+  watch(
+    [treeReason, matrixReason],
+    () => {
+      const currentTabMissing = tab.value === 'tree' ? treeReason.value : matrixReason.value;
+      if (currentTabMissing) tab.value = firstAvailableTab();
+    },
+    { immediate: true },
+  );
 
   watch(currentKey, () => {
     selected.value = [];
     showOnly.value = false;
-    tab.value = 'tree';
+    tab.value = firstAvailableTab();
   });
 
   const treeText = computed(() => (loaded.value ? (loaded.value.Trees[0]?.Contents ?? '') : ''));
   const layout = computed(() => (tab.value === 'tree' && treeText.value ? layoutNewick(treeText.value) : null));
   const matrix = computed(() => (loaded.value ? loaded.value.DistanceMatrices[0] : undefined));
+  const matrixRowsInView = computed(() =>
+    tab.value === 'matrix' && matrix.value ? matrixRows(matrix.value.RelativePath, matrix.value.Contents) : [],
+  );
 
   const rows = computed(() => {
     if (!current.value || !loaded.value) return [];
@@ -184,7 +195,7 @@
 
     <template v-else-if="current">
       <p class="mt-3 text-sm text-gray-700">
-        {{ matchedCount }} matched. {{ unmatchedCount }} did not.
+        {{ matchedCount }} of {{ rows.length }} {{ tab === 'tree' ? 'tree tips' : 'matrix rows' }} matched.
         <a href="#case-matches-heading" class="font-medium underline">Check matches</a>
       </p>
 
@@ -314,14 +325,21 @@
           <p v-else-if="tab === 'tree' && !props.loading && loaded" class="text-sm text-gray-500">
             This tree could not be drawn.
           </p>
-          <table v-else-if="tab === 'matrix' && matrix" class="w-full text-sm">
+          <table v-else-if="tab === 'matrix' && matrix" class="font-mono text-xs">
             <tbody>
               <tr
-                v-for="(line, index) in matrix.Contents.split(/\r?\n/).filter((line) => line.trim() !== '')"
+                v-for="(line, index) in matrixRowsInView"
                 :key="index"
-                :class="selectedIds.has(line.trim().split(/[\s,]/)[0] ?? '') ? 'bg-amber-100' : ''"
+                :class="selectedIds.has(line.sampleId) ? 'bg-amber-100' : ''"
               >
-                <td class="whitespace-pre px-2 py-1 font-mono text-xs">{{ line }}</td>
+                <td
+                  v-for="(value, column) in line.cells"
+                  :key="column"
+                  class="whitespace-nowrap px-2 py-1"
+                  :class="column === 0 ? 'text-left' : 'text-right'"
+                >
+                  {{ value }}
+                </td>
               </tr>
             </tbody>
           </table>
