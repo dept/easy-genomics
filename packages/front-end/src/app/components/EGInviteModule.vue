@@ -20,8 +20,14 @@
   });
   const isFormDisabled = ref(true);
   const state = ref({ email: '' });
+  const role = ref<'lab-user' | 'epidemiologist'>('lab-user');
+  const roleOptions = [
+    { label: 'Lab user', value: 'lab-user' },
+    { label: 'Epidemiologist', value: 'epidemiologist' },
+  ];
   const { invite } = useUser();
   const emailInputId = useId();
+  const roleSelectId = useId();
 
   async function onSubmit() {
     try {
@@ -29,8 +35,10 @@
       await invite({
         Email: state.value.email,
         OrganizationId: props.orgId,
+        ...(role.value === 'epidemiologist' ? { Epidemiologist: true } : {}),
       });
       state.value.email = '';
+      role.value = 'lab-user';
       $emit('invite-success');
     } catch (error) {
       console.error('Failed to send invitation:', error);
@@ -65,6 +73,17 @@
             :disabled="disabled"
           />
         </div>
+        <div class="w-36 shrink-0">
+          <label :for="roleSelectId" class="sr-only">Role</label>
+          <USelect
+            :id="roleSelectId"
+            v-model="role"
+            :options="roleOptions"
+            option-attribute="label"
+            value-attribute="value"
+            :disabled="disabled"
+          />
+        </div>
         <EGButton
           label="Invite"
           u-button-type="submit"
@@ -74,5 +93,8 @@
         />
       </div>
     </UForm>
+    <p v-if="role === 'epidemiologist'" class="text-muted mt-2 text-xs">
+      Epidemiologists only see Reports and the runs labs share with them. They don't get lab access.
+    </p>
   </EGCard>
 </template>

@@ -6,6 +6,7 @@
   import { DeletedResponse } from '@FE/types/api';
   import { OrganizationUserDetails } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/organization-user-details';
   import { VALIDATION_MESSAGES } from '@FE/constants/validation';
+  import { isEpidemiologistForLab, revokeLeavesOrganization } from '@FE/utils/epidemiologist-labs';
 
   const props = defineProps<{
     orgId: string;
@@ -51,6 +52,10 @@
     {
       key: 'actions',
       label: 'Lab Access',
+    },
+    {
+      key: 'epidemiologist',
+      label: 'Epidemiologist',
     },
   ];
 
@@ -138,6 +143,7 @@
           LabTechnician: labUser?.LabTechnician || false,
           Name: lab.Name,
           LaboratoryId: lab.LaboratoryId,
+          epidemiologist: isEpidemiologistForLab(selectedUser.value, lab.LaboratoryId),
         };
       })
       .sort((labA, labB) => {
@@ -230,6 +236,48 @@
     } finally {
       await Promise.all([updateSelectedUser(), fetchUserLabs()]);
       useUiStore().setRequestComplete('removeUserFromLab');
+    }
+  }
+
+  const pendingEpidemiologistRevoke = ref<{ id: string; name: string } | null>(null);
+
+  function hasActiveLab(): boolean {
+    return Object.values(selectedUser.value?.OrganizationAccess?.[props.orgId]?.LaboratoryAccess ?? {}).some(
+      (lab) => lab.Status === 'Active',
+    );
+  }
+
+  function onEpidemiologistToggle(lab: { LaboratoryId: string; Name: string; epidemiologist: boolean }) {
+    if (!selectedUser.value) return;
+    const labs = { id: lab.LaboratoryId, name: lab.Name };
+    const organizationLaboratoryIds = orgLabsData.value.map((orgLab) => orgLab.LaboratoryId);
+    if (
+      lab.epidemiologist &&
+      revokeLeavesOrganization(selectedUser.value, lab.LaboratoryId, organizationLaboratoryIds, hasActiveLab())
+    ) {
+      pendingEpidemiologistRevoke.value = labs;
+      return;
+    }
+    void setEpidemiologistForLab(labs, !lab.epidemiologist);
+  }
+
+  async function setEpidemiologistForLab(lab: { id: string; name: string }, epidemiologist: boolean) {
+    pendingEpidemiologistRevoke.value = null;
+    const displayName = getSelectedUserDisplayName.value;
+    try {
+      useUiStore().setRequestPending('editEpidemiologist');
+      await $api.orgs.editEpidemiologist(props.orgId, epidemiologist, { userId: props.userId }, lab.id);
+      useToastStore().success(
+        epidemiologist
+          ? `${displayName} now sees what ${lab.name} shares in Reports`
+          : `${displayName} no longer sees what ${lab.name} shares`,
+      );
+    } catch (error) {
+      console.error(error);
+      useToastStore().error(`Failed to update epidemiologist access for ${displayName}`);
+    } finally {
+      await Promise.all([updateSelectedUser(), fetchUserLabs()]);
+      useUiStore().setRequestComplete('editEpidemiologist');
     }
   }
 
@@ -357,7 +405,34 @@
         :disabled="useUserStore().isSuperuser"
       />
     </template>
+    <template #epidemiologist-data="{ row }">
+      <UToggle
+        :model-value="row.epidemiologist"
+        :disabled="
+          useUiStore().anyRequestPending(['updateUser', 'fetchUserLabs', 'editEpidemiologist']) ||
+          useUserStore().isSuperuser
+        "
+        :aria-label="`Epidemiologist for ${row.Name}`"
+        @change="onEpidemiologistToggle(row)"
+      />
+    </template>
   </EGTable>
+
+  <EGDialog
+    action-label="Remove access"
+    :action-variant="ButtonVariantEnum.enum.destructive"
+    cancel-label="Cancel"
+    :cancel-variant="ButtonVariantEnum.enum.secondary"
+    :primary-message="`Remove ${getSelectedUserDisplayName}'s epidemiologist access to ${pendingEpidemiologistRevoke?.name}?`"
+    :secondary-message="`This is ${getSelectedUserDisplayName}'s only role in the organization, so this also removes them from the organization.`"
+    :model-value="pendingEpidemiologistRevoke !== null"
+    @update:model-value="
+      (open: boolean) => {
+        if (!open) pendingEpidemiologistRevoke = null;
+      }
+    "
+    @action-triggered="pendingEpidemiologistRevoke && setEpidemiologistForLab(pendingEpidemiologistRevoke, false)"
+  />
 
   <EGDialog
     actionLabel="Remove User"

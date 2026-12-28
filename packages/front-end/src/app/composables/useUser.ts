@@ -65,17 +65,20 @@ export default function useUser() {
       return;
     }
 
-    const { OrganizationId: orgId, Email: email } = result.data;
+    const { OrganizationId: orgId, Email: email, Epidemiologist: epidemiologist } = result.data;
     const toastSuccessMessage =
       action === 'send' ? `${email} has been sent an invite` : `${email} has been resent an invite`;
     const toastErrorMessage = VALIDATION_MESSAGES.network;
 
     try {
-      await $api.users.invite(orgId, email);
+      await $api.users.invite(orgId, email, epidemiologist === true);
       useToastStore().success(toastSuccessMessage);
       // Analytics: user invited (no email; just role + count bucket).
       if (action === 'send') {
-        useAnalytics().track('user_invited', { role: 'OrganizationUser', count_bucket: '1' });
+        useAnalytics().track('user_invited', {
+          role: epidemiologist ? 'Epidemiologist' : 'OrganizationUser',
+          count_bucket: '1',
+        });
       }
     } catch (error) {
       useToastStore().error(toastErrorMessage);
