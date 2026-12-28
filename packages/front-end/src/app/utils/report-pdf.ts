@@ -1,5 +1,5 @@
 import { KeptCaseColumns } from '@FE/utils/case-line-list';
-import { TreeLayout } from '@FE/utils/side-by-side';
+import { MatrixRow, TreeLayout } from '@FE/utils/side-by-side';
 
 export type ReportPdfRow = {
   sampleId: string;
@@ -17,7 +17,7 @@ export type ReportPdfInput = {
   /** From pdfColumns. Every other header stays out of the file. */
   includedColumns: string[];
   tree: TreeLayout | null;
-  matrixLines: string[];
+  matrixRows: MatrixRow[];
   highlightedIds: string[];
   matchReasons: string[];
   lineListLoadedAt: string | null;
@@ -69,8 +69,8 @@ export function buildReportPdf(input: ReportPdfInput): Uint8Array {
   if (input.view === 'tree') {
     if (input.tree) pages.tree(input.tree, new Set(input.highlightedIds));
     else pages.text('This tree could not be drawn.', 11);
-  } else if (input.matrixLines.length > 0) {
-    pages.matrix(input.matrixLines, new Set(input.highlightedIds));
+  } else if (input.matrixRows.length > 0) {
+    pages.matrix(input.matrixRows, new Set(input.highlightedIds));
   } else {
     pages.text('This distance matrix could not be shown.', 11);
   }
@@ -172,14 +172,14 @@ class PdfPages {
   }
 
   /** Courier, one line per row. A row wider than the page is cut at the margin. */
-  matrix(lines: string[], highlighted: Set<string>) {
+  matrix(rows: MatrixRow[], highlighted: Set<string>) {
     const maxChars = Math.floor(CONTENT_W / (MATRIX_SIZE * COURIER_EM));
     const height = MATRIX_SIZE + 4;
-    padColumns(lines).forEach((padded, index) => {
-      const label = (lines[index] ?? '').trim().split(/[\s,]/)[0] ?? '';
+    const lines = padColumns(rows.map((row) => row.cells));
+    rows.forEach((row, index) => {
       this.ensure(height);
-      if (highlighted.has(label)) this.commands.push(highlight(MARGIN, this.y - height, CONTENT_W, height));
-      const clipped = [...padded].slice(0, maxChars).join('');
+      if (highlighted.has(row.sampleId)) this.commands.push(highlight(MARGIN, this.y - height, CONTENT_W, height));
+      const clipped = [...(lines[index] ?? '')].slice(0, maxChars).join('');
       this.commands.push(
         `BT /F2 ${MATRIX_SIZE} Tf ${MARGIN} ${(this.y - MATRIX_SIZE).toFixed(2)} Td (${escapePdfText(clipped)}) Tj ET`,
       );
@@ -257,9 +257,8 @@ function clipSegment(
   };
 }
 
-/** Courier has no tab stops, so tab-separated cells are padded to their column's widest cell. */
-function padColumns(lines: string[]): string[] {
-  const rows = lines.map((line) => line.split('\t'));
+/** Courier has no tab stops, so cells are padded to their column's widest cell. */
+function padColumns(rows: string[][]): string[] {
   const widths: number[] = [];
   for (const row of rows) {
     row.forEach((cell, index) => {
