@@ -717,3 +717,36 @@ tab.
 
 Found during this run, not changed here: clicking the preset that is already highlighted after typing a custom pattern
 does nothing, because presets apply only when the selection changes. Choosing a different preset works.
+
+---
+
+## Uploads — same lab role check as other lab endpoints (EGV-447)
+
+`create-file-upload-request` and `create-file-upload-sample-sheet` now run the role check the other lab endpoints use.
+Right after the lab is loaded, the caller must be a system admin, an org admin of the lab's stored organization, or a
+manager or technician in that lab; anyone else gets 403 before the bucket check or any S3 call.
+
+### Automated checks
+
+| Check                                | Result                                                                      |
+| ------------------------------------ | --------------------------------------------------------------------------- |
+| `pnpm lint` (back-end)               | Passes                                                                      |
+| `pnpm test` (back-end)               | 1957 tests pass, including the two new upload handler test files (12 tests) |
+| `openapi-guard.test.ts` (shared-lib) | Passes                                                                      |
+
+### Manual steps
+
+Run on 17 Dec 2026 by calling the branch's local back-end directly (`dev-demo` stack), signed in as the lab-technician
+test user, whose only lab is Test Laboratory. The sample sheet written by the own-lab call was deleted afterwards; the
+upload request only returns presigned URLs and writes nothing.
+
+- [x] **Upload request, own lab** — `create-file-upload-request` for Test Laboratory returns 200, with the key under
+      Test Laboratory's folder.
+- [x] **Sample sheet, own lab** — `create-file-upload-sample-sheet` for Test Laboratory returns 200, with the sheet
+      under Test Laboratory's folder.
+- [x] **Upload request, other lab** — the same call with Influenza Genomics' `LaboratoryId` returns 403 "Unauthorized
+      access" (EG-103).
+- [x] **Sample sheet, other lab** — the same call with Influenza Genomics' `LaboratoryId` returns 403 "Unauthorized
+      access" (EG-103).
+- [ ] **Quality** — as a lab technician, upload files and launch a run in your own lab. The upload and sample-sheet
+      steps behave as before.
