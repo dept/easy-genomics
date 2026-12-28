@@ -9,16 +9,22 @@ import { EditOrganizationEpidemiologistSchema } from '@easy-genomics/shared-lib/
 import { OrganizationUser } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/organization-user';
 import { User } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/user';
 import { APIGatewayProxyResult, APIGatewayProxyWithCognitoAuthorizerEvent, Handler } from 'aws-lambda';
+import { LaboratoryService } from '@BE/services/easy-genomics/laboratory-service';
 import { OrganizationService } from '@BE/services/easy-genomics/organization-service';
 import { OrganizationUserService } from '@BE/services/easy-genomics/organization-user-service';
-import { PlatformUserService } from '@BE/services/easy-genomics/platform-user-service';
+import {
+  EpidemiologistLaboratoryScope,
+  PlatformUserService,
+} from '@BE/services/easy-genomics/platform-user-service';
 import { UserService } from '@BE/services/easy-genomics/user-service';
 import {
   validateEpidemiologistManagerAccess,
+  validateLaboratoryManagerAccess,
   validateOrganizationAdminAccess,
   validateSystemAdminAccess,
 } from '@BE/utils/auth-utils';
 
+const laboratoryService = new LaboratoryService();
 const organizationService = new OrganizationService();
 const organizationUserService = new OrganizationUserService();
 const platformUserService = new PlatformUserService();
@@ -40,12 +46,20 @@ export const handler: Handler = async (
     if (!validateEpidemiologistManagerAccess(event, request.OrganizationId)) {
       throw new UnauthorizedAccessError();
     }
+    const canManageMembership =
+      !!validateSystemAdminAccess(event) || !!validateOrganizationAdminAccess(event, request.OrganizationId);
+    // A lab manager can only change epidemiologist access to their own lab.
+    if (
+      request.LaboratoryId &&
+      !canManageMembership &&
+      !validateLaboratoryManagerAccess(event, request.OrganizationId, request.LaboratoryId)
+    ) {
+      throw new UnauthorizedAccessError();
+    }
 
     await organizationService.get(request.OrganizationId);
     const existingUser = await resolveUser(request.UserId, request.Email);
     const membership = await loadMembership(request.OrganizationId, existingUser.UserId);
-    const canManageMembership =
-      !!validateSystemAdminAccess(event) || !!validateOrganizationAdminAccess(event, request.OrganizationId);
     await platformUserService.setOrganizationEpidemiologist(
       currentUserId,
       request.OrganizationId,
@@ -53,6 +67,7 @@ export const handler: Handler = async (
       membership,
       request.Epidemiologist,
       canManageMembership,
+      request.LaboratoryId ? await laboratoryScope(request.OrganizationId, request.LaboratoryId) : undefined,
     );
     return buildResponse(200, JSON.stringify({ Status: 'Success' }), event);
   } catch (err: any) {
@@ -81,4 +96,10 @@ async function loadMembership(organizationId: string, userId: string): Promise<O
     }
     throw err;
   }
+}
+
+async function laboratoryScope(organizationId: string, laboratoryId: string): Promise<EpidemiologistLaboratoryScope> {
+  await laboratoryService.get(organizationId, laboratoryId); // Throws if the lab is not in this organization
+  const laboratories = await laboratoryService.queryByOrganizationId(organizationId);
+  return { laboratoryId, organizationLaboratoryIds: laboratories.map((laboratory) => laboratory.LaboratoryId) };
 }

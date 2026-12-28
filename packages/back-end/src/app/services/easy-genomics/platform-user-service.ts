@@ -430,9 +430,15 @@ export class PlatformUserService extends DynamoDBService {
     membership: OrganizationUser | undefined,
     epidemiologist: boolean,
     canManageMembership: boolean,
+    laboratoryScope?: EpidemiologistLaboratoryScope,
   ): Promise<void> {
     const now = new Date().toISOString();
     const user: User = { ...existingUser, ModifiedAt: now, ModifiedBy: actorUserId };
+    const laboratoryIds = laboratoryScope
+      ? nextEpidemiologistLaboratoryIds(membership, epidemiologist, laboratoryScope)
+      : undefined;
+    const granted = laboratoryIds ? laboratoryIds.length > 0 : epidemiologist;
+    const laboratoryAccess = granted && laboratoryIds ? { EpidemiologistLaboratoryIds: laboratoryIds } : {};
 
     if (!membership) {
       if (!epidemiologist) {
@@ -447,6 +453,7 @@ export class PlatformUserService extends DynamoDBService {
         Status: 'Active',
         OrganizationAdmin: false,
         Epidemiologist: true,
+        ...laboratoryAccess,
         CreatedAt: now,
         CreatedBy: actorUserId,
       });
@@ -458,7 +465,7 @@ export class PlatformUserService extends DynamoDBService {
     }
 
     if (
-      !epidemiologist &&
+      !granted &&
       canManageMembership &&
       membership.Status === 'Active' &&
       membership.Epidemiologist === true &&
@@ -472,9 +479,12 @@ export class PlatformUserService extends DynamoDBService {
       return;
     }
 
+    const membershipWithoutLaboratories: OrganizationUser = { ...membership };
+    delete membershipWithoutLaboratories.EpidemiologistLaboratoryIds;
     await this.editExistingUserAccessToOrganization(user, {
-      ...membership,
-      Epidemiologist: epidemiologist,
+      ...membershipWithoutLaboratories,
+      Epidemiologist: granted,
+      ...laboratoryAccess,
       ModifiedAt: now,
       ModifiedBy: actorUserId,
     });
@@ -782,4 +792,24 @@ function isEpidemiologistOnly(user: User, membership: OrganizationUser): boolean
   }
   const labs = user.OrganizationAccess?.[membership.OrganizationId]?.LaboratoryAccess;
   return !labs || Object.keys(labs).length === 0;
+}
+
+export interface EpidemiologistLaboratoryScope {
+  laboratoryId: string;
+  /** Every lab in the organization, used when an all-labs epidemiologist is narrowed to a list. */
+  organizationLaboratoryIds: string[];
+}
+
+function nextEpidemiologistLaboratoryIds(
+  membership: OrganizationUser | undefined,
+  epidemiologist: boolean,
+  scope: EpidemiologistLaboratoryScope,
+): string[] {
+  const current =
+    membership?.Epidemiologist === true
+      ? (membership.EpidemiologistLaboratoryIds ?? scope.organizationLaboratoryIds)
+      : [];
+  return epidemiologist
+    ? [...new Set([...current, scope.laboratoryId])]
+    : current.filter((laboratoryId) => laboratoryId !== scope.laboratoryId);
 }

@@ -46,6 +46,82 @@ describe('PlatformUserService epidemiologist membership', () => {
     return writtenUser().OrganizationAccess![ORG_ID];
   }
 
+  function writtenMembership(): OrganizationUser {
+    return unmarshall(transactWriteItems.mock.calls[0][0].TransactItems[1].Put.Item) as OrganizationUser;
+  }
+
+  const LAB_A = 'lab-a';
+  const LAB_B = 'lab-b';
+  const memberOfLabB = { [ORG_ID]: { Status: 'Active' as const, LaboratoryAccess: { [LAB_B]: { Status: 'Active' as const, LabTechnician: true } } } };
+
+  describe('per lab', () => {
+    const scope = (laboratoryId: string) => ({ laboratoryId, organizationLaboratoryIds: [LAB_A, LAB_B] });
+
+    it('grants one lab to a member who is not an epidemiologist yet', async () => {
+      await service.setOrganizationEpidemiologist('admin-1', ORG_ID, person(memberOfLabB), membership(), true, true, scope(LAB_A));
+
+      expect(writtenMembership()).toMatchObject({ Epidemiologist: true, EpidemiologistLaboratoryIds: [LAB_A] });
+    });
+
+    it('adds a lab to an epidemiologist who already has one', async () => {
+      await service.setOrganizationEpidemiologist(
+        'admin-1',
+        ORG_ID,
+        person(memberOfLabB),
+        membership({ Epidemiologist: true, EpidemiologistLaboratoryIds: [LAB_A] }),
+        true,
+        true,
+        scope(LAB_B),
+      );
+
+      expect(writtenMembership().EpidemiologistLaboratoryIds).toEqual([LAB_A, LAB_B]);
+    });
+
+    it('narrows an all-labs epidemiologist to the other labs when one is turned off', async () => {
+      await service.setOrganizationEpidemiologist(
+        'admin-1',
+        ORG_ID,
+        person(memberOfLabB),
+        membership({ Epidemiologist: true }),
+        false,
+        true,
+        scope(LAB_A),
+      );
+
+      expect(writtenMembership()).toMatchObject({ Epidemiologist: true, EpidemiologistLaboratoryIds: [LAB_B] });
+    });
+
+    it('clears the flag and the list when the last lab is turned off, keeping a lab member', async () => {
+      await service.setOrganizationEpidemiologist(
+        'admin-1',
+        ORG_ID,
+        person(memberOfLabB),
+        membership({ Epidemiologist: true, EpidemiologistLaboratoryIds: [LAB_A] }),
+        false,
+        true,
+        scope(LAB_A),
+      );
+
+      expect(wroteDelete()).toBe(false);
+      expect(writtenMembership().Epidemiologist).toBe(false);
+      expect(writtenMembership()).not.toHaveProperty('EpidemiologistLaboratoryIds');
+    });
+
+    it('drops the lab list when the role is granted for every lab', async () => {
+      await service.setOrganizationEpidemiologist(
+        'admin-1',
+        ORG_ID,
+        person(memberOfLabB),
+        membership({ Epidemiologist: true, EpidemiologistLaboratoryIds: [LAB_A] }),
+        true,
+        true,
+      );
+
+      expect(writtenMembership()).not.toHaveProperty('EpidemiologistLaboratoryIds');
+      expect(writtenMembership().Epidemiologist).toBe(true);
+    });
+  });
+
   function wroteDelete(): boolean {
     return transactWriteItems.mock.calls[0][0].TransactItems.some(
       (item: Record<string, unknown>) => item.Delete !== undefined,
