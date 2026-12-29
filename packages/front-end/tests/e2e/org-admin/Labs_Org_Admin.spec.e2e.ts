@@ -1,6 +1,6 @@
 import { test, expect } from 'playwright/test';
 import { envConfig } from '../../../config/env-config';
-import { labActionButton, openLab, openOrgSettings } from '../helpers/labs';
+import { labActionButton, openLab, openLabSettings, openOrgSettings } from '../helpers/labs';
 
 /*
  * Test preconditions:
@@ -189,12 +189,11 @@ test('04 - Update a Laboratory Successfully', async ({ page, baseURL }) => {
     // update Laboratory
     await openLab(page, labName);
     await page.waitForTimeout(5 * 1000); // this waits for s3 bucket info to load
-    await page.getByRole('tab', { name: 'Settings' }).click();
+    await openLabSettings(page);
 
     await page.getByPlaceholder('Enter lab name (required and').click();
     await page.getByPlaceholder('Enter lab name (required and').fill(labNameUpdated);
-    await page.getByPlaceholder('Describe your lab and what').click();
-    await page.getByPlaceholder('Describe your lab and what').fill('Automation test lab description');
+    await page.getByLabel('Description (optional)').fill('Automation test lab description');
     // This lab was created without Seqera enabled (test 03), so the "Enable Seqera Integration"
     // section is soft-deprecated and hidden here too — nothing to check/fill.
 
@@ -350,7 +349,7 @@ test('08 - Enable HealthOmics Integration Successfully', async ({ page, baseURL 
     // update Laboratory
     await openLab(page, labNameUpdated);
     await page.waitForTimeout(5 * 1000); // this waits for s3 bucket info to load
-    await page.getByRole('tab', { name: 'Settings' }).click();
+    await openLabSettings(page);
 
     let omicsEnabled = true;
     try {
@@ -419,7 +418,7 @@ test('10 - Saving a laboratory with an invalid model ID is rejected', async ({ p
   if (hasUpdatedTestLab) {
     await openLab(page, labNameUpdated);
     await page.waitForTimeout(5 * 1000); // this waits for s3 bucket info to load
-    await page.getByRole('tab', { name: 'Settings' }).click();
+    await openLabSettings(page);
 
     let omicsEnabled = true;
     try {

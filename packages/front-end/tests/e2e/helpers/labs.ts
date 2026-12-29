@@ -34,6 +34,19 @@ export async function openLab(page: Page, labName: string): Promise<void> {
   await page.waitForLoadState('networkidle');
 }
 
+/**
+ * Opens the Settings tab of the lab page that is showing and expands every settings section, since the
+ * sections start collapsed and a collapsed section does not render its fields.
+ */
+export async function openLabSettings(page: Page): Promise<void> {
+  await page.getByRole('tab', { name: 'Settings' }).click();
+  const toggleAllSectionsButton = page.getByRole('button', { name: /^(Expand|Collapse) all$/ });
+  await toggleAllSectionsButton.waitFor();
+  if ((await toggleAllSectionsButton.textContent())?.trim() === 'Expand all') {
+    await toggleAllSectionsButton.click();
+  }
+}
+
 /** Opens the run wizard from a HealthOmics workflow row. The HealthOmics Workflows tab must already be open. */
 export async function openHealthOmicsRunWizard(page: Page, workflowName: string): Promise<void> {
   await page.getByRole('row', { name: workflowName }).getByRole('button', { name: 'Run workflow' }).click();
