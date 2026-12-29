@@ -93,14 +93,14 @@ components:
         - parameters
       additionalProperties: false
     TaskListItem:
-      description: <p>A workflow run task.</p>
+      description: A workflow run task.
       type: object
       properties:
         taskId:
-          description: <p>The task's ID.</p>
+          description: The task's ID.
           type: string
         status:
-          description: <p>The task's status.</p>
+          description: The task's status.
           enum:
             - CANCELLED
             - COMPLETED
@@ -111,40 +111,40 @@ components:
             - STOPPING
           type: string
         name:
-          description: <p>The task's name.</p>
+          description: The task's name.
           type: string
         cpus:
-          description: <p>The task's CPU count.</p>
+          description: The task's CPU count.
           type: number
         cacheHit:
-          description: <p>Set to true if Amazon Web Services HealthOmics found a matching entry in the run cache for this task.</p>
+          description: Set to true if Amazon Web Services HealthOmics found a matching entry in the run cache for this task.
           type: boolean
         cacheS3Uri:
-          description: <p>The S3 URI of the cache location.</p>
+          description: The S3 URI of the cache location.
           type: string
         memory:
-          description: <p>The task's memory use in gigabyes.</p>
+          description: The task's memory use in gigabyes.
           type: number
         creationTime:
-          description: <p>When the task was created.</p>
+          description: When the task was created.
           type: string
           format: date-time
         startTime:
-          description: <p>When the task started.</p>
+          description: When the task started.
           type: string
           format: date-time
         stopTime:
-          description: <p>When the task stopped.</p>
+          description: When the task stopped.
           type: string
           format: date-time
         gpus:
-          description: <p> The number of Graphics Processing Units (GPU) specified for the task. </p>
+          description: The number of Graphics Processing Units (GPU) specified for the task.
           type: number
         instanceType:
-          description: <p> The instance type for a task.</p>
+          description: The instance type for a task.
           type: string
         uuid:
-          description: <p>The universally unique identifier (UUID) for the workflow task.</p>
+          description: The universally unique identifier (UUID) for the workflow task.
           type: string
     ReadRunTasks:
       description: Response for GET /aws-healthomics/run/read-run-tasks/{id}.
@@ -7659,20 +7659,20 @@ components:
         workflowId:
           type: string
     WorkflowListItem:
-      description: <p>A workflow.</p>
+      description: A workflow.
       type: object
       properties:
         arn:
-          description: <p>The workflow's ARN.</p>
+          description: The workflow's ARN.
           type: string
         id:
-          description: <p>The workflow's ID.</p>
+          description: The workflow's ID.
           type: string
         name:
-          description: <p>The workflow's name.</p>
+          description: The workflow's name.
           type: string
         status:
-          description: <p>The workflow's status.</p>
+          description: The workflow's status.
           enum:
             - ACTIVE
             - CREATING
@@ -7682,33 +7682,35 @@ components:
             - UPDATING
           type: string
         type:
-          description: <p>The workflow's type.</p>
+          description: The workflow's type.
           enum:
             - PRIVATE
             - READY2RUN
           type: string
         digest:
-          description: <p>The workflow's digest.</p>
+          description: The workflow's digest.
           type: string
         creationTime:
-          description: <p>When the workflow was created.</p>
+          description: When the workflow was created.
           type: string
           format: date-time
         metadata:
           type: object
           description: >-
-            <p> Any metadata available for workflow. The information listed may vary depending on the workflow, and
-            there may also be no metadata to return. </p>
+            Any metadata available for workflow. The information listed may vary depending on the workflow, and there
+            may also be no metadata to
+
+            return.
     ListWorkflowsResponse:
       type: object
       properties:
         items:
-          description: <p>A list of workflow items.</p>
+          description: A list of workflow items.
           type: array
           items:
             $ref: '#/components/schemas/WorkflowListItem'
         nextToken:
-          description: <p>A pagination token that's included if more results are available.</p>
+          description: A pagination token that's included if more results are available.
           type: string
     DescribeWorkflowMetricsResponse:
       type: object
