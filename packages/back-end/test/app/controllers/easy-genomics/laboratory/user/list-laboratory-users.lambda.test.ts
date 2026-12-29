@@ -1,9 +1,6 @@
 import { APIGatewayProxyWithCognitoAuthorizerEvent, Context } from 'aws-lambda';
 
-import {
-  handler,
-  listLaboratoryUsers,
-} from '../../../../../../src/app/controllers/easy-genomics/laboratory/user/list-laboratory-users.lambda';
+import { handler } from '../../../../../../src/app/controllers/easy-genomics/laboratory/user/list-laboratory-users.lambda';
 
 jest.mock('../../../../../../src/app/services/easy-genomics/laboratory-user-service');
 
@@ -25,7 +22,8 @@ describe('list-laboratory-users.lambda', () => {
       requestContext: {
         authorizer: {
           claims: {
-            email: 'admin@example.com',
+            'email': 'admin@example.com',
+            'cognito:groups': 'SystemAdmin',
           },
         },
       },
@@ -113,42 +111,32 @@ describe('list-laboratory-users.lambda', () => {
     expect(result.statusCode).toBe(400);
   });
 
-  describe('listLaboratoryUsers helper', () => {
-    it('queries by organizationId only', async () => {
-      (mockLabUserService.prototype.queryByOrganizationId as jest.Mock).mockResolvedValue([
-        { OrganizationId: 'org-1', LaboratoryId: 'lab-1', UserId: 'user-1' },
-      ]);
+  it('returns 403 to an organization member outside the lab', async () => {
+    (mockLabUserService.prototype.queryByLaboratoryId as jest.Mock).mockResolvedValue([
+      { OrganizationId: 'org-1', LaboratoryId: 'lab-1', UserId: 'user-1', LabManager: true, LabTechnician: false },
+    ]);
 
-      const res = await listLaboratoryUsers('org-1', undefined, undefined);
-      expect(res).toHaveLength(1);
-      expect(mockLabUserService.prototype.queryByOrganizationId).toHaveBeenCalledWith('org-1');
-    });
+    const technicianOfAnotherLab = {
+      requestContext: {
+        authorizer: {
+          claims: {
+            email: 'technician@example.com',
+            OrganizationAccess: JSON.stringify({
+              'org-1': { Status: 'Active', LaboratoryAccess: { 'lab-2': { Status: 'Active', LabTechnician: true } } },
+            }),
+          },
+        },
+      },
+    };
 
-    it('queries by laboratoryId only', async () => {
-      (mockLabUserService.prototype.queryByLaboratoryId as jest.Mock).mockResolvedValue([
-        { OrganizationId: 'org-1', LaboratoryId: 'lab-1', UserId: 'user-1' },
-      ]);
+    const result = await handler(
+      createEvent({ laboratoryId: 'lab-1' }, technicianOfAnotherLab as any),
+      createContext(),
+      () => {},
+    );
 
-      const res = await listLaboratoryUsers(undefined, 'lab-1', undefined);
-      expect(res).toHaveLength(1);
-      expect(mockLabUserService.prototype.queryByLaboratoryId).toHaveBeenCalledWith('lab-1');
-    });
-
-    it('queries by userId only', async () => {
-      (mockLabUserService.prototype.queryByUserId as jest.Mock).mockResolvedValue([
-        { OrganizationId: 'org-1', LaboratoryId: 'lab-1', UserId: 'user-1' },
-      ]);
-
-      const res = await listLaboratoryUsers(undefined, undefined, 'user-1');
-      expect(res).toHaveLength(1);
-      expect(mockLabUserService.prototype.queryByUserId).toHaveBeenCalledWith('user-1');
-    });
-
-    it('throws InvalidRequestError for invalid argument combinations', () => {
-      expect(() => listLaboratoryUsers(undefined, undefined, undefined)).toThrow();
-      expect(() => listLaboratoryUsers('org-1', 'lab-1', undefined)).toThrow();
-      expect(() => listLaboratoryUsers('org-1', undefined, 'user-1')).toThrow();
-    });
+    expect(result.statusCode).toBe(403);
+    expect(JSON.parse(result.body).ErrorCode).toBe('EG-103');
   });
 
   describe('handler failure cases', () => {
