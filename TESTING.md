@@ -720,6 +720,101 @@ does nothing, because presets apply only when the selection changes. Choosing a 
 
 ---
 
+## Uploads — same lab role check as other lab endpoints (EGV-447)
+
+`create-file-upload-request` and `create-file-upload-sample-sheet` now run the role check the other lab endpoints use.
+Right after the lab is loaded, the caller must be a system admin, an org admin of the lab's stored organization, or a
+manager or technician in that lab; anyone else gets 403 before the bucket check or any S3 call.
+
+### Automated checks
+
+| Check                                | Result                                                                      |
+| ------------------------------------ | --------------------------------------------------------------------------- |
+| `pnpm lint` (back-end)               | Passes                                                                      |
+| `pnpm test` (back-end)               | 1957 tests pass, including the two new upload handler test files (12 tests) |
+| `openapi-guard.test.ts` (shared-lib) | Passes                                                                      |
+
+### Manual steps
+
+Run on 17 Dec 2026 by calling the branch's local back-end directly (`dev-demo` stack), signed in as the lab-technician
+test user, whose only lab is Test Laboratory. The sample sheet written by the own-lab call was deleted afterwards; the
+upload request only returns presigned URLs and writes nothing.
+
+- [x] **Upload request, own lab** — `create-file-upload-request` for Test Laboratory returns 200, with the key under
+      Test Laboratory's folder.
+- [x] **Sample sheet, own lab** — `create-file-upload-sample-sheet` for Test Laboratory returns 200, with the sheet
+      under Test Laboratory's folder.
+- [x] **Upload request, other lab** — the same call with Influenza Genomics' `LaboratoryId` returns 403 "Unauthorized
+      access" (EG-103).
+- [x] **Sample sheet, other lab** — the same call with Influenza Genomics' `LaboratoryId` returns 403 "Unauthorized
+      access" (EG-103).
+- [ ] **Quality** — as a lab technician, upload files and launch a run in your own lab. The upload and sample-sheet
+      steps behave as before.
+
+---
+
+## Invitations — same org admin check as bulk invitations (EGV-460)
+
+`create-user-invitation-request` now runs the check `create-bulk-user-invitation-requests` already uses: the caller must
+be a system admin or an org admin of the organization in the request, otherwise 403. The check runs before the
+organization is loaded, so the answer is the same whether or not the organization exists.
+
+### Automated checks
+
+| Check                                | Result                                                                    |
+| ------------------------------------ | ------------------------------------------------------------------------- |
+| `pnpm lint` (back-end)               | Passes                                                                    |
+| `pnpm test` (back-end)               | 1949 tests pass, including the new invitation handler test file (4 tests) |
+| `openapi-guard.test.ts` (shared-lib) | Passes                                                                    |
+
+### Manual steps
+
+Run on 17 Dec 2026 by calling the branch's local back-end directly (`dev-demo` stack), signed in as the lab-technician
+test user, who isn't an org admin. Both calls used an `example.com` address and were refused before any lookup, so no
+user or invitation was created.
+
+- [x] **Unknown organization** — a random `OrganizationId` returns 403 "Unauthorized access" (EG-103).
+- [x] **Technician's own organization** — Test Laboratory's organization returns 403 "Unauthorized access" (EG-103).
+- [ ] **Org admin** — on the organization's Users tab, invite an address you control. The invitation arrives, and
+      **Resend invite** works on the pending row.
+- [ ] **System admin** — the same from **Admin view → Organizations**.
+
+---
+
+## Data Collections — import wizard Folder help no longer covers the Folder input (EGV-410)
+
+The info popover beside the import wizard's **Folder** label used to open below its icon, over the Folder input and the
+"Searches …" line, and stay open while the pointer was on it, so a typed path was hidden. It now opens above the label
+and no longer flips below. Before the fix this only showed in windows tall enough for the panel to fit under the label
+(about 1050px); in shorter windows the browser already flipped it above.
+
+### Automated checks
+
+| Check                   | Result                                                                    |
+| ----------------------- | ------------------------------------------------------------------------- |
+| `pnpm lint` (front-end) | Passes                                                                    |
+| `pnpm test` (front-end) | 676 tests pass. Nothing renders `.vue` files, so none cover this popover. |
+
+### Manual steps
+
+Run on 15 Dec 2026 with Playwright, against the branch's front-end and local back-end (`dev-demo` stack). Signed in as
+the org-admin test user, in Test Laboratory: Data Collections, Import data, Amazon S3, the lab bucket, Folder field
+focused. Nothing was imported, uploaded or created; the wizard stayed on the Source step. Window 1440×1400 unless
+stated. Narrow and scrolled windows were not checked.
+
+- [x] **Reproduced before the fix** — hovering the icon opened the panel at y 705–1067, over the Folder input (y
+      702–734) and the "Searches …" line (y 766–782). At 1440×1000 the panel was already above the label (y 311–673), so
+      the bug did not show there.
+- [x] **Hover, typing visible** — after the fix, with the input focused, hovering the icon and typing
+      `sequencing/run-1/`: the panel sat at y 311–673, above the input (y 702) and the "Searches …" line (y 738), and
+      the typed text stayed visible. Same boxes at 1440×1000.
+- [x] **Pointer path into the panel** — moving the pointer straight up from the icon into the panel kept it open. Moving
+      the pointer away closed it.
+- [x] **Keyboard open** — Focusing the icon (by script, not by Tabbing) and pressing Enter opened the panel in the same
+      place, above the input; a second Enter closed it. Space was not pressed.
+
+---
+
 ## Account confirmations — request log hides the password and link token (EGV-469)
 
 Accepting an invitation (`confirm-user-invitation-request`) and resetting a password
