@@ -34,3 +34,11 @@ export const RequestSharedLaboratoryRunSchema = z
   })
   .strict();
 export type RequestSharedLaboratoryRun = z.infer<typeof RequestSharedLaboratoryRunSchema>;
+
+/** Epidemiologist list of shared runs in one organization. */
+export const ListSharedLaboratoryRunsSchema = z
+  .object({
+    organizationId: z.string().uuid(),
+  })
+  .strict();
+export type ListSharedLaboratoryRuns = z.infer<typeof ListSharedLaboratoryRunsSchema>;

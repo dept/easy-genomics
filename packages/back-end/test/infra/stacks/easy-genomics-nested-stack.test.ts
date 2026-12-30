@@ -1182,6 +1182,26 @@ describe('EasyGenomicsNestedStack environment wiring', () => {
           }),
         ]),
       );
+      expect(statementsFor(nestedStack, '/easy-genomics/laboratory/run/list-shared-laboratory-runs')).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            Action: 'dynamodb:GetItem',
+            Resource: expect.stringContaining('organization-user-table'),
+          }),
+          expect.objectContaining({
+            Action: 'dynamodb:Query',
+            Resource: expect.stringMatching(/laboratory-table$/),
+          }),
+          expect.objectContaining({
+            Action: 'dynamodb:Query',
+            Resource: expect.stringMatching(/laboratory-run-table$/),
+          }),
+          expect.objectContaining({
+            Action: 'dynamodb:GetItem',
+            Resource: expect.stringContaining('workflow-key-outputs-table'),
+          }),
+        ]),
+      );
       expect(statementsFor(nestedStack, '/easy-genomics/laboratory/run/request-shared-laboratory-run')).toEqual(
         expect.arrayContaining([
           expect.objectContaining({

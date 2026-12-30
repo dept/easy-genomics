@@ -41,3 +41,8 @@ export interface SharedLaboratoryRun {
   TreeMissing: boolean;
   DistanceMatrixMissing: boolean;
 }
+
+/** Shared runs an epidemiologist can start a report from. Read only. */
+export interface ListSharedLaboratoryRunsResponse {
+  Runs: SharedLaboratoryRun[];
+}

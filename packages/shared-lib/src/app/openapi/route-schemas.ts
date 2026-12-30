@@ -292,6 +292,10 @@ export const ROUTE_SCHEMAS: Record<string, RouteSchema> = {
     request: RequestSharedLaboratoryRunSchema,
     response: 'SharedLaboratoryRun',
   },
+  'GET /easy-genomics/laboratory/run/list-shared-laboratory-runs': {
+    response: 'ListSharedLaboratoryRunsResponse',
+    query: [{ name: 'organizationId', required: true, description: 'Organization UUID' }],
+  },
 
   // ── easy-genomics/laboratory/user/ ──────────────────────────────────────────
 
