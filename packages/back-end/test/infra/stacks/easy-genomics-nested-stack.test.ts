@@ -1242,9 +1242,7 @@ describe('EasyGenomicsNestedStack environment wiring', () => {
         ]),
       );
 
-      expect(
-        statementsFor(nestedStack, '/easy-genomics/organization/user/edit-organization-epidemiologist'),
-      ).toEqual(
+      expect(statementsFor(nestedStack, '/easy-genomics/organization/user/edit-organization-epidemiologist')).toEqual(
         expect.arrayContaining([
           expect.objectContaining({
             Action: 'dynamodb:Query',
@@ -1253,6 +1251,10 @@ describe('EasyGenomicsNestedStack environment wiring', () => {
           expect.objectContaining({
             Action: expect.arrayContaining(['dynamodb:GetItem', 'dynamodb:PutItem', 'dynamodb:DeleteItem']),
             Resource: expect.stringContaining('organization-user-table'),
+          }),
+          expect.objectContaining({
+            Action: expect.arrayContaining(['dynamodb:GetItem', 'dynamodb:Query']),
+            Resource: expect.stringMatching(/laboratory-table$/),
           }),
         ]),
       );
