@@ -52,13 +52,26 @@ describe('PlatformUserService epidemiologist membership', () => {
 
   const LAB_A = 'lab-a';
   const LAB_B = 'lab-b';
-  const memberOfLabB = { [ORG_ID]: { Status: 'Active' as const, LaboratoryAccess: { [LAB_B]: { Status: 'Active' as const, LabTechnician: true } } } };
+  const memberOfLabB = {
+    [ORG_ID]: {
+      Status: 'Active' as const,
+      LaboratoryAccess: { [LAB_B]: { Status: 'Active' as const, LabTechnician: true } },
+    },
+  };
 
   describe('per lab', () => {
     const scope = (laboratoryId: string) => ({ laboratoryId, organizationLaboratoryIds: [LAB_A, LAB_B] });
 
     it('grants one lab to a member who is not an epidemiologist yet', async () => {
-      await service.setOrganizationEpidemiologist('admin-1', ORG_ID, person(memberOfLabB), membership(), true, true, scope(LAB_A));
+      await service.setOrganizationEpidemiologist(
+        'admin-1',
+        ORG_ID,
+        person(memberOfLabB),
+        membership(),
+        true,
+        true,
+        scope(LAB_A),
+      );
 
       expect(writtenMembership()).toMatchObject({ Epidemiologist: true, EpidemiologistLaboratoryIds: [LAB_A] });
     });

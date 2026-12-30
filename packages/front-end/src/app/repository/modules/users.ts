@@ -51,11 +51,7 @@ class UsersModule extends HttpFactory {
     return res;
   }
 
-  async invite(
-    orgId: string,
-    email: string,
-    epidemiologist = false,
-  ): Promise<CreateUserInvitationRequest | undefined> {
+  async invite(orgId: string, email: string, epidemiologist = false): Promise<CreateUserInvitationRequest | undefined> {
     const body = {
       OrganizationId: orgId,
       Email: email,

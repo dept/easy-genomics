@@ -1,4 +1,7 @@
 <script setup lang="ts">
+  import { SharedLaboratoryRun } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/epidemiologist-sharing';
+  import { KeptCaseColumns } from '@FE/utils/case-line-list';
+
   const route = useRoute();
   const router = useRouter();
   const userStore = useUserStore();
@@ -6,6 +9,8 @@
 
   const orgId = computed(() => route.params.orgId as string);
   const allowed = ref(false);
+  const selectedRuns = ref<SharedLaboratoryRun[]>([]);
+  const lineList = ref<KeptCaseColumns | null>(null);
 
   onBeforeMount(async () => {
     if (!userStore.isEpidemiologistForOrg(orgId.value)) {
@@ -37,7 +42,8 @@
     :back-action="backToSharedRuns"
   />
   <template v-if="allowed">
-    <EGReportRunPicker class="mt-6" :org-id="orgId" />
-    <EGCaseLineList />
+    <EGReportRunPicker class="mt-6" :org-id="orgId" @select="selectedRuns = $event" />
+    <EGCaseLineList @change="lineList = $event" />
+    <EGCaseMatches :runs="selectedRuns" :line-list="lineList" />
   </template>
 </template>

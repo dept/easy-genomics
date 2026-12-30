@@ -24,11 +24,20 @@ describe('revokeLeavesOrganization', () => {
   });
 
   it('is false while another epidemiologist lab remains', () => {
-    expect(revokeLeavesOrganization({ ...epidemiologist, EpidemiologistLaboratoryIds: ['lab-a', 'lab-b'] }, 'lab-a', ['lab-a', 'lab-b'], false)).toBe(false);
+    expect(
+      revokeLeavesOrganization(
+        { ...epidemiologist, EpidemiologistLaboratoryIds: ['lab-a', 'lab-b'] },
+        'lab-a',
+        ['lab-a', 'lab-b'],
+        false,
+      ),
+    ).toBe(false);
   });
 
   it('is false for an organization admin or a lab member', () => {
-    expect(revokeLeavesOrganization({ ...epidemiologist, OrganizationAdmin: true }, 'lab-a', ['lab-a'], false)).toBe(false);
+    expect(revokeLeavesOrganization({ ...epidemiologist, OrganizationAdmin: true }, 'lab-a', ['lab-a'], false)).toBe(
+      false,
+    );
     expect(revokeLeavesOrganization(epidemiologist, 'lab-a', ['lab-a'], true)).toBe(false);
   });
 

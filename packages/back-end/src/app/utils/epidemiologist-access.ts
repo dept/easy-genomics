@@ -45,5 +45,8 @@ export async function assertActiveEpidemiologist(
 
 /** An epidemiologist without a lab list sees every lab's shares. */
 export function epidemiologistCanSeeLaboratory(membership: OrganizationUser, laboratoryId: string): boolean {
-  return membership.EpidemiologistLaboratoryIds === undefined || membership.EpidemiologistLaboratoryIds.includes(laboratoryId);
+  return (
+    membership.EpidemiologistLaboratoryIds === undefined ||
+    membership.EpidemiologistLaboratoryIds.includes(laboratoryId)
+  );
 }

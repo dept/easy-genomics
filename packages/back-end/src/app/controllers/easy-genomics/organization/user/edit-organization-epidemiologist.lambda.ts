@@ -12,10 +12,7 @@ import { APIGatewayProxyResult, APIGatewayProxyWithCognitoAuthorizerEvent, Handl
 import { LaboratoryService } from '@BE/services/easy-genomics/laboratory-service';
 import { OrganizationService } from '@BE/services/easy-genomics/organization-service';
 import { OrganizationUserService } from '@BE/services/easy-genomics/organization-user-service';
-import {
-  EpidemiologistLaboratoryScope,
-  PlatformUserService,
-} from '@BE/services/easy-genomics/platform-user-service';
+import { EpidemiologistLaboratoryScope, PlatformUserService } from '@BE/services/easy-genomics/platform-user-service';
 import { UserService } from '@BE/services/easy-genomics/user-service';
 import {
   validateEpidemiologistManagerAccess,

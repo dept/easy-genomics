@@ -97,7 +97,7 @@ export class UserInviteService {
           UserId: user.UserId,
           Status: 'Invited',
           OrganizationAdmin: false,
-        ...(epidemiologist ? { Epidemiologist: true } : {}),
+          ...(epidemiologist ? { Epidemiologist: true } : {}),
           CreatedAt: new Date().toISOString(),
           CreatedBy: modifiedBy,
         },
@@ -141,7 +141,7 @@ export class UserInviteService {
           UserId: user.UserId,
           Status: 'Active',
           OrganizationAdmin: false,
-        ...(epidemiologist ? { Epidemiologist: true } : {}),
+          ...(epidemiologist ? { Epidemiologist: true } : {}),
           CreatedAt: new Date().toISOString(),
           CreatedBy: modifiedBy,
         };

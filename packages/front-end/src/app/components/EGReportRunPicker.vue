@@ -5,6 +5,10 @@
     orgId: string;
   }>();
 
+  const emit = defineEmits<{
+    select: [runs: SharedLaboratoryRun[]];
+  }>();
+
   const { $api } = useNuxtApp();
   const runs = ref<SharedLaboratoryRun[]>([]);
   const isLoading = ref(true);
@@ -18,6 +22,8 @@
   };
 
   const selected = ref<SelectedRun[]>([]);
+
+  watch(selected, () => emit('select', selected.value.map((item) => item.run)), { deep: true, immediate: true });
 
   watch(
     () => props.orgId,
