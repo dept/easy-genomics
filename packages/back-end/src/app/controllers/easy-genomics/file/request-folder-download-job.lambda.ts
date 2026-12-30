@@ -7,7 +7,7 @@ import {
 } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/easy-genomics-api';
 import { Laboratory } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/laboratory';
 import { APIGatewayProxyResult, APIGatewayProxyWithCognitoAuthorizerEvent, Handler } from 'aws-lambda';
-import { v4 as uuidv4 } from 'uuid';
+import { v4 as uuidv4, validate as isUuid } from 'uuid';
 import { LaboratoryS3AccessService } from '@BE/services/easy-genomics/laboratory-s3-access-service';
 import { LaboratoryService } from '@BE/services/easy-genomics/laboratory-service';
 import { S3Service } from '@BE/services/s3-service';
@@ -18,6 +18,11 @@ import {
   validateOrganizationAdminAccess,
   validateSystemAdminAccess,
 } from '@BE/utils/auth-utils';
+import {
+  folderDownloadArchiveKey,
+  folderDownloadJobsPrefix,
+  folderDownloadStatusKey,
+} from '@BE/utils/folder-download-utils';
 import { assertLaboratoryHasS3BucketAccess } from '@BE/utils/laboratory-s3-access-utils';
 import { s3BodyToString } from '@BE/utils/s3-object-body';
 import { normalizeS3Prefix, parseS3Uri } from '@BE/utils/s3-uri-utils';
@@ -27,8 +32,6 @@ const s3Service = new S3Service();
 const sqsService = new SqsService();
 const s3AccessService = new LaboratoryS3AccessService();
 
-const DOWNLOAD_JOBS_PREFIX = '.downloads/jobs';
-const DOWNLOAD_ARCHIVES_PREFIX = '.downloads/archives';
 const MAX_DOWNLOAD_SIZE_BYTES = 3 * 1024 * 1024 * 1024; // 3GB
 const FOLDER_SIZE_EXCEEDED_MESSAGE =
   'This folder is too large to download as a single ZIP file. You can download files individually, or contact support for assistance retrieving the full dataset.';
@@ -63,10 +66,10 @@ const getRequestedPrefixSize = async (bucket: string, prefix: string): Promise<n
   return totalBytes;
 };
 
-const cleanupExpiredDownloadArtifacts = async (bucket: string, laboratoryOwnedPrefix: string): Promise<void> => {
+const cleanupExpiredDownloadArtifacts = async (bucket: string, laboratory: Laboratory): Promise<void> => {
   let continuationToken: string | undefined = undefined;
   let isTruncated = true;
-  const jobsPrefix = `${laboratoryOwnedPrefix}${DOWNLOAD_JOBS_PREFIX}/`;
+  const jobsPrefix = folderDownloadJobsPrefix(laboratory);
 
   while (isTruncated) {
     const listResponse = await s3Service.listBucketObjectsV2({
@@ -79,6 +82,9 @@ const cleanupExpiredDownloadArtifacts = async (bucket: string, laboratoryOwnedPr
     for (const object of listResponse.Contents || []) {
       const statusKey = object.Key;
       if (!statusKey || statusKey.endsWith('/')) continue;
+      // The archive key comes from the job ID in the file name; the file's contents only say when the job expires
+      const jobId = statusKey.slice(jobsPrefix.length).replace(/\.json$/, '');
+      if (!isUuid(jobId) || statusKey !== folderDownloadStatusKey(laboratory, jobId)) continue;
 
       try {
         const statusObject = await s3Service.getObject({
@@ -87,16 +93,14 @@ const cleanupExpiredDownloadArtifacts = async (bucket: string, laboratoryOwnedPr
         });
         const statusJson = await s3BodyToString(statusObject.Body);
         if (!statusJson) continue;
-        const status = JSON.parse(statusJson) as { ExpiresAt?: string; ArchiveS3Key?: string };
+        const status = JSON.parse(statusJson) as { ExpiresAt?: string };
         if (!status.ExpiresAt) continue;
 
         if (new Date(status.ExpiresAt).getTime() <= Date.now()) {
-          if (status.ArchiveS3Key) {
-            await s3Service.deleteObject({
-              Bucket: bucket,
-              Key: status.ArchiveS3Key,
-            });
-          }
+          await s3Service.deleteObject({
+            Bucket: bucket,
+            Key: folderDownloadArchiveKey(laboratory, jobId),
+          });
           await s3Service.deleteObject({
             Bucket: bucket,
             Key: statusKey,
@@ -178,14 +182,12 @@ export const handler: Handler = async (
 
     const laboratory: Laboratory = await laboratoryService.queryByLaboratoryId(request.LaboratoryId);
 
-    if (
-      !(
-        validateSystemAdminAccess(event) ||
-        validateOrganizationAdminAccess(event, laboratory.OrganizationId) ||
-        validateLaboratoryManagerAccess(event, laboratory.OrganizationId, laboratory.LaboratoryId) ||
-        validateLaboratoryTechnicianAccess(event, laboratory.OrganizationId, laboratory.LaboratoryId)
-      )
-    ) {
+    if (!(
+      validateSystemAdminAccess(event) ||
+      validateOrganizationAdminAccess(event, laboratory.OrganizationId) ||
+      validateLaboratoryManagerAccess(event, laboratory.OrganizationId, laboratory.LaboratoryId) ||
+      validateLaboratoryTechnicianAccess(event, laboratory.OrganizationId, laboratory.LaboratoryId)
+    )) {
       throw new UnauthorizedAccessError();
     }
 
@@ -219,7 +221,7 @@ export const handler: Handler = async (
       }
     }
 
-    await cleanupExpiredDownloadArtifacts(s3Bucket, laboratoryOwnedPrefix);
+    await cleanupExpiredDownloadArtifacts(s3Bucket, laboratory);
 
     const folderSizeBytes = objectKeys.length
       ? await getRequestedObjectKeysSize(s3Bucket, objectKeys)
@@ -229,8 +231,8 @@ export const handler: Handler = async (
     }
 
     const jobId = uuidv4();
-    const statusKey = `${laboratoryOwnedPrefix}${DOWNLOAD_JOBS_PREFIX}/${jobId}.json`;
-    const archiveKey = `${laboratoryOwnedPrefix}${DOWNLOAD_ARCHIVES_PREFIX}/${jobId}.zip`;
+    const statusKey = folderDownloadStatusKey(laboratory, jobId);
+    const archiveKey = folderDownloadArchiveKey(laboratory, jobId);
 
     await s3Service.putObject({
       Bucket: s3Bucket,

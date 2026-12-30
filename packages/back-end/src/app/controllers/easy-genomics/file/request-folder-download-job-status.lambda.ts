@@ -15,19 +15,17 @@ import {
   validateOrganizationAdminAccess,
   validateSystemAdminAccess,
 } from '@BE/utils/auth-utils';
+import { folderDownloadArchiveKey, folderDownloadStatusKey } from '@BE/utils/folder-download-utils';
 import { s3BodyToString } from '@BE/utils/s3-object-body';
 
 const laboratoryService = new LaboratoryService();
 const s3Service = new S3Service();
-
-const DOWNLOAD_JOBS_PREFIX = '.downloads/jobs';
 
 type StoredFolderDownloadJobStatus = {
   JobId: string;
   LaboratoryId: string;
   Status: 'PENDING' | 'PROCESSING' | 'COMPLETED' | 'FAILED';
   RequestedPrefix: string;
-  ArchiveS3Key: string;
   CreatedAt: string;
   ExpiresAt?: string;
   CompletedAt?: string;
@@ -59,14 +57,12 @@ export const handler: Handler = async (
 
     const laboratory: Laboratory = await laboratoryService.queryByLaboratoryId(request.LaboratoryId);
 
-    if (
-      !(
-        validateSystemAdminAccess(event) ||
-        validateOrganizationAdminAccess(event, laboratory.OrganizationId) ||
-        validateLaboratoryManagerAccess(event, laboratory.OrganizationId, laboratory.LaboratoryId) ||
-        validateLaboratoryTechnicianAccess(event, laboratory.OrganizationId, laboratory.LaboratoryId)
-      )
-    ) {
+    if (!(
+      validateSystemAdminAccess(event) ||
+      validateOrganizationAdminAccess(event, laboratory.OrganizationId) ||
+      validateLaboratoryManagerAccess(event, laboratory.OrganizationId, laboratory.LaboratoryId) ||
+      validateLaboratoryTechnicianAccess(event, laboratory.OrganizationId, laboratory.LaboratoryId)
+    )) {
       throw new UnauthorizedAccessError();
     }
 
@@ -75,8 +71,8 @@ export const handler: Handler = async (
       throw new InvalidRequestError('Laboratory does not have an S3 bucket configured');
     }
 
-    const laboratoryOwnedPrefix = `${laboratory.OrganizationId}/${laboratory.LaboratoryId}/`;
-    const statusKey = `${laboratoryOwnedPrefix}${DOWNLOAD_JOBS_PREFIX}/${request.JobId}.json`;
+    const statusKey = folderDownloadStatusKey(laboratory, request.JobId);
+    const archiveKey = folderDownloadArchiveKey(laboratory, request.JobId);
 
     const statusObject = await s3Service.getObject({
       Bucket: s3Bucket,
@@ -89,12 +85,10 @@ export const handler: Handler = async (
     const parsedStatus = JSON.parse(statusJson) as StoredFolderDownloadJobStatus;
 
     if (parsedStatus.ExpiresAt && new Date(parsedStatus.ExpiresAt).getTime() <= Date.now()) {
-      if (parsedStatus.ArchiveS3Key) {
-        await s3Service.deleteObject({
-          Bucket: s3Bucket,
-          Key: parsedStatus.ArchiveS3Key,
-        });
-      }
+      await s3Service.deleteObject({
+        Bucket: s3Bucket,
+        Key: archiveKey,
+      });
       await s3Service.deleteObject({
         Bucket: s3Bucket,
         Key: statusKey,
@@ -108,11 +102,11 @@ export const handler: Handler = async (
       ErrorMessage: parsedStatus.ErrorMessage,
     };
 
-    if (parsedStatus.Status === 'COMPLETED' && parsedStatus.ArchiveS3Key) {
+    if (parsedStatus.Status === 'COMPLETED') {
       const downloadFileName = getDownloadFileName(parsedStatus.RequestedPrefix);
       response.DownloadUrl = await s3Service.getPreSignedDownloadUrl({
         Bucket: s3Bucket,
-        Key: parsedStatus.ArchiveS3Key,
+        Key: archiveKey,
         ResponseContentDisposition: `attachment; filename="${downloadFileName}"`,
       });
     }
