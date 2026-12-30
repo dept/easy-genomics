@@ -609,45 +609,45 @@ export interface components {
       workflowOwnerId?: string;
       workflowVersionName?: string;
     };
-    /** @description <p>A workflow run task.</p> */
+    /** @description A workflow run task. */
     TaskListItem: {
-      /** @description <p>The task's ID.</p> */
+      /** @description The task's ID. */
       taskId?: string;
       /**
-       * @description <p>The task's status.</p>
+       * @description The task's status.
        * @enum {string}
        */
       status?: "CANCELLED" | "COMPLETED" | "FAILED" | "PENDING" | "RUNNING" | "STARTING" | "STOPPING";
-      /** @description <p>The task's name.</p> */
+      /** @description The task's name. */
       name?: string;
-      /** @description <p>The task's CPU count.</p> */
+      /** @description The task's CPU count. */
       cpus?: number;
-      /** @description <p>Set to true if Amazon Web Services HealthOmics found a matching entry in the run cache for this task.</p> */
+      /** @description Set to true if Amazon Web Services HealthOmics found a matching entry in the run cache for this task. */
       cacheHit?: boolean;
-      /** @description <p>The S3 URI of the cache location.</p> */
+      /** @description The S3 URI of the cache location. */
       cacheS3Uri?: string;
-      /** @description <p>The task's memory use in gigabyes.</p> */
+      /** @description The task's memory use in gigabyes. */
       memory?: number;
       /**
        * Format: date-time
-       * @description <p>When the task was created.</p>
+       * @description When the task was created.
        */
       creationTime?: string;
       /**
        * Format: date-time
-       * @description <p>When the task started.</p>
+       * @description When the task started.
        */
       startTime?: string;
       /**
        * Format: date-time
-       * @description <p>When the task stopped.</p>
+       * @description When the task stopped.
        */
       stopTime?: string;
-      /** @description <p> The number of Graphics Processing Units (GPU) specified for the task. </p> */
+      /** @description The number of Graphics Processing Units (GPU) specified for the task. */
       gpus?: number;
-      /** @description <p> The instance type for a task.</p> */
+      /** @description The instance type for a task. */
       instanceType?: string;
-      /** @description <p>The universally unique identifier (UUID) for the workflow task.</p> */
+      /** @description The universally unique identifier (UUID) for the workflow task. */
       uuid?: string;
     };
     /** @description Response for GET /aws-healthomics/run/read-run-tasks/{id}. */
@@ -3753,38 +3753,41 @@ export interface components {
     CreateWorkflowLaunchResponse: {
       workflowId?: string;
     };
-    /** @description <p>A workflow.</p> */
+    /** @description A workflow. */
     WorkflowListItem: {
-      /** @description <p>The workflow's ARN.</p> */
+      /** @description The workflow's ARN. */
       arn?: string;
-      /** @description <p>The workflow's ID.</p> */
+      /** @description The workflow's ID. */
       id?: string;
-      /** @description <p>The workflow's name.</p> */
+      /** @description The workflow's name. */
       name?: string;
       /**
-       * @description <p>The workflow's status.</p>
+       * @description The workflow's status.
        * @enum {string}
        */
       status?: "ACTIVE" | "CREATING" | "DELETED" | "FAILED" | "INACTIVE" | "UPDATING";
       /**
-       * @description <p>The workflow's type.</p>
+       * @description The workflow's type.
        * @enum {string}
        */
       type?: "PRIVATE" | "READY2RUN";
-      /** @description <p>The workflow's digest.</p> */
+      /** @description The workflow's digest. */
       digest?: string;
       /**
        * Format: date-time
-       * @description <p>When the workflow was created.</p>
+       * @description When the workflow was created.
        */
       creationTime?: string;
-      /** @description <p> Any metadata available for workflow. The information listed may vary depending on the workflow, and there may also be no metadata to return. </p> */
+      /**
+       * @description Any metadata available for workflow. The information listed may vary depending on the workflow, and there may also be no metadata to
+       * return.
+       */
       metadata?: Record<string, never>;
     };
     ListWorkflowsResponse: {
-      /** @description <p>A list of workflow items.</p> */
+      /** @description A list of workflow items. */
       items?: components["schemas"]["WorkflowListItem"][];
-      /** @description <p>A pagination token that's included if more results are available.</p> */
+      /** @description A pagination token that's included if more results are available. */
       nextToken?: string;
     };
     DescribeWorkflowMetricsResponse: {
