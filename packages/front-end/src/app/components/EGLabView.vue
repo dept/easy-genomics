@@ -16,7 +16,10 @@
     useWorkflowKeyOutputsStore,
   } from '@FE/stores';
   import useUser from '@FE/composables/useUser';
+  import { useLabPageLoad } from '@FE/composables/useLabPageLoad';
   import { LaboratoryUserDetails } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/laboratory-user-details';
+  import { OrganizationUserDetails } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/organization-user-details';
+  import { isEpidemiologistForLab, revokeLeavesOrganization } from '@FE/utils/epidemiologist-labs';
   import { LaboratoryUser } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/laboratory-user';
   import { getRunListStatusPollIntervalMs } from '@easy-genomics/shared-lib/src/app/utils/laboratory-run-progress-polling';
   import { isCompletedHealthOmicsWorkflowRun } from '@easy-genomics/shared-lib/src/app/utils/workflow-key-output-delivery';
@@ -33,6 +36,7 @@
   import { pipelineRunsIncludeVersion } from '@FE/utils/pipeline-runs-table';
   import { canDeletePrivateOmicsWorkflow } from '@FE/utils/omics-workflow-ownership';
   import { workflowAccessPath } from '@FE/utils/org-lab-navigation';
+  import { seqeraListAction } from '@FE/utils/seqera-list-action';
 
   const props = defineProps<{
     superuser?: boolean;
@@ -45,7 +49,6 @@
   const { updateDefaultLab } = useUser();
 
   const runStore = useRunStore();
-  const labStore = useLabsStore();
   const uiStore = useUiStore();
   useInitialPendingRequests('loadLabData');
   const userStore = useUserStore();
@@ -57,6 +60,11 @@
   const { stringSortCompare } = useSort();
 
   const labUsers = ref<LabUser[]>([]);
+  // Lab members plus people who only see this lab's shares as epidemiologists.
+  type LabUsersRow = LabUser & { member: boolean; epidemiologist: boolean; details?: OrganizationUserDetails };
+  const labUsersRows = ref<LabUsersRow[]>([]);
+  const organizationLaboratoryIds = ref<string[]>([]);
+  const pendingEpidemiologistRevoke = ref<LabUsersRow | null>(null);
   const seqeraPipelines = computed<SeqeraPipeline[]>(() => seqeraPipelinesStore.pipelinesForLab(props.labId));
   const omicsWorkflows = computed<LabOmicsWorkflow[]>(() => omicsWorkflowsStore.workflowsForLab(props.labId));
   const workflowsSearchQuery = ref('');
@@ -86,7 +94,7 @@
   const hasRefreshedLabForNullToken = ref(false);
   let intervalId: number | undefined;
 
-  const lab = computed<Laboratory | null>(() => labStore.labs[props.labId] ?? null);
+  const { lab, loadLab: loadLabData } = useLabPageLoad(() => props.labId, loadLabLists);
   const orgId = computed<string | null>(() => lab.value?.OrganizationId ?? null);
   const canManageWorkflowAccess = computed<boolean>(
     () => !props.superuser && !!orgId.value && userStore.isOrgAdminForOrg(orgId.value),
@@ -461,13 +469,14 @@
   const usersTableColumns = [
     { key: 'displayName', label: 'Name', sortable: true, sort: stringSortCompare },
     { key: 'actions', label: 'Lab Access' },
+    { key: 'epidemiologist', label: 'Epidemiologist' },
   ];
 
   const usersTableItems = computed(() => {
-    let filteredLabUsers = labUsers.value;
+    let filteredLabUsers = labUsersRows.value;
 
     if (searchOutput.value.trim()) {
-      filteredLabUsers = labUsers.value.filter((labUser: LabUser) => {
+      filteredLabUsers = labUsersRows.value.filter((labUser: LabUser) => {
         const searchString = `${labUser.displayName} ${labUser.UserEmail}`.toLowerCase();
         return searchString.includes(searchOutput.value.toLowerCase());
       });
@@ -494,14 +503,36 @@
     return `${count} ${noun} match "${q}"`;
   });
 
-  const isUsersTabLoading = computed(() =>
-    useUiStore().anyRequestPending([
-      'loadLabData',
-      'getLabUsers',
-      'assignLabRole',
-      'addUserToLab',
-      'removeUserFromLab',
-    ]),
+  type LabListKey = 'users' | 'seqeraPipelines' | 'omicsWorkflows';
+  /** A list not yet fetched for the lab on screen shows as loading, so it never reads as an empty lab. */
+  const fetchedLabLists = reactive<Record<LabListKey, boolean>>({
+    users: false,
+    seqeraPipelines: false,
+    omicsWorkflows: false,
+  });
+
+  function resetFetchedLabLists(): void {
+    fetchedLabLists.users = false;
+    fetchedLabLists.seqeraPipelines = false;
+    fetchedLabLists.omicsWorkflows = false;
+  }
+
+  const isUsersTabLoading = computed(
+    () =>
+      !fetchedLabLists.users ||
+      useUiStore().anyRequestPending([
+        'loadLabData',
+        'getLabUsers',
+        'assignLabRole',
+        'addUserToLab',
+        'removeUserFromLab',
+      ]),
+  );
+  const isSeqeraPipelinesLoading = computed(
+    () => !fetchedLabLists.seqeraPipelines || uiStore.anyRequestPending(['loadLabData', 'getSeqeraPipelines']),
+  );
+  const isOmicsWorkflowsLoading = computed(
+    () => !fetchedLabLists.omicsWorkflows || uiStore.anyRequestPending(['loadLabData', 'getOmicsWorkflows']),
   );
 
   function showRemoveUserDialog(user: LabUser) {
@@ -732,22 +763,89 @@
       const _labUsersDetails: LaboratoryUserDetails[] = await $api.labs.usersDetails(props.labId);
       const _labUsers: LaboratoryUser[] = await $api.labs.listLabUsersByLabId(props.labId);
       labUsers.value = _labUsersDetails.map((user) => getLabUser(user, _labUsers));
+      labUsersRows.value = await withEpidemiologistRows(labUsers.value);
     } catch (error) {
       console.error('Error retrieving lab users', error);
       useToastStore().error('Failed to retrieve lab users');
     } finally {
+      fetchedLabLists.users = true;
       useUiStore().setRequestComplete('getLabUsers');
     }
   }
 
-  async function loadLabData(): Promise<void> {
-    useUiStore().setRequestPending('loadLabData');
+  async function withEpidemiologistRows(members: LabUser[]): Promise<LabUsersRow[]> {
+    const memberRows = members.map((member) => ({ ...member, member: true, epidemiologist: false }));
+    if (!orgId.value || !userStore.canEditLabUsers(props.labId)) return memberRows;
     try {
-      await labStore.loadLab(props.labId);
+      const [orgUsers, orgLabs] = await Promise.all([
+        $api.orgs.usersDetailsByOrgId(orgId.value) as Promise<OrganizationUserDetails[]>,
+        $api.labs.list(orgId.value),
+      ]);
+      organizationLaboratoryIds.value = orgLabs.map((orgLab) => orgLab.LaboratoryId);
+      const detailsById = new Map(orgUsers.map((user) => [user.UserId, user]));
+      const rows = memberRows.map((row) => {
+        const details = detailsById.get(row.UserId);
+        return { ...row, details, epidemiologist: isEpidemiologistForLab(details, props.labId) };
+      });
+      const memberIds = new Set(members.map((member) => member.UserId));
+      const epidemiologistOnly = orgUsers
+        .filter((user) => !memberIds.has(user.UserId) && isEpidemiologistForLab(user, props.labId))
+        .map(
+          (user) =>
+            ({
+              ...user,
+              LaboratoryId: props.labId,
+              LabManager: false,
+              LabTechnician: false,
+              status: user.OrganizationUserStatus,
+              displayName: useUser().displayName({
+                preferredName: user.PreferredName ?? null,
+                firstName: user.FirstName ?? null,
+                lastName: user.LastName ?? null,
+                email: user.UserEmail,
+              }),
+              member: false,
+              epidemiologist: true,
+              details: user,
+            }) as unknown as LabUsersRow,
+        );
+      return [...rows, ...epidemiologistOnly];
     } catch (error) {
-      console.error('Error retrieving Lab data', error);
+      console.error('Error retrieving epidemiologist access for lab users', error);
+      return memberRows;
+    }
+  }
+
+  function onEpidemiologistToggle(row: LabUsersRow) {
+    if (row.epidemiologist && row.details) {
+      const hasActiveLab = Object.values(row.details.OrganizationAccess?.[orgId.value!]?.LaboratoryAccess ?? {}).some(
+        (lab) => lab.Status === 'Active',
+      );
+      if (revokeLeavesOrganization(row.details, props.labId, organizationLaboratoryIds.value, hasActiveLab)) {
+        pendingEpidemiologistRevoke.value = row;
+        return;
+      }
+    }
+    void setEpidemiologistForLab(row, !row.epidemiologist);
+  }
+
+  async function setEpidemiologistForLab(row: LabUsersRow, epidemiologist: boolean) {
+    pendingEpidemiologistRevoke.value = null;
+    if (!orgId.value) return;
+    try {
+      useUiStore().setRequestPending('editEpidemiologist');
+      await $api.orgs.editEpidemiologist(orgId.value, epidemiologist, { userId: row.UserId }, props.labId);
+      useToastStore().success(
+        epidemiologist
+          ? `${row.displayName} now sees what ${labName.value} shares in Reports`
+          : `${row.displayName} no longer sees what ${labName.value} shares`,
+      );
+    } catch (error) {
+      console.error(error);
+      useToastStore().error(`Failed to update epidemiologist access for ${row.displayName}`);
     } finally {
-      useUiStore().setRequestComplete('loadLabData');
+      await getLabUsers();
+      useUiStore().setRequestComplete('editEpidemiologist');
     }
   }
 
@@ -784,6 +882,7 @@
     } catch (error) {
       console.error('Error retrieving pipelines', error);
     } finally {
+      fetchedLabLists.seqeraPipelines = true;
       useUiStore().setRequestComplete('getSeqeraPipelines');
     }
   }
@@ -795,6 +894,7 @@
     } catch (error) {
       console.error('Error retrieving pipelines', error);
     } finally {
+      fetchedLabLists.omicsWorkflows = true;
       useUiStore().setRequestComplete('getOmicsWorkflows');
     }
   }
@@ -899,16 +999,13 @@
     setTimeout(setTabIndex, 100); // there's a slight delay to get around a race condition
   }
 
-  /** Tracks which lab we've already run secondary fetches for; avoids re-running when watch re-fires for same reference */
-  const lastProcessedLabRef = ref<Laboratory | null>(null);
-
   // Reset guards when navigating to a different lab
   watch(
     () => props.labId,
     () => {
       hasRefreshedLabForNullToken.value = false;
       hasRedirectedForOrgMismatch.value = false;
-      lastProcessedLabRef.value = null;
+      resetFetchedLabLists();
       void loadLabData();
     },
   );
@@ -925,75 +1022,60 @@
     },
   );
 
-  watch(lab, async (newLab) => {
-    if (newLab === null) {
-      return;
-    }
-
-    if (!props.superuser && uiStore.isRequestPending('loadLabData')) {
-      return;
-    }
-
-    // Avoid running secondary fetches multiple times for the same lab object (e.g. re-entrant or duplicate watch runs)
-    if (lastProcessedLabRef.value === newLab) {
-      return;
-    }
-
-    // Org check without reloading: ensureLabInActiveOrg(load) would assign a new lab object and re-trigger this watch.
+  /** Loads the lab's lists for a lab the page has just loaded itself. */
+  async function loadLabLists(loadedLab: Laboratory): Promise<void> {
+    // Org check without reloading: ensureLabInActiveOrg(load) would load the lab a second time.
     if (
       !props.superuser &&
       !hasRedirectedForOrgMismatch.value &&
       userStore.currentOrgId &&
-      newLab.OrganizationId &&
-      userStore.currentOrgId !== newLab.OrganizationId
+      loadedLab.OrganizationId &&
+      userStore.currentOrgId !== loadedLab.OrganizationId
     ) {
       hasRedirectedForOrgMismatch.value = true;
       await navigateTo('/labs');
       return;
     }
 
-    lastProcessedLabRef.value = newLab;
-
-    const promises = [getLabUsers()];
-
     if (props.superuser) {
       // superuser doesn't view pipelines/workflows or runs so just fetch the users
-      await Promise.all(promises);
+      fetchedLabLists.seqeraPipelines = true;
+      fetchedLabLists.omicsWorkflows = true;
+      await getLabUsers();
       return;
     }
 
-    promises.push(favouriteWorkflowsStore.load());
-
-    if (newLab.NextFlowTowerEnabled) {
-      if (newLab.HasNextFlowTowerAccessToken == null) {
-        // Current lab doesn't have the correct details — refresh at most once to avoid infinite loop
-        if (uiStore.isRequestPending('loadLabData')) {
-          // In the process of loading the lab, which will trigger this code again when it completes
-        } else if (!hasRefreshedLabForNullToken.value) {
-          hasRefreshedLabForNullToken.value = true;
-          await loadLabData();
-          // loadLabData() assigns a new lab in the store; watch will run again with that new reference and then run the fetches below (lastProcessedLabRef will differ)
-        }
-      } else if (!newLab.HasNextFlowTowerAccessToken) {
-        // Seqera enabled but creds not present, show the modal
-        missingPAT.value = true;
-        showRedirectModal();
-      } else {
-        // fetch the Seqera stuff
-        missingPAT.value = false;
-        promises.push(getSeqeraPipelines());
-        promises.push(getSeqeraRuns());
-      }
+    const seqeraAction = seqeraListAction(loadedLab, hasRefreshedLabForNullToken.value);
+    if (seqeraAction === 'refreshLab') {
+      // The lab record is missing its Seqera token details; the refreshed load calls this loader again
+      hasRefreshedLabForNullToken.value = true;
+      await loadLabData();
+      return;
     }
 
-    if (newLab.AwsHealthOmicsEnabled) {
-      // fetch the Omics stuff
-      promises.push(getOmicsWorkflows());
-      promises.push(getOmicsRuns());
+    const promises: Promise<unknown>[] = [getLabUsers(), favouriteWorkflowsStore.load()];
+
+    if (seqeraAction === 'fetch') {
+      missingPAT.value = false;
+      promises.push(getSeqeraPipelines(), getSeqeraRuns());
+    } else if (seqeraAction === 'promptForToken') {
+      // Seqera enabled but creds not present, show the modal
+      missingPAT.value = true;
+      showRedirectModal();
+      fetchedLabLists.seqeraPipelines = true;
+    } else {
+      // Seqera is off for this lab, or its token details are still unknown after one refresh
+      fetchedLabLists.seqeraPipelines = true;
+    }
+
+    if (loadedLab.AwsHealthOmicsEnabled) {
+      promises.push(getOmicsWorkflows(), getOmicsRuns());
+    } else {
+      fetchedLabLists.omicsWorkflows = true;
     }
 
     await Promise.all(promises);
-  });
+  }
 </script>
 
 <template>
@@ -1142,6 +1224,7 @@
           </label>
         </div>
       </div>
+      <!-- prettier-ignore -->
       <p class="text-muted mt-1 text-xs">
         Search by all run fields or use queries like
         <span class="font-mono">"status"=completed</span>.
@@ -1246,8 +1329,8 @@
       :row-click-action="viewRunSeqeraPipeline"
       :table-data="seqeraPipelines"
       :columns="seqeraPipelinesTableColumns"
-      :is-loading="useUiStore().anyRequestPending(['loadLabData', 'getSeqeraPipelines'])"
-      :show-pagination="!useUiStore().anyRequestPending(['loadLabData', 'getSeqeraPipelines'])"
+      :is-loading="isSeqeraPipelinesLoading"
+      :show-pagination="!isSeqeraPipelinesLoading"
     >
       <template #Name-data="{ row: pipeline }">
         <div class="flex items-center">
@@ -1292,7 +1375,7 @@
       <EGSearchInput
         label="Search workflows"
         placeholder="Search workflows"
-        :disabled="useUiStore().anyRequestPending(['loadLabData', 'getOmicsWorkflows'])"
+        :disabled="isOmicsWorkflowsLoading"
         class="w-full max-w-[408px]"
         @input-event="updateWorkflowsSearchQuery"
       />
@@ -1301,8 +1384,8 @@
       :row-click-action="viewRunOmicsWorkflow"
       :table-data="filteredOmicsWorkflows"
       :columns="omicsWorkflowsTableColumns"
-      :is-loading="useUiStore().anyRequestPending(['loadLabData', 'getOmicsWorkflows'])"
-      :show-pagination="!useUiStore().anyRequestPending(['loadLabData', 'getOmicsWorkflows'])"
+      :is-loading="isOmicsWorkflowsLoading"
+      :show-pagination="!isOmicsWorkflowsLoading"
     >
       <template #favourite-data="{ row: workflow }">
         <button
@@ -1414,6 +1497,22 @@
         v-model="isOpen"
       />
 
+      <EGDialog
+        action-label="Remove access"
+        :action-variant="ButtonVariantEnum.enum.destructive"
+        cancel-label="Cancel"
+        :cancel-variant="ButtonVariantEnum.enum.secondary"
+        :primary-message="`Remove ${pendingEpidemiologistRevoke?.displayName}'s epidemiologist access to ${labName}?`"
+        :secondary-message="`This is ${pendingEpidemiologistRevoke?.displayName}'s only role in the organization, so this also removes them from the organization.`"
+        :model-value="pendingEpidemiologistRevoke !== null"
+        @update:model-value="
+          (open: boolean) => {
+            if (!open) pendingEpidemiologistRevoke = null;
+          }
+        "
+        @action-triggered="pendingEpidemiologistRevoke && setEpidemiologistForLab(pendingEpidemiologistRevoke, false)"
+      />
+
       <EGTable
         :table-data="usersTableItems"
         :columns="usersTableColumns"
@@ -1429,7 +1528,8 @@
         </template>
 
         <template #actions-data="{ row: labUser }">
-          <div class="flex items-center">
+          <span v-if="!labUser.member" class="text-muted text-sm">No lab access</span>
+          <div v-else class="flex items-center">
             <EGUserRoleDropdownNew
               :show-remove-from-lab="true"
               :key="labUser?.LabManager"
@@ -1443,6 +1543,18 @@
               @remove-user-from-lab="showRemoveUserDialog($event.user)"
             />
           </div>
+        </template>
+        <template #epidemiologist-data="{ row: labUser }">
+          <UToggle
+            :model-value="labUser.epidemiologist"
+            :disabled="
+              useUiStore().anyRequestPending(['loadLabData', 'getLabUsers', 'editEpidemiologist']) ||
+              !userStore.canEditLabUsers(labId) ||
+              userStore.isSuperuser
+            "
+            :aria-label="`Epidemiologist for ${labName}: ${labUser.displayName}`"
+            @change="onEpidemiologistToggle(labUser)"
+          />
         </template>
 
         <template #empty-state>

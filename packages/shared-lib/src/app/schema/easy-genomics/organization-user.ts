@@ -7,6 +7,7 @@ export const OrganizationUserSchema = z
     Status: z.enum(['Active', 'Inactive', 'Invited']),
     OrganizationAdmin: z.boolean(),
     Epidemiologist: z.boolean().optional(),
+    EpidemiologistLaboratoryIds: z.array(z.string()).optional(),
     CreatedAt: z.string().optional(),
     CreatedBy: z.string().optional(),
     ModifiedAt: z.string().optional(),
@@ -53,6 +54,8 @@ export const EditOrganizationEpidemiologistSchema = z
     UserId: z.string().uuid().optional(),
     Email: z.string().email().optional(),
     Epidemiologist: z.boolean(),
+    /** Grants or clears access to one lab's shares. Absent means every lab. */
+    LaboratoryId: z.string().uuid().optional(),
   })
   .strict();
 export type EditOrganizationEpidemiologist = z.infer<typeof EditOrganizationEpidemiologistSchema>;

@@ -1,16 +1,23 @@
 import { buildErrorResponse, buildResponse } from '@easy-genomics/shared-lib/lib/app/utils/common';
-import { InvalidRequestError, NotFoundError, UnauthorizedAccessError } from '@easy-genomics/shared-lib/lib/app/utils/HttpError';
+import {
+  InvalidRequestError,
+  NotFoundError,
+  UnauthorizedAccessError,
+} from '@easy-genomics/shared-lib/lib/app/utils/HttpError';
 import { RequestSharedLaboratoryRunSchema } from '@easy-genomics/shared-lib/src/app/schema/easy-genomics/epidemiologist-sharing';
 import { SharedLaboratoryRun } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/epidemiologist-sharing';
 import { WorkflowKeyOutput } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/workflow-key-outputs';
-import { epidemiologistShareThrough, sharedResultFiles } from '@easy-genomics/shared-lib/src/app/utils/epidemiologist-sharing';
+import {
+  epidemiologistShareThrough,
+  sharedResultFiles,
+} from '@easy-genomics/shared-lib/src/app/utils/epidemiologist-sharing';
 import { APIGatewayProxyResult, APIGatewayProxyWithCognitoAuthorizerEvent, Handler } from 'aws-lambda';
 import { LaboratoryRunService } from '@BE/services/easy-genomics/laboratory-run-service';
 import { LaboratoryService } from '@BE/services/easy-genomics/laboratory-service';
 import { OrganizationService } from '@BE/services/easy-genomics/organization-service';
 import { OrganizationUserService } from '@BE/services/easy-genomics/organization-user-service';
 import { WorkflowKeyOutputsService } from '@BE/services/easy-genomics/workflow-key-outputs-service';
-import { assertActiveEpidemiologist } from '@BE/utils/epidemiologist-access';
+import { assertActiveEpidemiologist, epidemiologistCanSeeLaboratory } from '@BE/utils/epidemiologist-access';
 
 const laboratoryService = new LaboratoryService();
 const laboratoryRunService = new LaboratoryRunService();
@@ -28,7 +35,15 @@ export const handler: Handler = async (
     if (!parsed.success) throw new InvalidRequestError();
     const request = parsed.data;
 
-    await assertActiveEpidemiologist(event, request.OrganizationId, organizationService, organizationUserService);
+    const membership = await assertActiveEpidemiologist(
+      event,
+      request.OrganizationId,
+      organizationService,
+      organizationUserService,
+    );
+    if (!epidemiologistCanSeeLaboratory(membership, request.LaboratoryId)) {
+      throw new UnauthorizedAccessError();
+    }
 
     const run = await laboratoryRunService.get(request.LaboratoryId, request.RunId);
     if (run.OrganizationId !== request.OrganizationId) {

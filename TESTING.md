@@ -723,10 +723,12 @@ does nothing, because presets apply only when the selection changes. Choosing a 
 ## Epidemiologist access and the Reports switch (EGV-448)
 
 An organization admin turns Reports on from organization Settings. Epidemiologists are existing Easy Genomics users,
-added by email on the Epidemiologists tab. Turning the flag off removes the organization membership only when that
-person was an epidemiologist and has no other role. An organization admin, a member with labs, a pending invitee, and a
-deactivated member keep their membership. The Reports switch sends the organization's current Seqera URL, and
-`update-organization` keeps the stored URL when a request omits it.
+added by email on the Epidemiologists tab. Only an organization admin can add someone who is not yet a member; a lab
+manager can only toggle people who are already in the organization. Turning the flag off removes the organization
+membership only when an organization admin does it and that person is an active epidemiologist with no other role. An
+organization admin, a member with labs, a pending invitee, and a deactivated member keep their membership. The Reports
+switch sends the organization's current Seqera URL, and `update-organization` keeps the stored URL when a request omits
+it and uses the default when it is blank.
 
 Unit coverage: `edit-organization-epidemiologist.lambda.test.ts`, `platform-user-service.test.ts` (the token write),
 `update-organization.lambda.test.ts`. No Playwright case. The boxes below are the happy path still to click through.
@@ -737,11 +739,22 @@ Not yet run.
 
 - [ ] **Reports switch** — Organization settings, Settings. Turn Reports on, then off. The organization's Seqera URL on
       that page is unchanged after each save.
-- [ ] **Add an epidemiologist** — Epidemiologists tab, enter an existing user's email in a different case
-      (`Jane.Doe@lab.org` when the account is `jane.doe@lab.org`). The toggle turns on. An unknown email shows an error
-      and adds nobody.
-- [ ] **Clear the flag** — Turn it off for an epidemiologist who is also an organization admin or a lab member. They
-      stay in the organization. Turn it off for someone who is only an epidemiologist. They leave the organization.
+- [ ] **Blank Seqera URL** — Organization details, clear **Default Seqera Endpoint URL** and save. After a reload the
+      field shows the environment's default Seqera URL.
+- [ ] **Add an epidemiologist** — As an organization admin, Epidemiologists tab, enter the email of an existing user who
+      is not in the organization, in a different case (`Jane.Doe@lab.org` when the account is `jane.doe@lab.org`). They
+      appear in the list with the toggle on. An unknown email shows "No Easy Genomics user has that email." and adds
+      nobody.
+- [ ] **Add by email, lab manager** — As a lab manager, the Epidemiologists tab has no email form. Only people already
+      in the organization are listed.
+- [ ] **Grant to an invited or deactivated member** — As an organization admin, enter the email of a pending invitee or
+      a deactivated member. The error toast says only an active member can be granted the role, and nothing changes.
+- [ ] **Clear the flag, organization admin** — Turn it off for an epidemiologist who is also an organization admin or a
+      lab member. They stay in the organization. Turn it off for an active member who is only an epidemiologist. They
+      leave the organization. Turn it off for a deactivated member who is only an epidemiologist. They stay,
+      deactivated, and only the flag clears.
+- [ ] **Clear the flag, lab manager** — As a lab manager, turn it off for a member who is only an epidemiologist. The
+      flag clears and they stay in the organization.
 - [ ] **Not an epidemiologist** — A pending invitee or a deactivated member who is not an epidemiologist stays in the
       organization if the toggle is switched off.
 - [ ] **Reports nav** — After a token refresh, an active epidemiologist sees Reports only while the switch is on.
@@ -876,3 +889,339 @@ accented values such as José Peña.
 - [ ] **Methods** — The last page lists the case columns included and the ones kept on screen but left out, names the
       run, Same ID or the Lab sample ID column, when the line list was loaded, and that case data was not stored in Easy
       Genomics. It does not name the line list file.
+
+---
+
+## Uploads — same lab role check as other lab endpoints (EGV-447)
+
+`create-file-upload-request` and `create-file-upload-sample-sheet` now run the role check the other lab endpoints use.
+Right after the lab is loaded, the caller must be a system admin, an org admin of the lab's stored organization, or a
+manager or technician in that lab; anyone else gets 403 before the bucket check or any S3 call.
+
+### Automated checks
+
+| Check                                | Result                                                                      |
+| ------------------------------------ | --------------------------------------------------------------------------- |
+| `pnpm lint` (back-end)               | Passes                                                                      |
+| `pnpm test` (back-end)               | 1957 tests pass, including the two new upload handler test files (12 tests) |
+| `openapi-guard.test.ts` (shared-lib) | Passes                                                                      |
+
+### Manual steps
+
+Run on 17 Dec 2026 by calling the branch's local back-end directly (`dev-demo` stack), signed in as the lab-technician
+test user, whose only lab is Test Laboratory. The sample sheet written by the own-lab call was deleted afterwards; the
+upload request only returns presigned URLs and writes nothing.
+
+- [x] **Upload request, own lab** — `create-file-upload-request` for Test Laboratory returns 200, with the key under
+      Test Laboratory's folder.
+- [x] **Sample sheet, own lab** — `create-file-upload-sample-sheet` for Test Laboratory returns 200, with the sheet
+      under Test Laboratory's folder.
+- [x] **Upload request, other lab** — the same call with Influenza Genomics' `LaboratoryId` returns 403 "Unauthorized
+      access" (EG-103).
+- [x] **Sample sheet, other lab** — the same call with Influenza Genomics' `LaboratoryId` returns 403 "Unauthorized
+      access" (EG-103).
+- [ ] **Quality** — as a lab technician, upload files and launch a run in your own lab. The upload and sample-sheet
+      steps behave as before.
+
+---
+
+## Invitations — same org admin check as bulk invitations (EGV-460)
+
+`create-user-invitation-request` now runs the check `create-bulk-user-invitation-requests` already uses: the caller must
+be a system admin or an org admin of the organization in the request, otherwise 403. The check runs before the
+organization is loaded, so the answer is the same whether or not the organization exists.
+
+### Automated checks
+
+| Check                                | Result                                                                    |
+| ------------------------------------ | ------------------------------------------------------------------------- |
+| `pnpm lint` (back-end)               | Passes                                                                    |
+| `pnpm test` (back-end)               | 1949 tests pass, including the new invitation handler test file (4 tests) |
+| `openapi-guard.test.ts` (shared-lib) | Passes                                                                    |
+
+### Manual steps
+
+Run on 17 Dec 2026 by calling the branch's local back-end directly (`dev-demo` stack), signed in as the lab-technician
+test user, who isn't an org admin. Both calls used an `example.com` address and were refused before any lookup, so no
+user or invitation was created.
+
+- [x] **Unknown organization** — a random `OrganizationId` returns 403 "Unauthorized access" (EG-103).
+- [x] **Technician's own organization** — Test Laboratory's organization returns 403 "Unauthorized access" (EG-103).
+- [ ] **Org admin** — on the organization's Users tab, invite an address you control. The invitation arrives, and
+      **Resend invite** works on the pending row.
+- [ ] **System admin** — the same from **Admin view → Organizations**.
+
+---
+
+## Data Collections — import wizard Folder help no longer covers the Folder input (EGV-410)
+
+The info popover beside the import wizard's **Folder** label used to open below its icon, over the Folder input and the
+"Searches …" line, and stay open while the pointer was on it, so a typed path was hidden. It now opens above the label
+and no longer flips below. Before the fix this only showed in windows tall enough for the panel to fit under the label
+(about 1050px); in shorter windows the browser already flipped it above.
+
+### Automated checks
+
+| Check                   | Result                                                                    |
+| ----------------------- | ------------------------------------------------------------------------- |
+| `pnpm lint` (front-end) | Passes                                                                    |
+| `pnpm test` (front-end) | 676 tests pass. Nothing renders `.vue` files, so none cover this popover. |
+
+### Manual steps
+
+Run on 15 Dec 2026 with Playwright, against the branch's front-end and local back-end (`dev-demo` stack). Signed in as
+the org-admin test user, in Test Laboratory: Data Collections, Import data, Amazon S3, the lab bucket, Folder field
+focused. Nothing was imported, uploaded or created; the wizard stayed on the Source step. Window 1440×1400 unless
+stated. Narrow and scrolled windows were not checked.
+
+- [x] **Reproduced before the fix** — hovering the icon opened the panel at y 705–1067, over the Folder input (y
+      702–734) and the "Searches …" line (y 766–782). At 1440×1000 the panel was already above the label (y 311–673), so
+      the bug did not show there.
+- [x] **Hover, typing visible** — after the fix, with the input focused, hovering the icon and typing
+      `sequencing/run-1/`: the panel sat at y 311–673, above the input (y 702) and the "Searches …" line (y 738), and
+      the typed text stayed visible. Same boxes at 1440×1000.
+- [x] **Pointer path into the panel** — moving the pointer straight up from the icon into the panel kept it open. Moving
+      the pointer away closed it.
+- [x] **Keyboard open** — Focusing the icon (by script, not by Tabbing) and pressing Enter opened the panel in the same
+      place, above the input; a second Enter closed it. Space was not pressed.
+
+---
+
+## Account confirmations — request log hides the password and link token (EGV-469)
+
+Accepting an invitation (`confirm-user-invitation-request`) and resetting a password
+(`confirm-user-forgot-password-request`) log the request through `logApiGatewayEventWithoutSecrets`, the helper
+`create-laboratory` and `update-laboratory` already use. The helper replaces these with `[REDACTED]`:
+
+- body fields ending in `Token`, `ApiKey` or `Password`: the link `Token`, the new `Password`, and the lab access tokens
+  and API keys it already hid;
+- the `Authorization` header, in any case, in both `headers` and `multiValueHeaders`.
+
+Other fields, such as `FirstName` and `LastName`, are logged as before, and the handlers still read the original
+request.
+
+### Automated checks
+
+| Check                                | Result                                      |
+| ------------------------------------ | ------------------------------------------- |
+| `pnpm lint` (back-end)               | Passes                                      |
+| `pnpm test` (back-end)               | 1955 tests pass, including 10 new log tests |
+| `openapi-guard.test.ts` (shared-lib) | Passes                                      |
+
+### Manual steps
+
+Run on 22 Dec 2026 against the branch's local back-end (`dev-demo` stack). The requests used made-up values, so the link
+token was rejected before any AWS call and nothing was written.
+
+- [x] **Password reset** — `POST /easy-genomics/user/confirm-user-forgot-password-request` with a made-up `Token` and
+      `Password` returns 400. The server log's `EVENT:` line shows `"Token":"[REDACTED]"` and `"Password":"[REDACTED]"`,
+      and neither value appears anywhere in the log.
+- [x] **Invitation** — `POST /easy-genomics/user/confirm-user-invitation-request` with the same fields plus `FirstName`
+      and `LastName` returns 400. The `EVENT:` line hides `Token` and `Password` and keeps both names.
+- [x] **Authorization header** — both requests again with `Authorization: Bearer <made-up value>`. The log shows
+      `"authorization": "[REDACTED]"`, and the value appears nowhere in it.
+- [ ] **Full invitation acceptance or password reset** — not run. On `dev-demo`, either one would change a shared test
+      user's password or need a real inbox. The forgot-password handler test covers the reset path. After deploy, reset
+      a test user's password and check the `confirm-user-forgot-password-request` Lambda's CloudWatch log for
+      `[REDACTED]`.
+
+---
+
+## Run files — listing checks the lab's S3 access (EGV-464)
+
+`request-top-level-bucket-objects` lists a run's files from the run's stored location (`OutputS3Url`, or `InputS3Url`
+for older runs). With a `RunId`, it now checks that location the same way the lab's other listings do:
+
+- the bucket must be one the lab can use;
+- the listed prefix must be inside the lab's folder, its allowed folder for that bucket, or a whole-bucket grant.
+
+The check runs on the prefix actually listed, so it also covers the parent folder the explorer may open. Runs stored
+anywhere else can no longer be browsed.
+
+The handler also returns typed errors as they are:
+
+- a bucket the lab can't use reports 403 "S3 bucket access denied" (EG-333), instead of 400 "Internal server error";
+- a missing lab or run reports its own 404.
+
+### Automated checks
+
+| Check                                | Result                                         |
+| ------------------------------------ | ---------------------------------------------- |
+| `pnpm lint` (back-end)               | Passes                                         |
+| `pnpm test` (back-end)               | 1950 tests pass, including 5 new listing tests |
+| `openapi-guard.test.ts` (shared-lib) | Passes                                         |
+
+### Manual steps
+
+Run on 22 Dec 2026 against the branch's local back-end and front-end (`dev-demo` stack). Every step was read-only, so
+nothing was written.
+
+Calling the API as the lab-technician test user, who is a technician in Test Laboratory only:
+
+- [x] **Run stored outside every organization's folder** — run `test-vpc`, stored at `vpc-test-run/results`, returns 403
+      (EG-103), both for its stored folder and for the parent `vpc-test-run/`.
+- [x] **HealthOmics run in the lab's folder** — `test-notifications15` returns 200 with its `2234930/` folder.
+- [x] **Seqera run in the lab's folder** — a seeded Seqera run returns 200. Its folder is empty on `dev-demo`.
+
+In the app, as the lab-manager test user:
+
+- [x] **All files on a run in the lab's folder** — `test-notifications15` lists `logs/` and `pubdir/`, and `pubdir/`
+      expands to `fastqc/`, `fq/` and `multiqc/`.
+- [x] **All files on the run stored outside** — `test-vpc` shows "Failed to load folder contents" and "No files found".
+
+Not checked by hand: a run in a bucket the lab can't use (EG-333), because no run on `dev-demo` is in such a bucket. The
+unit tests cover it.
+
+---
+
+## Sample sheets — files limited to locations the lab can read (EGV-459)
+
+`create-file-upload-sample-sheet` now checks every R1/R2 file against the locations the lab can read before it looks any
+file up or writes the sheet: the lab's own folder, plus the allowed folder or whole-bucket grant stored for that bucket.
+It uses the same rule as import and bucket listing. A bucket the lab has no grant for returns 403 (EG-333); a file
+outside the lab's readable locations in a granted bucket returns 400 (EG-327). The check runs with or without
+`validate=true`.
+
+### Automated checks
+
+| Check                                | Result                                                                      |
+| ------------------------------------ | --------------------------------------------------------------------------- |
+| `pnpm lint` (back-end)               | Passes                                                                      |
+| `pnpm test` (back-end)               | 1965 tests pass, including 8 new ones (6 for the helper, 2 for the handler) |
+| `openapi-guard.test.ts` (shared-lib) | Passes                                                                      |
+
+### Manual steps
+
+Run on 17 Dec 2026 by calling the branch's local back-end directly (`dev-demo` stack), signed in as the lab-technician
+test user, for their own lab, Test Laboratory. The two sheets written by the own-lab calls were deleted afterwards.
+
+- [x] **Bucket without a grant** — `R1` in `851725267090-dev-demo-org-email-assets-bucket`, with and without
+      `validate=true`, for an existing key and a missing one. All return 403 "S3 bucket access denied" (EG-333).
+- [x] **Another lab's folder** — `R1` under Influenza Genomics' folder in the lab bucket, `validate=true`. Returns 400
+      "S3 key is outside the laboratory prefix" (EG-327).
+- [x] **Own lab, validate on** — `R1` set to an existing FASTQ in Test Laboratory's folder, `validate=true`. Returns 200
+      and the sheet is written in Test Laboratory's folder.
+- [x] **Own lab, upload-style key** — `R1` under `aws-healthomics/<transaction>/` in Test Laboratory's folder, no
+      `validate`. Returns 200.
+- [x] **Run setup in the UI** — run on 22 Dec 2026 through the branch's local front-end and back-end, as the
+      lab-technician test user. Started an `nf-core/demo` run in Test Laboratory, uploaded an R1/R2 FASTQ pair and
+      continued past the upload step. The sample sheet call returns 200, the sheet is written in the run's folder inside
+      Test Laboratory's folder with both files paired under one sample, and Edit Parameters opens with it as `input`.
+- [ ] **Quality** — the same run-setup flow as a lab technician.
+
+## Lab user lists — same role checks as other lab endpoints (EGV-461)
+
+`list-laboratory-users` and `list-laboratory-users-details` now check the caller in each of their three modes, with the
+same check as the endpoint the calling screen already uses:
+
+- `?laboratoryId` — system admin, org admin of the lab's organization, or an active member of the lab, as in
+  `read-laboratory`. A lab with no members returns an empty list.
+- `?organizationId` — system admin, org admin, or an active member of the organization, as in `list-laboratories`.
+  Members who aren't admins only get the rows for their own labs.
+- `?userId` — a system admin or the user themselves gets every row. An org admin gets the rows in organizations they
+  administer, which can be none. Anyone else gets 403.
+
+### Automated checks
+
+| Check                                | Result                                                                      |
+| ------------------------------------ | --------------------------------------------------------------------------- |
+| `pnpm lint` (back-end)               | Passes                                                                      |
+| `pnpm test` (back-end)               | 1957 tests pass, including the 18 new util tests and a 403 case per handler |
+| `openapi-guard.test.ts` (shared-lib) | Passes                                                                      |
+
+### Manual steps
+
+Run on 18 Dec 2026 against the branch's local back-end and front-end (`dev-demo` stack). Every step is read-only, so
+nothing was written.
+
+Calling the API directly as the lab-technician test user, who is a technician in Test Laboratory only and not an org
+admin:
+
+- [x] **Own lab** — Test Laboratory returns 200 with its 5 members on both endpoints.
+- [x] **Another lab in the same organization** — Influenza Genomics returns 403 "Unauthorized access" (EG-103) on both
+      endpoints.
+- [x] **Own organization** — returns only Test Laboratory's rows.
+- [x] **Unknown organization** — a random `organizationId` returns 403.
+- [x] **Another user** — another member's `userId` returns 403, and the technician's own `UserId` returns 200.
+
+In the app:
+
+- [x] **Lab technician** — `/labs` still shows Test Laboratory's user count (5).
+- [x] **Lab manager** — Test Laboratory's **Users** tab lists its 5 members.
+- [x] **System admin** — the same tab under **Admin view** lists them too.
+- [x] **Org admin** — on the organization's **All users** tab, a user's **Edit user access** drawer lists both of the
+      organization's labs with that user's role.
+
+---
+
+## Organization user details — a user looking up their own memberships (EGV-463)
+
+The organization user details lookup by user ID decided whether the caller was asking about themselves by comparing the
+requested ID with the Cognito username. Memberships are keyed by the internal user ID, which can differ from the
+username. It now compares against the `UserId` token claim and falls back to the Cognito username when the claim is
+missing. The only caller is the user access drawer. An unused `Title` mapping that stopped the handler type-checking was
+removed in a separate commit.
+
+### Automated checks
+
+| Check                                        | Result                                                                          |
+| -------------------------------------------- | ------------------------------------------------------------------------------- |
+| `pnpm lint` (back-end)                       | Passes                                                                          |
+| `pnpm test` (back-end)                       | 1951 tests pass, including `list-organization-users-details.lambda.test.ts` (6) |
+| `pnpm test` (shared-lib, with openapi-guard) | 589 tests pass                                                                  |
+
+### Manual steps
+
+Run on 22 Dec 2026 against the branch's local back-end (`dev-demo` stack). Read-only; nothing was created or changed.
+The lab technician test user's `UserId` and Cognito username differ.
+
+- [x] **Before the change** — as the lab technician, the lookup for their own `UserId` returned 403.
+- [x] **After the change** — the same call returned 200 with the technician's one membership, Default Organization.
+- [x] **User access drawer** — signed in as the organization admin, opening the drawer for the lab technician loads the
+      panel: Test Laboratory shows Lab Technician and Influenza Genomics shows Grant access.
+
+---
+
+## Folder downloads — archive location comes from the job ID (EGV-465)
+
+Every folder download stores its zip at `{org}/{lab}/.downloads/archives/{jobId}.zip`. The status endpoint
+(`request-folder-download-job-status`) and the cleanup that runs on each new folder download request
+(`request-folder-download-job`) now build that key from the job ID: the request's `JobId` in the first, the status
+file's name in the second. They no longer use the `ArchiveS3Key` stored inside the status file. The cleanup skips any
+file in `.downloads/jobs/` that isn't named `{uuid}.json`. Both handlers share the key builders in
+`utils/folder-download-utils.ts`.
+
+### Automated checks
+
+| Check                                | Result                                                                      |
+| ------------------------------------ | --------------------------------------------------------------------------- |
+| `pnpm lint` (back-end)               | Passes                                                                      |
+| `pnpm test` (back-end)               | 1953 tests pass, including 3 util tests, 2 status tests and 3 cleanup tests |
+| `openapi-guard.test.ts` (shared-lib) | Passes                                                                      |
+
+### Manual steps
+
+Run on 21 Dec 2026 against the branch's local back-end and front-end (`dev-demo` stack), with the deployed folder
+download worker. The steps wrote a placeholder object in Influenza Genomics' folder and test status files in Test
+Laboratory's `.downloads/jobs/`. All of them were removed afterwards.
+
+As the lab-technician test user, who is a technician in Test Laboratory only, with status files written straight to S3
+whose `ArchiveS3Key` names the placeholder:
+
+- [x] **Completed job** — the status endpoint returns 200 with a `DownloadUrl` for `…/.downloads/archives/{jobId}.zip`,
+      not the placeholder. The link returns 404, because that job has no archive.
+- [x] **Expired job** — returns 400 "Download has expired" (EG-102). The status file is removed and the placeholder
+      stays.
+
+As the lab-manager test user:
+
+- [x] **Download run folder** — run test-notifications15, **All files**, **Download run folder · 40.04 MB**. The job
+      goes from PENDING to PROCESSING to COMPLETED, and the link is for `…/.downloads/archives/{jobId}.zip`. The zip
+      downloads (200) with all 65 files.
+- [x] **Cleanup on a new request** — the same request removed an expired test status file that named the placeholder,
+      and the placeholder stayed. It also removed three expired downloads from October, status files and archives, and
+      left a status file that had not expired.
+
+Found during this run, not changed here: the local back-end needs `SQS_FOLDER_DOWNLOAD_QUEUE_URL`, which is blank in
+`.env.local.example`. Without it, the download request fails with EG-100, after it has already written the job's status
+file.

@@ -32,5 +32,7 @@ export interface OrganizationUserDetails {
   OrganizationAdmin: boolean;
   /** Reports access. Independent of organization admin and lab roles. */
   Epidemiologist?: boolean;
+  /** Labs whose shares the epidemiologist can see. Absent means every lab. */
+  EpidemiologistLaboratoryIds?: string[];
   OrganizationAccess?: OrganizationAccess;
 }

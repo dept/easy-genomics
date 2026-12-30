@@ -42,6 +42,15 @@ export function isDistanceMatrixKeyOutput(output: {
   return output.DistanceMatrix === true && !isTreeKeyOutput(output);
 }
 
+/** A distance matrix is only served from its example path, so one without it counts as missing. */
+export function isServableDistanceMatrixKeyOutput(output: {
+  Pattern: string;
+  ExamplePath?: string;
+  DistanceMatrix?: boolean;
+}): boolean {
+  return isDistanceMatrixKeyOutput(output) && !!output.ExamplePath;
+}
+
 function toSharedFile(output: WorkflowKeyOutput): SharedLaboratoryRunFile {
   return {
     KeyOutputId: output.KeyOutputId,
@@ -57,15 +66,18 @@ export function sharedResultFiles(outputs: WorkflowKeyOutput[]): {
 } {
   return {
     Trees: outputs.filter((output) => isTreeKeyOutput(output)).map(toSharedFile),
-    DistanceMatrices: outputs.filter((output) => isDistanceMatrixKeyOutput(output)).map(toSharedFile),
+    DistanceMatrices: outputs.filter((output) => isServableDistanceMatrixKeyOutput(output)).map(toSharedFile),
   };
 }
 
 /** shortcut: a larger result file is left unloaded. Upgrade when the report can stream it. */
 export const SHARED_RESULT_FILE_BYTE_LIMIT = 2_000_000;
 
-/** JSON encoding of several near-limit files can pass Lambda's 6MB response limit. */
-export const SHARED_RESULT_RESPONSE_BYTE_LIMIT = 4_000_000;
+/**
+ * Counts the payload Lambda sends, where file text is JSON-encoded twice: once in the
+ * response body, then again when the proxy result is serialized. Kept under Lambda's 6MB limit.
+ */
+export const SHARED_RESULT_RESPONSE_BYTE_LIMIT = 5_000_000;
 
 /** Text formats a distance matrix is saved as. A tree extension is never one of these. */
 export const DISTANCE_MATRIX_FILE_EXTENSIONS = ['.tsv', '.csv', '.txt', '.tab', '.phylip', '.phy'] as const;
@@ -88,14 +100,12 @@ export function chooseSharedResultFiles(
       files,
       MICROREACT_TREE_FILE_EXTENSIONS,
       budget,
-      false,
     ),
     DistanceMatrices: chooseKind(
-      outputs.filter((output) => isDistanceMatrixKeyOutput(output)),
+      outputs.filter((output) => isServableDistanceMatrixKeyOutput(output)),
       files,
       DISTANCE_MATRIX_FILE_EXTENSIONS,
       budget,
-      true,
     ),
   };
 }
@@ -110,13 +120,11 @@ function chooseKind(
   files: { RelativePath: string; Size: number }[],
   extensions: readonly string[],
   budget: { remaining: number },
-  examplePathRequired: boolean,
 ): SharedResultFileChoice[] {
   const listed = files.map((file) => ({ Key: file.RelativePath, RelativePath: file.RelativePath, Size: file.Size }));
   const used = new Set<string>();
   const choices: SharedResultFileChoice[] = [];
   for (const output of outputs) {
-    if (examplePathRequired && !output.ExamplePath) continue;
     const matches = listKeyOutputMatches(output.Pattern, listed).filter(
       (match) => hasAllowedExtension(match.RelativePath, extensions) && !used.has(match.RelativePath),
     );

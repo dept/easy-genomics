@@ -615,6 +615,15 @@ export class S3KeyOutOfPrefixError extends HttpError {
 }
 
 /**
+ * A shared run's result files could not be listed or read from storage (not a missing or denied file).
+ */
+export class SharedResultReadError extends HttpError {
+  constructor(messageOpt?: string) {
+    super('Shared run results could not be read', 502, 'EG-343', messageOpt);
+  }
+}
+
+/**
  * Laboratory Bucket not found
  *
  * @param laboratoryId
