@@ -857,6 +857,13 @@ export class EasyGenomicsNestedStack extends NestedStack {
         actions: ['dynamodb:GetItem', 'dynamodb:PutItem', 'dynamodb:DeleteItem'],
         effect: Effect.ALLOW,
       }),
+      new PolicyStatement({
+        resources: [
+          `arn:aws:dynamodb:${this.props.env.region!}:${this.props.env.account!}:table/${this.props.namePrefix}-laboratory-table`,
+        ],
+        actions: ['dynamodb:GetItem', 'dynamodb:Query'],
+        effect: Effect.ALLOW,
+      }),
     ]);
     // /easy-genomics/organization/user/edit-organization-user
     this.iam.addPolicyStatements('/easy-genomics/organization/user/edit-organization-user', [
