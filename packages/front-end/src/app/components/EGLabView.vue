@@ -17,6 +17,8 @@
   } from '@FE/stores';
   import useUser from '@FE/composables/useUser';
   import { LaboratoryUserDetails } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/laboratory-user-details';
+  import { OrganizationUserDetails } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/organization-user-details';
+  import { isEpidemiologistForLab, revokeLeavesOrganization } from '@FE/utils/epidemiologist-labs';
   import { LaboratoryUser } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/laboratory-user';
   import { getRunListStatusPollIntervalMs } from '@easy-genomics/shared-lib/src/app/utils/laboratory-run-progress-polling';
   import { isCompletedHealthOmicsWorkflowRun } from '@easy-genomics/shared-lib/src/app/utils/workflow-key-output-delivery';
@@ -57,6 +59,11 @@
   const { stringSortCompare } = useSort();
 
   const labUsers = ref<LabUser[]>([]);
+  // Lab members plus people who only see this lab's shares as epidemiologists.
+  type LabUsersRow = LabUser & { member: boolean; epidemiologist: boolean; details?: OrganizationUserDetails };
+  const labUsersRows = ref<LabUsersRow[]>([]);
+  const organizationLaboratoryIds = ref<string[]>([]);
+  const pendingEpidemiologistRevoke = ref<LabUsersRow | null>(null);
   const seqeraPipelines = computed<SeqeraPipeline[]>(() => seqeraPipelinesStore.pipelinesForLab(props.labId));
   const omicsWorkflows = computed<LabOmicsWorkflow[]>(() => omicsWorkflowsStore.workflowsForLab(props.labId));
   const workflowsSearchQuery = ref('');
@@ -459,13 +466,14 @@
   const usersTableColumns = [
     { key: 'displayName', label: 'Name', sortable: true, sort: stringSortCompare },
     { key: 'actions', label: 'Lab Access' },
+    { key: 'epidemiologist', label: 'Epidemiologist' },
   ];
 
   const usersTableItems = computed(() => {
-    let filteredLabUsers = labUsers.value;
+    let filteredLabUsers = labUsersRows.value;
 
     if (searchOutput.value.trim()) {
-      filteredLabUsers = labUsers.value.filter((labUser: LabUser) => {
+      filteredLabUsers = labUsersRows.value.filter((labUser: LabUser) => {
         const searchString = `${labUser.displayName} ${labUser.UserEmail}`.toLowerCase();
         return searchString.includes(searchOutput.value.toLowerCase());
       });
@@ -730,11 +738,88 @@
       const _labUsersDetails: LaboratoryUserDetails[] = await $api.labs.usersDetails(props.labId);
       const _labUsers: LaboratoryUser[] = await $api.labs.listLabUsersByLabId(props.labId);
       labUsers.value = _labUsersDetails.map((user) => getLabUser(user, _labUsers));
+      labUsersRows.value = await withEpidemiologistRows(labUsers.value);
     } catch (error) {
       console.error('Error retrieving lab users', error);
       useToastStore().error('Failed to retrieve lab users');
     } finally {
       useUiStore().setRequestComplete('getLabUsers');
+    }
+  }
+
+  async function withEpidemiologistRows(members: LabUser[]): Promise<LabUsersRow[]> {
+    const memberRows = members.map((member) => ({ ...member, member: true, epidemiologist: false }));
+    if (!orgId.value || !userStore.canEditLabUsers(props.labId)) return memberRows;
+    try {
+      const [orgUsers, orgLabs] = await Promise.all([
+        $api.orgs.usersDetailsByOrgId(orgId.value) as Promise<OrganizationUserDetails[]>,
+        $api.labs.list(orgId.value),
+      ]);
+      organizationLaboratoryIds.value = orgLabs.map((orgLab) => orgLab.LaboratoryId);
+      const detailsById = new Map(orgUsers.map((user) => [user.UserId, user]));
+      const rows = memberRows.map((row) => {
+        const details = detailsById.get(row.UserId);
+        return { ...row, details, epidemiologist: isEpidemiologistForLab(details, props.labId) };
+      });
+      const memberIds = new Set(members.map((member) => member.UserId));
+      const epidemiologistOnly = orgUsers
+        .filter((user) => !memberIds.has(user.UserId) && isEpidemiologistForLab(user, props.labId))
+        .map(
+          (user) =>
+            ({
+              ...user,
+              LaboratoryId: props.labId,
+              LabManager: false,
+              LabTechnician: false,
+              status: user.OrganizationUserStatus,
+              displayName: useUser().displayName({
+                preferredName: user.PreferredName ?? null,
+                firstName: user.FirstName ?? null,
+                lastName: user.LastName ?? null,
+                email: user.UserEmail,
+              }),
+              member: false,
+              epidemiologist: true,
+              details: user,
+            }) as unknown as LabUsersRow,
+        );
+      return [...rows, ...epidemiologistOnly];
+    } catch (error) {
+      console.error('Error retrieving epidemiologist access for lab users', error);
+      return memberRows;
+    }
+  }
+
+  function onEpidemiologistToggle(row: LabUsersRow) {
+    if (row.epidemiologist && row.details) {
+      const hasActiveLab = Object.values(row.details.OrganizationAccess?.[orgId.value!]?.LaboratoryAccess ?? {}).some(
+        (lab) => lab.Status === 'Active',
+      );
+      if (revokeLeavesOrganization(row.details, props.labId, organizationLaboratoryIds.value, hasActiveLab)) {
+        pendingEpidemiologistRevoke.value = row;
+        return;
+      }
+    }
+    void setEpidemiologistForLab(row, !row.epidemiologist);
+  }
+
+  async function setEpidemiologistForLab(row: LabUsersRow, epidemiologist: boolean) {
+    pendingEpidemiologistRevoke.value = null;
+    if (!orgId.value) return;
+    try {
+      useUiStore().setRequestPending('editEpidemiologist');
+      await $api.orgs.editEpidemiologist(orgId.value, epidemiologist, { userId: row.UserId }, props.labId);
+      useToastStore().success(
+        epidemiologist
+          ? `${row.displayName} now sees what ${labName.value} shares in Reports`
+          : `${row.displayName} no longer sees what ${labName.value} shares`,
+      );
+    } catch (error) {
+      console.error(error);
+      useToastStore().error(`Failed to update epidemiologist access for ${row.displayName}`);
+    } finally {
+      await getLabUsers();
+      useUiStore().setRequestComplete('editEpidemiologist');
     }
   }
 
@@ -1142,7 +1227,8 @@
       </div>
       <p class="text-muted mt-1 text-xs">
         Search by all run fields or use queries like
-        <span class="font-mono">"status"=completed</span>.
+        <span class="font-mono">"status"=completed</span>
+        .
       </p>
     </div>
 
@@ -1412,6 +1498,22 @@
         v-model="isOpen"
       />
 
+      <EGDialog
+        action-label="Remove access"
+        :action-variant="ButtonVariantEnum.enum.destructive"
+        cancel-label="Cancel"
+        :cancel-variant="ButtonVariantEnum.enum.secondary"
+        :primary-message="`Remove ${pendingEpidemiologistRevoke?.displayName}'s epidemiologist access to ${labName}?`"
+        :secondary-message="`This is ${pendingEpidemiologistRevoke?.displayName}'s only role in the organization, so this also removes them from the organization.`"
+        :model-value="pendingEpidemiologistRevoke !== null"
+        @update:model-value="
+          (open: boolean) => {
+            if (!open) pendingEpidemiologistRevoke = null;
+          }
+        "
+        @action-triggered="pendingEpidemiologistRevoke && setEpidemiologistForLab(pendingEpidemiologistRevoke, false)"
+      />
+
       <EGTable
         :table-data="usersTableItems"
         :columns="usersTableColumns"
@@ -1427,7 +1529,8 @@
         </template>
 
         <template #actions-data="{ row: labUser }">
-          <div class="flex items-center">
+          <span v-if="!labUser.member" class="text-muted text-sm">No lab access</span>
+          <div v-else class="flex items-center">
             <EGUserRoleDropdownNew
               :show-remove-from-lab="true"
               :key="labUser?.LabManager"
@@ -1441,6 +1544,18 @@
               @remove-user-from-lab="showRemoveUserDialog($event.user)"
             />
           </div>
+        </template>
+        <template #epidemiologist-data="{ row: labUser }">
+          <UToggle
+            :model-value="labUser.epidemiologist"
+            :disabled="
+              useUiStore().anyRequestPending(['loadLabData', 'getLabUsers', 'editEpidemiologist']) ||
+              !userStore.canEditLabUsers(labId) ||
+              userStore.isSuperuser
+            "
+            :aria-label="`Epidemiologist for ${labName}: ${labUser.displayName}`"
+            @change="onEpidemiologistToggle(labUser)"
+          />
         </template>
 
         <template #empty-state>

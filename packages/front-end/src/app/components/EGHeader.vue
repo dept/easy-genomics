@@ -30,7 +30,8 @@
     return typeof value === 'string' && value.length > 0 ? value : null;
   }
 
-  const inOrgSettings = computed<boolean>(() => $route.path.startsWith(`${orgsPath}/`));
+  const inReports = computed<boolean>(() => /\/orgs\/[^/]+\/reports\/?$/.test($route.path));
+  const inOrgSettings = computed<boolean>(() => $route.path.startsWith(`${orgsPath}/`) && !inReports.value);
 
   const chipOrgName = computed<string | null>(() => {
     const orgId = (inOrgSettings.value ? routeParam('orgId') : null) ?? userStore.currentOrgId;
@@ -43,13 +44,32 @@
   });
 
   const chip = computed(() =>
-    contextChipText({ orgName: chipOrgName.value, labName: chipLabName.value, inOrgSettings: inOrgSettings.value }),
+    contextChipText({
+      orgName: chipOrgName.value,
+      labName: chipLabName.value,
+      inOrgSettings: inOrgSettings.value,
+      inReports: inReports.value,
+    }),
   );
 
+  const reportsOrgId = computed<string | null>(() => userStore.currentOrgId);
+  const showReports = computed<boolean>(() => {
+    const orgId = reportsOrgId.value;
+    if (!orgId || !userStore.isEpidemiologistForOrg(orgId)) return false;
+    const org = orgsStore.orgs[orgId];
+    return !org || org.ReportsEnabled === true;
+  });
+  const epidemiologistOnly = computed<boolean>(() => {
+    const orgId = userStore.currentOrgId;
+    return !!orgId && userStore.isEpidemiologistOnlyForOrg(orgId);
+  });
+
   const chipAriaLabel = computed<string>(() => {
-    const where = inOrgSettings.value
-      ? `Organization settings for ${chipOrgName.value ?? 'your organization'}`
-      : `Working in ${[chipLabName.value, chipOrgName.value].filter(Boolean).join(', ')}`;
+    const where = inReports.value
+      ? `Reports for ${chipOrgName.value ?? 'your organization'}`
+      : inOrgSettings.value
+        ? `Organization settings for ${chipOrgName.value ?? 'your organization'}`
+        : `Working in ${[chipLabName.value, chipOrgName.value].filter(Boolean).join(', ')}`;
     return `${where}. Switch organization or lab`;
   });
 
@@ -212,7 +232,7 @@
         <div class="flex min-w-0 items-center gap-2 md:gap-4">
           <nav aria-label="Primary" class="flex min-w-0 items-center gap-2 md:gap-4">
             <NuxtLink
-              v-if="!userStore.isSuperuser"
+              v-if="!userStore.isSuperuser && !epidemiologistOnly"
               :to="labsPath"
               :aria-current="$route.path === labsPath ? 'page' : undefined"
               :aria-label="chipAriaLabel"
@@ -225,7 +245,7 @@
               <UIcon name="i-heroicons-chevron-down" class="h-4 w-4 shrink-0" aria-hidden="true" />
             </NuxtLink>
             <ULink
-              v-else
+              v-else-if="userStore.isSuperuser"
               :to="orgsPath"
               :aria-current="isSubpath(orgsPath) ? 'page' : undefined"
               inactive-class="text-body"
@@ -234,6 +254,17 @@
               class="ULink text-body focus-visible:outline-primary-500 flex h-[30px] shrink-0 items-center justify-center whitespace-nowrap rounded-xl px-3 py-1 font-serif text-sm tracking-normal focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 md:px-4"
             >
               Organizations
+            </ULink>
+            <ULink
+              v-if="showReports"
+              :to="`/orgs/${reportsOrgId}/reports`"
+              :aria-current="inReports ? 'page' : undefined"
+              inactive-class="text-body"
+              active-class="text-primary-dark bg-primary-muted"
+              :class="inReports ? 'text-primary-dark bg-primary-muted' : ''"
+              class="ULink text-body focus-visible:outline-primary-500 flex h-[30px] shrink-0 items-center justify-center whitespace-nowrap rounded-xl px-3 py-1 font-serif text-sm tracking-normal focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 md:px-4"
+            >
+              Reports
             </ULink>
           </nav>
 
@@ -291,6 +322,7 @@
               </button>
 
               <button
+                v-if="!epidemiologistOnly"
                 type="button"
                 class="text-body hover:bg-primary-muted hover:text-primary-dark focus-visible:bg-primary-muted focus-visible:text-primary-dark group mx-2 flex min-h-11 w-[calc(100%-1rem)] items-center gap-3 rounded-lg px-3 text-left text-sm font-medium focus-visible:outline-none"
                 @click="goToOrgsAndLabs"

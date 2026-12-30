@@ -44,6 +44,7 @@ export type PendingRequest =
   | 'editProfileDetails'
   | 'profileResetLink'
   | 'toggleOrgAdmin'
+  | 'editEpidemiologist'
   | 'loadLabRuns'
   | 'loadDashboardData'
   | 'updateDefaultOrg'

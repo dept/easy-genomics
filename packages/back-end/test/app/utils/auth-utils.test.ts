@@ -3,6 +3,9 @@ import { APIGatewayProxyWithCognitoAuthorizerEvent } from 'aws-lambda';
 import { APIGatewayProxyEvent } from 'aws-lambda/trigger/api-gateway-proxy';
 import {
   getLaboratoryAccessLaboratoryIds,
+  validateAnyLaboratoryManagerAccess,
+  validateEpidemiologistAccess,
+  validateEpidemiologistManagerAccess,
   validateLaboratoryManagerAccess,
   validateLaboratoryTechnicianAccess,
   validateSystemAdminAccess,
@@ -945,5 +948,67 @@ describe('validateLaboratoryTechnicianAccess tests', () => {
         '243b3919-0ed8-4cde-bf3e-6d4b4dcaa838',
       ),
     ).toBeTruthy();
+  });
+});
+
+describe('validateEpidemiologistAccess', () => {
+  const orgId = 'ac04d32e-c44b-4691-8828-61dc66986b2f';
+
+  function eventFor(access: unknown): APIGatewayProxyEvent {
+    return {
+      requestContext: { authorizer: { claims: { OrganizationAccess: JSON.stringify(access) } } },
+    } as unknown as APIGatewayProxyEvent;
+  }
+
+  it('allows an active epidemiologist and ignores laboratory access', () => {
+    expect(
+      validateEpidemiologistAccess(
+        eventFor({ [orgId]: { Status: 'Active', Epidemiologist: true, LaboratoryAccess: {} } }),
+        orgId,
+      ),
+    ).toBe(true);
+  });
+
+  it('rejects an inactive epidemiologist and a lab manager who is not one', () => {
+    expect(
+      validateEpidemiologistAccess(eventFor({ [orgId]: { Status: 'Inactive', Epidemiologist: true } }), orgId),
+    ).toBe(false);
+    expect(
+      validateEpidemiologistAccess(
+        eventFor({
+          [orgId]: { Status: 'Active', LaboratoryAccess: { lab: { Status: 'Active', LabManager: true } } },
+        }),
+        orgId,
+      ),
+    ).toBe(false);
+  });
+});
+
+describe('validateEpidemiologistManagerAccess', () => {
+  const orgId = 'ac04d32e-c44b-4691-8828-61dc66986b2f';
+
+  function eventFor(access: unknown): APIGatewayProxyEvent {
+    return {
+      requestContext: { authorizer: { claims: { OrganizationAccess: JSON.stringify(access) } } },
+    } as unknown as APIGatewayProxyEvent;
+  }
+
+  it('allows a lab manager of any lab in the organization', () => {
+    const access = {
+      [orgId]: { Status: 'Active', LaboratoryAccess: { lab: { Status: 'Active', LabManager: true } } },
+    };
+    expect(validateAnyLaboratoryManagerAccess(eventFor(access), orgId)).toBe(true);
+    expect(validateEpidemiologistManagerAccess(eventFor(access), orgId)).toBe(true);
+  });
+
+  it('rejects a lab technician', () => {
+    expect(
+      validateEpidemiologistManagerAccess(
+        eventFor({
+          [orgId]: { Status: 'Active', LaboratoryAccess: { lab: { Status: 'Active', LabTechnician: true } } },
+        }),
+        orgId,
+      ),
+    ).toBe(false);
   });
 });

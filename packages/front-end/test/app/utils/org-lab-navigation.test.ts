@@ -169,6 +169,13 @@ describe('contextChipText', () => {
     });
   });
 
+  it('shows Reports above the organization', () => {
+    expect(contextChipText({ orgName: 'WSL', labName: 'CDD', inOrgSettings: false, inReports: true })).toEqual({
+      orgLine: 'WSL',
+      mainLine: 'Reports',
+    });
+  });
+
   it('shows just the org when no lab is known', () => {
     expect(contextChipText({ orgName: 'WSL', labName: null, inOrgSettings: false })).toEqual({
       orgLine: null,
