@@ -6,6 +6,7 @@ import { SampleSheetRequestSchema } from '@easy-genomics/shared-lib/src/app/sche
 import {
   SampleSheetRequest,
   SampleSheetResponse,
+  UploadedFileInfo,
   UploadedFilePairInfo,
 } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/easy-genomics-api';
 import { Laboratory } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/laboratory';
@@ -19,7 +20,10 @@ import {
   validateOrganizationAdminAccess,
   validateSystemAdminAccess,
 } from '@BE/utils/auth-utils';
-import { assertLaboratoryHasS3BucketAccess } from '@BE/utils/laboratory-s3-access-utils';
+import {
+  assertLaboratoryCanReadS3Objects,
+  assertLaboratoryHasS3BucketAccess,
+} from '@BE/utils/laboratory-s3-access-utils';
 
 const SAMPLE_SHEET_CSV_HEADER: string[] = ['sample,fastq_1,fastq_2'];
 
@@ -96,6 +100,11 @@ export const handler: Handler = async (
     if (sampleIds.length !== [...new Set(sampleIds)].length) {
       throw new InvalidRequestError('Invalid sample sheet request: duplicate Sample Id(s) found');
     }
+
+    const sampleFiles: UploadedFileInfo[] = request.UploadedFilePairs.flatMap((pair: UploadedFilePairInfo) =>
+      [pair.R1, pair.R2].filter((file): file is UploadedFileInfo => file !== undefined),
+    );
+    await assertLaboratoryCanReadS3Objects(laboratory, sampleFiles, s3AccessService);
 
     const sampleSheetCsv: string =
       sampleSheetType === 'paired-read'
