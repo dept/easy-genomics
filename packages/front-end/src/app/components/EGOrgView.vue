@@ -73,7 +73,6 @@
       items.push({ key: 'labs', label: 'All Labs', icon: 'i-heroicons-beaker' });
     }
     items.push({ key: 'users', label: 'All users', icon: 'i-heroicons-users' });
-    items.push({ key: 'epidemiologists', label: 'Epidemiologists', icon: 'i-heroicons-document-chart-bar' });
     if (showWorkflowAccessTab.value) {
       items.push({ key: 'workflow-access', label: 'Workflow access', icon: 'i-heroicons-key' });
     }
@@ -190,7 +189,7 @@
     },
     {
       key: 'labs',
-      label: 'Labs',
+      label: 'Access',
     },
     {
       key: 'actions',
@@ -446,6 +445,10 @@
     buttonRequestPending.value[index] = isPending;
   }
 
+  function isEpidemiologistOnly(user: OrgUser): boolean {
+    return user.Epidemiologist === true && !user.OrganizationAdmin && labsCount(user) === 0;
+  }
+
   async function refreshUserList() {
     try {
       const orgUsers: OrganizationUserDetails[] = await $api.orgs.usersDetailsByOrgId(props.orgId);
@@ -550,7 +553,7 @@
     />
     <div
       :id="invitePanelId"
-      class="mt-2 w-[500px]"
+      class="mt-2 w-[640px] max-w-full"
       v-if="showInviteModule && activeTabKey === 'users'"
       role="region"
       aria-label="Invite users by email"
@@ -759,9 +762,10 @@
             <EGUserStatusChip :status="(row as OrgUser).OrganizationUserStatus" />
           </template>
           <template #labs-data="{ row }">
-            <span class="text-muted">
+            <span v-if="isEpidemiologistOnly(row as OrgUser)" class="text-muted">Epidemiologist</span>
+            <span v-else class="text-muted">
               <span class="sr-only">Labs:</span>
-              {{ labsCount(row) }}
+              {{ labsCount(row) }} {{ labsCount(row) === 1 ? 'lab' : 'labs' }}
             </span>
           </template>
           <template #actions-data="{ row, index }">

@@ -126,13 +126,11 @@ export const handler: Handler = async (
     }
 
     // Only available for Org Admins or Laboratory Managers and Technicians
-    if (
-      !(
-        validateOrganizationAdminAccess(event, laboratory.OrganizationId) ||
-        validateLaboratoryManagerAccess(event, laboratory.OrganizationId, laboratory.LaboratoryId) ||
-        validateLaboratoryTechnicianAccess(event, laboratory.OrganizationId, laboratory.LaboratoryId)
-      )
-    ) {
+    if (!(
+      validateOrganizationAdminAccess(event, laboratory.OrganizationId) ||
+      validateLaboratoryManagerAccess(event, laboratory.OrganizationId, laboratory.LaboratoryId) ||
+      validateLaboratoryTechnicianAccess(event, laboratory.OrganizationId, laboratory.LaboratoryId)
+    )) {
       throw new UnauthorizedAccessError();
     }
 
@@ -155,7 +153,8 @@ export const handler: Handler = async (
         RunName: request.RunName,
         ...(request.Description ? { Description: request.Description } : {}),
         Platform: request.Platform,
-        PlatformApiBaseUrl: request.PlatformApiBaseUrl,
+        // Taken from the lab, not the request, so the run matches the lab's Seqera settings.
+        PlatformApiBaseUrl: laboratory.NextFlowTowerApiBaseUrl,
         Status: request.Status,
         Owner: currentUserEmail,
         WorkflowName: request.WorkflowName,
