@@ -213,6 +213,30 @@ describe('create-laboratory-run.lambda', () => {
     );
   });
 
+  it("stores the lab's Seqera address, not the PlatformApiBaseUrl from the request body", async () => {
+    (mockLabService.prototype.queryByLaboratoryId as jest.Mock).mockResolvedValue({
+      OrganizationId: '00000000-0000-0000-0000-000000000001',
+      LaboratoryId: LAB_ID,
+      NextFlowTowerApiBaseUrl: 'https://seqera.lab.example',
+    });
+    (mockRunService.prototype.addOrGetExisting as jest.Mock).mockResolvedValue({
+      ...baseRequest,
+      OrganizationId: '00000000-0000-0000-0000-000000000001',
+      Owner: 'user@example.com',
+      Settings: JSON.stringify({ param: 'value' }),
+    });
+
+    const result = await handler(
+      createEvent({ ...baseRequest, PlatformApiBaseUrl: 'https://run-record.example' }),
+      createContext(),
+      () => {},
+    );
+
+    expect(result.statusCode).toBe(200);
+    const addArg = (mockRunService.prototype.addOrGetExisting as jest.Mock).mock.calls[0][0];
+    expect(addArg.PlatformApiBaseUrl).toBe('https://seqera.lab.example');
+  });
+
   it('passes Description through to laboratory run addOrGetExisting when provided', async () => {
     (mockLabService.prototype.queryByLaboratoryId as jest.Mock).mockResolvedValue({
       OrganizationId: '00000000-0000-0000-0000-000000000001',

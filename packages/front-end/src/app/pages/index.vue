@@ -4,8 +4,11 @@
   const userStore = useUserStore();
 
   onMounted(() => {
+    const orgId = userStore.currentOrgId;
     if (userStore.isSuperuser) {
       $router.push('/orgs');
+    } else if (orgId && userStore.isEpidemiologistOnlyForOrg(orgId)) {
+      $router.push(`/orgs/${orgId}/reports`);
     } else {
       let dest = '/labs';
 

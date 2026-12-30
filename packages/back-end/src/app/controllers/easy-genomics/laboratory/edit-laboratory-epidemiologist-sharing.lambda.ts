@@ -5,7 +5,7 @@ import { EpidemiologistSharing } from '@easy-genomics/shared-lib/src/app/types/e
 import { APIGatewayProxyResult, APIGatewayProxyWithCognitoAuthorizerEvent, Handler } from 'aws-lambda';
 import { LaboratoryService } from '@BE/services/easy-genomics/laboratory-service';
 import { OrganizationService } from '@BE/services/easy-genomics/organization-service';
-import { validateLaboratoryManagerAccess } from '@BE/utils/auth-utils';
+import { validateLaboratoryManagerAccess, validateOrganizationAdminAccess } from '@BE/utils/auth-utils';
 
 const laboratoryService = new LaboratoryService();
 const organizationService = new OrganizationService();
@@ -21,7 +21,10 @@ export const handler: Handler = async (
     if (!parsed.success) throw new InvalidRequestError();
     const request = parsed.data;
 
-    if (!validateLaboratoryManagerAccess(event, request.OrganizationId, request.LaboratoryId)) {
+    if (
+      !validateOrganizationAdminAccess(event, request.OrganizationId) &&
+      !validateLaboratoryManagerAccess(event, request.OrganizationId, request.LaboratoryId)
+    ) {
       throw new UnauthorizedAccessError();
     }
 
