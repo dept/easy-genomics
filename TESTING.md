@@ -892,6 +892,53 @@ accented values such as José Peña.
 
 ---
 
+## Save a project file and reopen it (EGV-456)
+
+Save project downloads one file, then lists the project in this browser. The file has the kept line-list columns and
+their rows, the column mapping, the undone matches, the selected run ids, the active run, and the selected rows. Columns
+marked Not shown are left out. It does not include the tree or matrix text. The browser list keeps only the name,
+description, status, last edited time, and run ids, per signed-in person and organization; no case rows are stored. Open
+from the list asks for the project file. Opening a file restores the report in memory and does not add it to the list. A
+run that is no longer shared, or that belongs to another organization, is named and its tree and matrix are not
+requested. Export PDF marks a listed project Exported and lists nothing when the project was never saved. Nothing in the
+file is sent to Easy Genomics.
+
+Unit coverage: `report-project.test.ts`. No Playwright case.
+
+### Manual steps
+
+Not yet run. Reports is on, the signed-in person is an active epidemiologist, and one shared run is selected with a case
+line list that has at least one Not shown column.
+
+- [ ] **Save** — Save project downloads one JSON file. The file has no Not shown column. The Reports home lists the
+      name, description, In progress, the run count, and the last edited time. Editing the description on the home list
+      changes that time.
+- [ ] **Browser storage** — In devtools, `localStorage` has `easy-genomics.report-projects.<user id>` with only names,
+      dates, status, and run ids. No line-list value appears, and the old `easy-genomics.report-projects` key is not
+      written.
+- [ ] **Reopen** — Open from the home list asks for the project file. Choosing it returns to side by side with the same
+      runs, kept columns, undone match, active run, selected rows, and the name and description from the list. Choosing
+      another project's file opens that file and warns that it is not the chosen project. Open a project file inside the
+      report does the same without the list.
+- [ ] **Title** — A new report is titled New report. Open from the home list shows the project's name while it waits for
+      the file, and the name from the file once it is chosen. Saving a new report shows its name.
+- [ ] **No line list** — With a line list loaded, open a project saved without one. The line list is cleared.
+- [ ] **Unavailable** — After a lab stops sharing that run, opening the file still shows the report. The run says it is
+      no longer shared, and the browser does not request its tree or matrix. A file from another organization says its
+      runs are from another organization. When the shared runs fail to load, no run is called no longer shared.
+- [ ] **Exported** — Export PDF on a saved project changes the home list status to Exported. Export PDF before any save
+      adds nothing to the list. Saving again without a change keeps Exported. Changing the line list, the runs, a match,
+      the active run, or the selected rows, then saving, sets In progress.
+- [ ] **Run unticked** — With two runs and rows selected on the shown run, untick that run. The other run shows with no
+      selection, Show only off, and the Tree tab, or the Distance matrix tab when that run has no tree.
+- [ ] **Delete** — Delete on the home list removes the project from the list. The downloaded file still opens.
+- [ ] **Storage refused** — With site storage blocked or full, Save project still downloads the file and shows an error
+      that the list could not be updated.
+- [ ] **Other person** — Sign out and sign in as another epidemiologist of the same organization in this browser. The
+      home list is empty. Signing back in as the first person shows their list.
+
+---
+
 ## Uploads — same lab role check as other lab endpoints (EGV-447)
 
 `create-file-upload-request` and `create-file-upload-sample-sheet` now run the role check the other lab endpoints use.

@@ -7,9 +7,17 @@
     parseCaseLineList,
     rowsKeptForLater,
   } from '@FE/utils/case-line-list';
+  import { SavedLineList } from '@FE/utils/report-project';
+
+  const props = defineProps<{
+    saved?: SavedLineList | null;
+    /** Changes each time a project is opened, so a project without a line list clears the current one. */
+    restoreToken?: number;
+  }>();
 
   const emit = defineEmits<{
     change: [list: KeptCaseColumns | null];
+    source: [list: SavedLineList | null];
   }>();
 
   const fileInputId = useId();
@@ -41,6 +49,7 @@
     () => {
       if (!lineList.value) {
         emit('change', null);
+        emit('source', null);
         return;
       }
       emit('change', {
@@ -50,6 +59,35 @@
         uses: lineList.value.uses,
         loadedAt: lineList.value.loadedAt,
       });
+      emit('source', {
+        fileName: lineList.value.fileName,
+        headers: lineList.value.headers,
+        rows: sourceRows.value.map((row) => [...row]),
+        uses: lineList.value.uses,
+        loadedAt: lineList.value.loadedAt,
+      });
+    },
+    { immediate: true },
+  );
+
+  watch(
+    () => props.restoreToken,
+    () => {
+      const saved = props.saved;
+      errorMessage.value = '';
+      if (!saved) {
+        sourceRows.value = [];
+        lineList.value = null;
+        return;
+      }
+      sourceRows.value = saved.rows.map((row) => [...row]);
+      lineList.value = {
+        fileName: saved.fileName,
+        headers: [...saved.headers],
+        firstRow: saved.rows[0] ? [...saved.rows[0]] : [],
+        uses: { ...saved.uses },
+        loadedAt: saved.loadedAt ?? new Date().toISOString(),
+      };
     },
     { immediate: true },
   );
@@ -116,13 +154,7 @@
 
     <div class="mt-4">
       <label :for="fileInputId" class="mb-1 block text-sm font-medium">CSV file</label>
-      <input
-        :id="fileInputId"
-        type="file"
-        accept=".csv,.xlsx,text/csv"
-        class="block text-sm"
-        @change="onFile"
-      />
+      <input :id="fileInputId" type="file" accept=".csv,.xlsx,text/csv" class="block text-sm" @change="onFile" />
     </div>
 
     <p v-if="errorMessage" class="text-alert-danger-dark mt-3 text-sm" role="alert">{{ errorMessage }}</p>

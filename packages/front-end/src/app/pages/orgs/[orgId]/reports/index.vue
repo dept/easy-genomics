@@ -70,6 +70,7 @@
   <template v-if="allowed">
     <div v-if="activeSection === 'reports'" id="panel-reports" aria-labelledby="tab-reports" role="tabpanel">
       <UButton class="mt-6" :to="`/orgs/${orgId}/reports/new`">New report</UButton>
+      <EGReportProjects class="mt-10" :org-id="orgId" />
     </div>
     <div v-else id="panel-shared-data" aria-labelledby="tab-shared-data" role="tabpanel">
       <EGSharedLaboratoryRuns class="mt-6" :org-id="orgId" />

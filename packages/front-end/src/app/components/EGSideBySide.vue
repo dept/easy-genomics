@@ -15,6 +15,14 @@
     reviewed: ReviewedIsolate[];
     resultsByRun: Record<string, SharedLaboratoryRunResults | null>;
     loading: boolean;
+    activeRunKey?: string;
+    selectedRowKeys?: string[];
+  }>();
+
+  const emit = defineEmits<{
+    active: [key: string];
+    selection: [keys: string[]];
+    exported: [];
   }>();
 
   const currentKey = ref('');
@@ -31,13 +39,39 @@
   watch(
     () => props.runs.map((run) => runKey(run)).join('|'),
     () => {
-      if (!props.runs.some((run) => runKey(run) === currentKey.value)) {
+      const previousKey = currentKey.value;
+      const preferred = props.activeRunKey;
+      // With no runs the key stays, so an opening project's active run is not replaced while its runs load.
+      if (preferred && props.runs.some((run) => runKey(run) === preferred)) currentKey.value = preferred;
+      else if (props.runs.length > 0 && !props.runs.some((run) => runKey(run) === currentKey.value)) {
         currentKey.value = props.runs[0] ? runKey(props.runs[0]) : '';
       }
-      selected.value = [];
-      showOnly.value = false;
+      // The shown run was unticked. Its selection does not belong to the run shown now.
+      if (previousKey && currentKey.value !== previousKey && currentKey.value !== preferred) {
+        selected.value = [];
+        showOnly.value = false;
+        tab.value = firstAvailableTab();
+        emit('selection', []);
+        return;
+      }
+      selected.value = props.selectedRowKeys ? [...props.selectedRowKeys] : [];
+      if (!props.selectedRowKeys?.length) showOnly.value = false;
     },
     { immediate: true },
+  );
+
+  watch(
+    () => props.activeRunKey,
+    (key) => {
+      if (key && props.runs.some((run) => runKey(run) === key)) currentKey.value = key;
+    },
+  );
+
+  watch(
+    () => props.selectedRowKeys?.join('\n'),
+    () => {
+      if (props.selectedRowKeys) selected.value = [...props.selectedRowKeys];
+    },
   );
 
   const loaded = computed(() => (current.value ? props.resultsByRun[runKey(current.value)] : undefined));
@@ -71,11 +105,7 @@
     { immediate: true },
   );
 
-  watch(currentKey, () => {
-    selected.value = [];
-    showOnly.value = false;
-    tab.value = firstAvailableTab();
-  });
+  watch(currentKey, (key) => emit('active', key));
 
   const treeText = computed(() => (loaded.value ? (loaded.value.Trees[0]?.Contents ?? '') : ''));
   const layout = computed(() => (tab.value === 'tree' && treeText.value ? layoutNewick(treeText.value) : null));
@@ -102,6 +132,10 @@
 
   function chooseRun(run: SharedLaboratoryRun) {
     currentKey.value = runKey(run);
+    selected.value = [];
+    showOnly.value = false;
+    tab.value = firstAvailableTab();
+    emit('selection', []);
   }
 
   function chooseTab(next: 'tree' | 'matrix') {
@@ -110,17 +144,20 @@
     tab.value = next;
     selected.value = [];
     showOnly.value = false;
+    emit('selection', []);
   }
 
   function toggle(key: string) {
     selected.value = selected.value.includes(key)
       ? selected.value.filter((item) => item !== key)
       : [...selected.value, key];
+    emit('selection', selected.value);
   }
 
   function clearSelection() {
     selected.value = [];
     showOnly.value = false;
+    emit('selection', []);
   }
 
   const pdfTicked = ref<string[]>([]);
@@ -176,6 +213,7 @@
       lineListLoadedAt: props.lineList?.loadedAt ?? null,
     });
     saveAs(new Blob([bytes], { type: 'application/pdf' }), reportPdfFilename(run.RunName));
+    emit('exported');
   }
 </script>
 

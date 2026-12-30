@@ -9,6 +9,7 @@
   const props = defineProps<{
     runs: SharedLaboratoryRun[];
     lineList: KeptCaseColumns | null;
+    undoneKeys?: string[];
   }>();
 
   const emit = defineEmits<{
@@ -19,6 +20,7 @@
         loading: boolean;
       },
     ];
+    undo: [keys: string[]];
   }>();
 
   const { $api } = useNuxtApp();
@@ -26,7 +28,6 @@
   const failedRunKeys = ref<string[]>([]);
   const sampleIds = ref<Record<string, string[]>>({});
   const resultsByRun = ref<Record<string, SharedLaboratoryRunResults | null>>({});
-  const undoneKeys = ref<string[]>([]);
   const loadedByRun = new Map<string, { ids: string[]; results: SharedLaboratoryRunResults | null }>();
   const readsInFlight = new Map<string, Promise<{ ids: string[]; results: SharedLaboratoryRunResults | null }>>();
   let requestId = 0;
@@ -86,12 +87,7 @@
     { immediate: true },
   );
 
-  watch(
-    () => props.lineList?.fileName ?? '',
-    () => {
-      undoneKeys.value = [];
-    },
-  );
+  const undone = computed(() => props.undoneKeys ?? []);
 
   const hasCaseId = computed(
     () => props.lineList?.headers.some((header) => props.lineList?.uses[header] === 'caseId') ?? false,
@@ -106,16 +102,10 @@
         sampleId,
       })),
     );
-    return matchSampleIds(isolates, props.lineList, []);
+    return matchSampleIds(isolates, props.lineList, undone.value);
   });
 
-  const reviewed = computed(() => {
-    if (undoneKeys.value.length === 0) return linked.value;
-    const undone = new Set(undoneKeys.value);
-    return linked.value.map((item) =>
-      undone.has(item.isolate.key) ? { isolate: item.isolate, ambiguous: false } : item,
-    );
-  });
+  const reviewed = computed(() => linked.value);
 
   const matched = computed(() => reviewed.value.filter((item) => item.link));
   const unmatched = computed(() => reviewed.value.filter((item) => !item.link));
@@ -130,8 +120,8 @@
   );
 
   function undo(key: string) {
-    if (undoneKeys.value.includes(key)) return;
-    undoneKeys.value = [...undoneKeys.value, key];
+    if (undone.value.includes(key)) return;
+    emit('undo', [...undone.value, key]);
   }
 
   watch(
