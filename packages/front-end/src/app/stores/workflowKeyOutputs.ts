@@ -92,6 +92,7 @@ const useWorkflowKeyOutputsStore = defineStore('workflowKeyOutputsStore', {
           KeyOutputId?: string;
           Description?: string;
           ExamplePath?: string;
+          DistanceMatrix?: boolean;
         }
       >,
       extras?: { WorkflowName?: string; Platform?: string; SourceRunId?: string },

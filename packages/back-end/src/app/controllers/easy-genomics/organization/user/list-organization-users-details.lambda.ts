@@ -58,7 +58,6 @@ export const handler: Handler = async (
             UserId: user.UserId,
             UserEmail: user.Email,
             UserStatus: user.Status,
-            Title: user.Title,
             PreferredName: user.PreferredName,
             FirstName: user.FirstName,
             LastName: user.LastName,
@@ -96,7 +95,8 @@ const listOrganizationUsers = async (
   }
 
   if (!organizationId && userId) {
-    const currentUserId: string = event.requestContext.authorizer.claims['cognito:username'];
+    const claims = event.requestContext.authorizer.claims;
+    const currentUserId: string = claims.UserId || claims['cognito:username'];
     const isSystemAdmin = !!validateSystemAdminAccess(event);
     const isSelf = currentUserId === userId;
 

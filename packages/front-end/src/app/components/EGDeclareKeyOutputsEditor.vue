@@ -13,6 +13,7 @@
   import { v4 as uuidv4 } from 'uuid';
   import { ButtonSizeEnum, ButtonVariantEnum } from '@FE/types/buttons';
   import { formatFileSize } from '@FE/utils/file-size';
+  import { technicianJsonOverridesSharedOutput } from '@FE/utils/workflow-key-output-edit';
   import { useToastStore, useUiStore, useWorkflowKeyOutputsStore } from '@FE/stores';
 
   const props = defineProps<{
@@ -35,6 +36,10 @@
   const keyOutputsStore = useWorkflowKeyOutputsStore();
   const uiStore = useUiStore();
   const toast = useToastStore();
+  const userStore = useUserStore();
+  const canMarkDistanceMatrix = computed(
+    () => userStore.isSuperuser || userStore.isOrgAdmin() || userStore.isLabManager(props.labId),
+  );
 
   const selectedRunId = ref('');
   const draft = ref<PreviewWorkflowKeyOutput[]>([]);
@@ -90,6 +95,7 @@
         Description: item.Description?.trim() ?? '',
         Pattern: item.Pattern.trim(),
         ExamplePath: item.ExamplePath ?? '',
+        DistanceMatrix: item.DistanceMatrix === true,
       })),
     );
   }
@@ -150,7 +156,12 @@
     isPreviewing.value = true;
     try {
       const scored = await keyOutputsStore.preview(props.labId, selectedRun.value.RunId, { KeyOutputs: nextDraft });
-      draft.value = scored ?? nextDraft.map((item) => ({ ...item, MatchCount: item.MatchCount ?? 0 }));
+      const flagged = new Map(nextDraft.map((item) => [item.Pattern, item.DistanceMatrix]));
+      draft.value = (scored ?? nextDraft).map((item) => ({
+        ...item,
+        MatchCount: item.MatchCount ?? 0,
+        DistanceMatrix: flagged.get(item.Pattern),
+      }));
       syncJsonFromDraft();
     } finally {
       isPreviewing.value = false;
@@ -188,10 +199,30 @@
     syncJsonFromDraft();
   }
 
+  function setDistanceMatrix(pattern: string, enabled: boolean): void {
+    const item = draft.value.find((entry) => entry.Pattern === pattern);
+    if (!item) return;
+    item.DistanceMatrix = enabled;
+    syncJsonFromDraft();
+  }
+
+  function jsonOverridesSharing(outputs: { Pattern: string; ExamplePath?: string; DistanceMatrix?: boolean }[]): boolean {
+    const saved = JSON.parse(savedDraftSnapshot.value) as {
+      Pattern: string;
+      ExamplePath?: string;
+      DistanceMatrix?: boolean;
+    }[];
+    return technicianJsonOverridesSharedOutput(canMarkDistanceMatrix.value, saved, outputs);
+  }
+
   function applyJson(): void {
     const parsed = parseKeyOutputsJson(jsonText.value);
     if (!parsed.ok) {
       jsonError.value = parsed.error;
+      return;
+    }
+    if (jsonOverridesSharing(parsed.outputs)) {
+      jsonError.value = 'Only a lab manager can change the distance matrix.';
       return;
     }
     jsonError.value = null;
@@ -200,6 +231,7 @@
       Label: item.Label,
       Pattern: item.Pattern,
       ExamplePath: item.ExamplePath,
+      DistanceMatrix: item.DistanceMatrix,
       MatchCount: 0,
     }));
     void scoreDraft(nextDraft);
@@ -228,6 +260,7 @@
         Description: item.Description,
         Pattern: item.Pattern,
         ExamplePath: item.ExamplePath,
+        DistanceMatrix: item.DistanceMatrix,
         MatchCount: item.MatchCount,
       }));
       if (draft.value.length === 0) {
@@ -253,6 +286,11 @@
       jsonError.value = parsed.error;
       return;
     }
+    if (jsonOverridesSharing(parsed.outputs)) {
+      jsonOpen.value = true;
+      jsonError.value = 'Only a lab manager can change the distance matrix.';
+      return;
+    }
     // Prefer draft KeyOutputIds so Microreact roles survive an unchanged re-save.
     // Match parsed JSON rows to draft by Pattern when the user edited JSON.
     const draftIdByPattern = new Map(draft.value.map((item) => [item.Pattern.trim(), item.KeyOutputId]));
@@ -265,6 +303,7 @@
         Description: item.Description?.trim() || undefined,
         Pattern: item.Pattern.trim(),
         ExamplePath: item.ExamplePath,
+        DistanceMatrix: draft.value.find((entry) => entry.Pattern.trim() === item.Pattern.trim())?.DistanceMatrix,
       })),
       {
         WorkflowName: run.WorkflowName,
@@ -444,6 +483,14 @@
                       <p class="text-alert-success-text mt-2 text-xs font-medium">
                         {{ isPreviewing ? 'Matching files…' : matchCountLabel(item.MatchCount) }}
                       </p>
+                      <label v-if="canMarkDistanceMatrix" class="mt-2 flex items-center gap-2 text-xs">
+                        <input
+                          type="checkbox"
+                          :checked="item.DistanceMatrix === true"
+                          @change="setDistanceMatrix(item.Pattern, ($event.target as HTMLInputElement).checked)"
+                        />
+                        Distance matrix
+                      </label>
                     </div>
                   </div>
                 </li>

@@ -33,6 +33,32 @@ describe('LaboratoryService.listAllLaboratories', () => {
   });
 });
 
+describe('LaboratoryService.updateEpidemiologistSharing', () => {
+  const laboratory = { OrganizationId: 'o1', LaboratoryId: 'l1', Name: 'Lab A' } as Laboratory;
+
+  it('sets only EpidemiologistSharing and the modified fields', async () => {
+    const svc = new LaboratoryService();
+    const sharing = { ShareCompletedRuns: false, WorkflowIds: ['wf-1'], RunIds: [] };
+    const updateItem = jest
+      .spyOn(svc as unknown as { updateItem: jest.Mock }, 'updateItem')
+      .mockResolvedValue({
+        $metadata: { httpStatusCode: 200 },
+        Attributes: marshall({ ...laboratory, EpidemiologistSharing: sharing }),
+      });
+
+    const result = await svc.updateEpidemiologistSharing(laboratory, sharing, 'manager-1');
+
+    const input = updateItem.mock.calls[0][0];
+    expect(input.UpdateExpression).toBe(
+      'SET #ModifiedAt = :modifiedAt, #ModifiedBy = :modifiedBy, #EpidemiologistSharing = :sharing',
+    );
+    expect(input.ExpressionAttributeValues[':sharing']).toEqual({ M: marshall(sharing) });
+    expect(input.ExpressionAttributeValues[':modifiedBy']).toEqual({ S: 'manager-1' });
+    expect(input.ReturnValues).toBe('ALL_NEW');
+    expect(result.EpidemiologistSharing).toEqual(sharing);
+  });
+});
+
 describe('LaboratoryService.updateRunLimits', () => {
   const laboratory = { OrganizationId: 'o1', LaboratoryId: 'l1', Name: 'Lab A' } as Laboratory;
 
@@ -300,6 +326,18 @@ describe('LaboratoryService.update', () => {
     await svc.update({ ...existing, Description: 'New description' }, withWorkflowLimits);
 
     expect(writtenNames(updateItem.mock.calls[0][0])).not.toContain('WorkflowRunLimits');
+  });
+
+  it('never writes EpidemiologistSharing from a general lab update', async () => {
+    const { svc, updateItem } = setup();
+    const withGrants = {
+      ...existing,
+      EpidemiologistSharing: { ShareCompletedRuns: true, WorkflowIds: [], RunIds: [] },
+    } as Laboratory;
+
+    await svc.update({ ...existing, Description: 'New description' }, withGrants);
+
+    expect(writtenNames(updateItem.mock.calls[0][0])).not.toContain('EpidemiologistSharing');
   });
 
   it('removes attributes the updated lab no longer has, as replacing the item did', async () => {

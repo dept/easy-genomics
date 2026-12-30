@@ -1,3 +1,4 @@
+import { EditLaboratoryEpidemiologistSharingSchema } from '@easy-genomics/shared-lib/src/app/schema/easy-genomics/epidemiologist-sharing';
 import { CreateLaboratory, UpdateLaboratory } from '@easy-genomics/shared-lib/src/app/schema/easy-genomics/laboratory';
 import { LaboratoryRunSchema } from '@easy-genomics/shared-lib/src/app/schema/easy-genomics/laboratory-run';
 import {
@@ -18,6 +19,7 @@ import type {
   UpdateLaboratoryRunLimits,
   UpdateLaboratoryWorkflowRunLimits,
 } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/easy-genomics-api';
+import { EpidemiologistSharing } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/epidemiologist-sharing';
 import {
   Laboratory,
   LaboratoryWorkflowCostRow,
@@ -81,6 +83,30 @@ class LabsModule extends HttpFactory {
       throw new Error('Failed to update Laboratory');
     }
 
+    return res;
+  }
+
+  async editEpidemiologistSharing(
+    orgId: string,
+    labId: string,
+    sharing: EpidemiologistSharing,
+  ): Promise<EpidemiologistSharing> {
+    const input = {
+      OrganizationId: orgId,
+      LaboratoryId: labId,
+      ShareCompletedRuns: sharing.ShareCompletedRuns,
+      WorkflowIds: sharing.WorkflowIds,
+      RunIds: sharing.RunIds,
+    };
+    EditLaboratoryEpidemiologistSharingSchema.parse(input);
+    const res = await this.call<EpidemiologistSharing>(
+      'POST',
+      '/laboratory/edit-laboratory-epidemiologist-sharing',
+      input,
+    );
+    if (!res) {
+      throw new Error('Failed to update sharing with epidemiologists');
+    }
     return res;
   }
 
