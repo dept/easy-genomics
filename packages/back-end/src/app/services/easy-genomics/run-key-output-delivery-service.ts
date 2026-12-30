@@ -4,10 +4,10 @@ import { RequestRunKeyOutputDelivery } from '@easy-genomics/shared-lib/src/app/s
 import { Laboratory } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/laboratory';
 import { LaboratoryRun } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/laboratory-run';
 import {
-  MICROREACT_TREE_FILE_EXTENSIONS,
   RequestRunKeyOutputDeliveryResponse,
   WorkflowKeyOutputs,
 } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/workflow-key-outputs';
+import { isTreeKeyOutput } from '@easy-genomics/shared-lib/src/app/utils/epidemiologist-sharing';
 import {
   isCompletedHealthOmicsWorkflowRun,
   isProtectedLabDataDestination,
@@ -35,11 +35,6 @@ export function runDeliveryUri(destinationUri: string, run: Pick<LaboratoryRun, 
   const destination = parseKeyOutputDeliveryUri(destinationUri);
   if (!destination) return null;
   return `s3://${destination.bucket}/${destination.prefix}${uniqueRunExportFolder(run)}/`;
-}
-
-function isTreePattern(pattern: string): boolean {
-  const lower = pattern.toLowerCase();
-  return MICROREACT_TREE_FILE_EXTENSIONS.some((extension) => lower.endsWith(extension));
 }
 
 /**
@@ -96,7 +91,7 @@ export class RunKeyOutputDeliveryService {
         {
           MetadataKeyOutputId: metadataId,
           TreeKeyOutputIds: request.KeyOutputIds.filter(
-            (id) => id !== metadataId && isTreePattern(declared.get(id)!.Pattern),
+            (id) => id !== metadataId && isTreeKeyOutput(declared.get(id)!),
           ),
         },
       );

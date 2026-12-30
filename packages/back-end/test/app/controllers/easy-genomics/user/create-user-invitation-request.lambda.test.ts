@@ -71,6 +71,7 @@ describe('create-user-invitation-request Lambda', () => {
       expect.objectContaining({ OrganizationId: ORG_ID }),
       INVITEE_EMAIL,
       'test-user-id',
+      false,
     );
   });
 });

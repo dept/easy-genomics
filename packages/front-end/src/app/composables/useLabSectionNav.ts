@@ -7,6 +7,7 @@ import { labSectionNavItems } from '@FE/utils/lab-section-nav';
  */
 export function useLabSectionNav(labId: MaybeRefOrGetter<string>) {
   const labsStore = useLabsStore();
+  const orgsStore = useOrgsStore();
   const userStore = useUserStore();
   const route = useRoute();
 
@@ -21,6 +22,11 @@ export function useLabSectionNav(labId: MaybeRefOrGetter<string>) {
       omicsAvailable: Boolean(current?.AwsHealthOmicsEnabled),
       showStorage: superuserView.value || userStore.canEditLabUsers(toValue(labId)),
       showSettings: !userStore.isSuperuser && userStore.canEditLabDetails(),
+      showSharing:
+        !!current?.OrganizationId &&
+        orgsStore.orgs[current.OrganizationId]?.ReportsEnabled === true &&
+        (userStore.isOrgAdminForOrg(current.OrganizationId) ||
+          userStore.isLabManagerForOrg(current.OrganizationId, toValue(labId))),
     });
   });
 

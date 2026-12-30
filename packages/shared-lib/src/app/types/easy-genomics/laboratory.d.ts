@@ -33,6 +33,7 @@
  * }
  */
 import { BaseAttributes, Status } from '../base-entity';
+import { EpidemiologistSharing } from './epidemiologist-sharing';
 import { LaboratoryWorkflowAccessPlatform } from './laboratory-workflow-access';
 
 /**
@@ -202,4 +203,7 @@ export interface Laboratory extends BaseAttributes {
    * Keyed `${Platform}#${WorkflowId}`. Missing or empty means no workflow has its own limits.
    */
   WorkflowRunLimits?: Record<string, WorkflowCostLimits>;
+
+  /** Which completed runs epidemiologists can see. Missing means nothing is shared. */
+  EpidemiologistSharing?: EpidemiologistSharing;
 }

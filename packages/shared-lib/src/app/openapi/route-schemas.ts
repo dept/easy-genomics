@@ -25,6 +25,11 @@ import { RequestLaboratoryBucketObjectsSchema } from '../schema/easy-genomics/da
 import { RequestListFileTagsSchema } from '../schema/easy-genomics/data-collections/request-list-file-tags';
 import { RequestUnlinkedBucketObjectsSchema } from '../schema/easy-genomics/data-collections/request-unlinked-bucket-objects';
 import { UpdateLaboratoryDataTagSchema } from '../schema/easy-genomics/data-collections/update-tag';
+import {
+  EditLaboratoryEpidemiologistSharingSchema,
+  RequestSharedLaboratoryRunResultsSchema,
+  RequestSharedLaboratoryRunSchema,
+} from '../schema/easy-genomics/epidemiologist-sharing';
 import { RequestFileDownloadUrlSchema } from '../schema/easy-genomics/file/request-file-download-url';
 import { RequestFolderDownloadJobSchema } from '../schema/easy-genomics/file/request-folder-download-job';
 import { RequestFolderDownloadJobStatusSchema } from '../schema/easy-genomics/file/request-folder-download-job-status';
@@ -69,6 +74,7 @@ import {
 } from '../schema/easy-genomics/organization-email-branding';
 import {
   AddOrganizationUserSchema,
+  EditOrganizationEpidemiologistSchema,
   EditOrganizationUserSchema,
   RemoveOrganizationUserSchema,
   RequestOrganizationUserSchema,
@@ -126,6 +132,9 @@ export const ROUTE_SCHEMAS: Record<string, RouteSchema> = {
   'GET /easy-genomics/organization/read-organization/{id}': {
     response: 'Organization',
   },
+  'GET /easy-genomics/organization/read-organization-reports/{id}': {
+    response: 'OrganizationReportsAccess',
+  },
   'PUT /easy-genomics/organization/update-organization/{id}': {
     request: UpdateOrganizationSchema,
     response: 'Organization',
@@ -158,6 +167,9 @@ export const ROUTE_SCHEMAS: Record<string, RouteSchema> = {
   'POST /easy-genomics/organization/user/edit-organization-user': {
     request: EditOrganizationUserSchema,
     response: 'OrganizationUser',
+  },
+  'POST /easy-genomics/organization/user/edit-organization-epidemiologist': {
+    request: EditOrganizationEpidemiologistSchema,
   },
   'GET /easy-genomics/organization/user/list-organization-users': {
     response: 'OrganizationUser',
@@ -272,6 +284,22 @@ export const ROUTE_SCHEMAS: Record<string, RouteSchema> = {
   'POST /easy-genomics/laboratory/request-laboratory': {
     request: RequestLaboratorySchema,
     response: 'ReadLaboratory',
+  },
+  'POST /easy-genomics/laboratory/edit-laboratory-epidemiologist-sharing': {
+    request: EditLaboratoryEpidemiologistSharingSchema,
+    response: 'EpidemiologistSharing',
+  },
+  'POST /easy-genomics/laboratory/run/request-shared-laboratory-run': {
+    request: RequestSharedLaboratoryRunSchema,
+    response: 'SharedLaboratoryRun',
+  },
+  'POST /easy-genomics/laboratory/run/request-shared-laboratory-run-results': {
+    request: RequestSharedLaboratoryRunResultsSchema,
+    response: 'SharedLaboratoryRunResults',
+  },
+  'GET /easy-genomics/laboratory/run/list-shared-laboratory-runs': {
+    response: 'ListSharedLaboratoryRunsResponse',
+    query: [{ name: 'organizationId', required: true, description: 'Organization UUID' }],
   },
 
   // ── easy-genomics/laboratory/user/ ──────────────────────────────────────────

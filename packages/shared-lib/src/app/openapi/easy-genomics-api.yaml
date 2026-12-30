@@ -1725,6 +1725,30 @@ components:
           type: number
         SamplesBlockAbove:
           type: number
+    EpidemiologistSharing:
+      description: |-
+        Which completed runs a lab shares with epidemiologists in its organization.
+        A run is shared when any one grant covers it. Stored on the laboratory.
+        Absent means nothing is shared.
+      type: object
+      properties:
+        ShareCompletedRuns:
+          description: Every completed run in the lab, including runs that finish later.
+          type: boolean
+        WorkflowIds:
+          description: Every completed run of these workflows, including runs that finish later.
+          type: array
+          items:
+            type: string
+        RunIds:
+          description: These runs only.
+          type: array
+          items:
+            type: string
+      required:
+        - RunIds
+        - ShareCompletedRuns
+        - WorkflowIds
     Laboratory:
       type: object
       properties:
@@ -1882,6 +1906,9 @@ components:
           description: |-
             Saved only through update-laboratory-workflow-run-limits, never through Create / Update.
             Keyed `${Platform}#${WorkflowId}`. Missing or empty means no workflow has its own limits.
+        EpidemiologistSharing:
+          description: Which completed runs epidemiologists can see. Missing means nothing is shared.
+          $ref: '#/components/schemas/EpidemiologistSharing'
         CreatedAt:
           type: string
         CreatedBy:
@@ -1895,6 +1922,37 @@ components:
         - Name
         - OrganizationId
         - Status
+    EditLaboratoryEpidemiologistSharingRequest:
+      type: object
+      properties:
+        OrganizationId:
+          type: string
+          format: uuid
+        LaboratoryId:
+          type: string
+          format: uuid
+        ShareCompletedRuns:
+          type: boolean
+        WorkflowIds:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 200
+          maxItems: 100
+        RunIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+          maxItems: 200
+      required:
+        - OrganizationId
+        - LaboratoryId
+        - ShareCompletedRuns
+        - WorkflowIds
+        - RunIds
+      additionalProperties: false
     ReadLaboratory:
       type: object
       properties:
@@ -2010,6 +2068,24 @@ components:
         WorkflowRunLimits:
           type: object
           description: Saved only through update-laboratory-workflow-run-limits, never through Create / Update.
+        EpidemiologistSharing:
+          type: object
+          properties:
+            RunIds:
+              type: array
+              items:
+                type: string
+            ShareCompletedRuns:
+              type: boolean
+            WorkflowIds:
+              type: array
+              items:
+                type: string
+          required:
+            - RunIds
+            - ShareCompletedRuns
+            - WorkflowIds
+          description: Saved only through edit-laboratory-epidemiologist-sharing. Absent means nothing is shared.
         CreatedAt:
           type: string
         CreatedBy:
@@ -2820,6 +2896,84 @@ components:
         - RunName
         - Status
         - UserId
+    SharedLaboratoryRun:
+      description: |-
+        What an epidemiologist receives for one shared run.
+        Trees are Newick key outputs. Distance matrices are key outputs the lab marked.
+      type: object
+      properties:
+        OrganizationId:
+          type: string
+        LaboratoryId:
+          type: string
+        LaboratoryName:
+          type: string
+        RunId:
+          type: string
+        RunName:
+          type: string
+        WorkflowName:
+          type: string
+        WorkflowId:
+          type: string
+        CompletedAt:
+          type: string
+        SharedThrough:
+          $ref: '#/components/schemas/EpidemiologistShareThrough'
+        Trees:
+          type: array
+          items:
+            $ref: '#/components/schemas/SharedLaboratoryRunFile'
+        DistanceMatrices:
+          type: array
+          items:
+            $ref: '#/components/schemas/SharedLaboratoryRunFile'
+        TreeMissing:
+          type: boolean
+        DistanceMatrixMissing:
+          type: boolean
+      required:
+        - DistanceMatrices
+        - DistanceMatrixMissing
+        - LaboratoryId
+        - LaboratoryName
+        - OrganizationId
+        - RunId
+        - RunName
+        - SharedThrough
+        - TreeMissing
+        - Trees
+    EpidemiologistShareThrough:
+      enum:
+        - everything
+        - run
+        - workflow
+      type: string
+    SharedLaboratoryRunFile:
+      description: A tree or distance-matrix key output an epidemiologist is allowed to see.
+      type: object
+      properties:
+        KeyOutputId:
+          type: string
+        Label:
+          type: string
+        RelativePath:
+          description: Example path or pattern. This is not a live listing of the run folder.
+          type: string
+      required:
+        - KeyOutputId
+        - Label
+        - RelativePath
+    ListSharedLaboratoryRunsResponse:
+      description: Shared runs an epidemiologist can start a report from. Read only.
+      type: object
+      properties:
+        Runs:
+          type: array
+          items:
+            $ref: '#/components/schemas/SharedLaboratoryRun'
+      required:
+        - Runs
     RequestEstimateRunCostRequest:
       type: object
       properties:
@@ -3015,6 +3169,89 @@ components:
       required:
         - LaboratoryId
         - RunIds
+      additionalProperties: false
+    RequestSharedLaboratoryRunResultsRequest:
+      type: object
+      properties:
+        OrganizationId:
+          type: string
+          format: uuid
+        LaboratoryId:
+          type: string
+          format: uuid
+        RunId:
+          type: string
+          format: uuid
+      required:
+        - OrganizationId
+        - LaboratoryId
+        - RunId
+      additionalProperties: false
+    SharedLaboratoryRunResultFile:
+      description: That file's text, loaded into the report.
+      type: object
+      properties:
+        Contents:
+          type: string
+        KeyOutputId:
+          type: string
+        Label:
+          type: string
+        RelativePath:
+          type: string
+      required:
+        - Contents
+        - KeyOutputId
+        - Label
+        - RelativePath
+    SharedLaboratoryRunResults:
+      description: |-
+        One run's own tree and distance matrix. A missing result stays on the run.
+        Ticket 9 reloads this from the stored run id.
+      type: object
+      properties:
+        OrganizationId:
+          type: string
+        LaboratoryId:
+          type: string
+        RunId:
+          type: string
+        Trees:
+          type: array
+          items:
+            $ref: '#/components/schemas/SharedLaboratoryRunResultFile'
+        DistanceMatrices:
+          type: array
+          items:
+            $ref: '#/components/schemas/SharedLaboratoryRunResultFile'
+        TreeMissing:
+          type: boolean
+        DistanceMatrixMissing:
+          type: boolean
+      required:
+        - DistanceMatrices
+        - DistanceMatrixMissing
+        - LaboratoryId
+        - OrganizationId
+        - RunId
+        - TreeMissing
+        - Trees
+    RequestSharedLaboratoryRunRequest:
+      type: object
+      properties:
+        OrganizationId:
+          type: string
+          format: uuid
+        LaboratoryId:
+          type: string
+          format: uuid
+        RunId:
+          type: string
+          format: uuid
+      required:
+        - OrganizationId
+        - LaboratoryId
+        - RunId
       additionalProperties: false
     UpdateLaboratoryRunRequest:
       type: object
@@ -3461,6 +3698,8 @@ components:
             - type: string
               enum:
                 - ''
+        ReportsEnabled:
+          type: boolean
       required:
         - Name
       additionalProperties: false
@@ -3483,6 +3722,9 @@ components:
           type: string
         EmailBrandingLogoUrl:
           type: string
+        ReportsEnabled:
+          description: Absent means Reports is off for this organization.
+          type: boolean
         BillingContact:
           type: string
         BillingMethod:
@@ -3498,6 +3740,18 @@ components:
       required:
         - Name
         - OrganizationId
+    OrganizationReportsAccess:
+      description: Returned when an active epidemiologist opens Reports for an organization that has it switched on.
+      type: object
+      properties:
+        OrganizationId:
+          type: string
+        ReportsEnabled:
+          type: boolean
+          const: true
+      required:
+        - OrganizationId
+        - ReportsEnabled
     RequestOrganizationBrandingTestEmailRequest:
       type: object
       properties:
@@ -3624,6 +3878,8 @@ components:
             - type: string
               enum:
                 - ''
+        ReportsEnabled:
+          type: boolean
       required:
         - Name
       additionalProperties: false
@@ -3667,6 +3923,14 @@ components:
           $ref: '#/components/schemas/OrgUserStatus'
         OrganizationAdmin:
           type: boolean
+        Epidemiologist:
+          description: Reports access for this organization. Independent of OrganizationAdmin.
+          type: boolean
+        EpidemiologistLaboratoryIds:
+          description: Labs whose shared runs this epidemiologist can see. Absent means every lab in the organization.
+          type: array
+          items:
+            type: string
         CreatedAt:
           type: string
         CreatedBy:
@@ -3680,6 +3944,27 @@ components:
         - OrganizationId
         - Status
         - UserId
+    EditOrganizationEpidemiologistRequest:
+      type: object
+      properties:
+        OrganizationId:
+          type: string
+          format: uuid
+        UserId:
+          type: string
+          format: uuid
+        Email:
+          type: string
+          format: email
+        Epidemiologist:
+          type: boolean
+        LaboratoryId:
+          type: string
+          format: uuid
+      required:
+        - OrganizationId
+        - Epidemiologist
+      additionalProperties: false
     EditOrganizationUserRequest:
       type: object
       properties:
@@ -3724,6 +4009,12 @@ components:
             - Inactive
             - Invited
           type: string
+        Epidemiologist:
+          type: boolean
+        EpidemiologistLaboratoryIds:
+          type: array
+          items:
+            type: string
         UserEmail:
           type: string
         PreferredName:
@@ -4363,6 +4654,8 @@ components:
           format: uuid
         Email:
           type: string
+        Epidemiologist:
+          type: boolean
       required:
         - OrganizationId
         - Email
@@ -4556,6 +4849,8 @@ components:
                 type: string
                 minLength: 1
                 maxLength: 1024
+              DistanceMatrix:
+                type: boolean
             required:
               - Label
               - Pattern
@@ -4584,6 +4879,9 @@ components:
         ExamplePath:
           description: Relative path of the file the user ticked when this role was inferred.
           type: string
+        DistanceMatrix:
+          description: Distance matrix shared with epidemiologists. Trees are recognized by Newick extension.
+          type: boolean
       required:
         - KeyOutputId
         - Label
@@ -4683,6 +4981,8 @@ components:
                 type: string
                 minLength: 1
                 maxLength: 1024
+              DistanceMatrix:
+                type: boolean
             required:
               - Label
               - Pattern
@@ -4710,6 +5010,9 @@ components:
         ExamplePath:
           description: Relative path of the file the user ticked when this role was inferred.
           type: string
+        DistanceMatrix:
+          description: Distance matrix shared with epidemiologists. Trees are recognized by Newick extension.
+          type: boolean
       required:
         - KeyOutputId
         - Label
@@ -4814,6 +5117,9 @@ components:
         ExamplePath:
           description: Relative path of the file the user ticked when this role was inferred.
           type: string
+        DistanceMatrix:
+          description: Distance matrix shared with epidemiologists. Trees are recognized by Newick extension.
+          type: boolean
       required:
         - KeyOutputId
         - Label
@@ -10313,6 +10619,33 @@ paths:
           $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/InternalError'
+  /easy-genomics/laboratory/edit-laboratory-epidemiologist-sharing:
+    post:
+      operationId: editLaboratoryEpidemiologistSharing
+      summary: Edit Laboratory Epidemiologist Sharing
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EditLaboratoryEpidemiologistSharingRequest'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EpidemiologistSharing'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /easy-genomics/laboratory/list-laboratories:
     get:
       operationId: listLaboratories
@@ -10459,6 +10792,34 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ReadLaboratoryRun'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /easy-genomics/laboratory/run/list-shared-laboratory-runs:
+    get:
+      operationId: listSharedLaboratoryRuns
+      summary: List Shared Laboratory Runs
+      parameters:
+        - name: organizationId
+          in: query
+          required: true
+          schema:
+            type: string
+          description: Organization UUID
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListSharedLaboratoryRunsResponse'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -10658,6 +11019,60 @@ paths:
           content:
             application/json:
               schema: {}
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /easy-genomics/laboratory/run/request-shared-laboratory-run-results:
+    post:
+      operationId: requestSharedLaboratoryRunResults
+      summary: Request Shared Laboratory Run Results
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestSharedLaboratoryRunResultsRequest'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SharedLaboratoryRunResults'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /easy-genomics/laboratory/run/request-shared-laboratory-run:
+    post:
+      operationId: requestSharedLaboratoryRun
+      summary: Request Shared Laboratory Run
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestSharedLaboratoryRunRequest'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SharedLaboratoryRun'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -11281,6 +11696,33 @@ paths:
           $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/InternalError'
+  /easy-genomics/organization/read-organization-reports/{id}:
+    get:
+      operationId: readOrganizationReports
+      summary: Read Organization Reports
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationReportsAccess'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /easy-genomics/organization/read-organization/{id}:
     get:
       operationId: readOrganization
@@ -11493,6 +11935,32 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/OrganizationUser'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /easy-genomics/organization/user/edit-organization-epidemiologist:
+    post:
+      operationId: editOrganizationEpidemiologist
+      summary: Edit Organization Epidemiologist
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EditOrganizationEpidemiologistRequest'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: {}
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':

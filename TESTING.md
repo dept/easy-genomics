@@ -720,6 +720,225 @@ does nothing, because presets apply only when the selection changes. Choosing a 
 
 ---
 
+## Epidemiologist access and the Reports switch (EGV-448)
+
+An organization admin turns Reports on from organization Settings. Epidemiologists are existing Easy Genomics users,
+added by email on the Epidemiologists tab. Only an organization admin can add someone who is not yet a member; a lab
+manager can only toggle people who are already in the organization. Turning the flag off removes the organization
+membership only when an organization admin does it and that person is an active epidemiologist with no other role. An
+organization admin, a member with labs, a pending invitee, and a deactivated member keep their membership. The Reports
+switch sends the organization's current Seqera URL, and `update-organization` keeps the stored URL when a request omits
+it and uses the default when it is blank.
+
+Unit coverage: `edit-organization-epidemiologist.lambda.test.ts`, `platform-user-service.test.ts` (the token write),
+`update-organization.lambda.test.ts`. No Playwright case. The boxes below are the happy path still to click through.
+
+### Manual steps
+
+Not yet run.
+
+- [ ] **Reports switch** — Organization settings, Settings. Turn Reports on, then off. The organization's Seqera URL on
+      that page is unchanged after each save.
+- [ ] **Blank Seqera URL** — Organization details, clear **Default Seqera Endpoint URL** and save. After a reload the
+      field shows the environment's default Seqera URL.
+- [ ] **Add an epidemiologist** — As an organization admin, Epidemiologists tab, enter the email of an existing user who
+      is not in the organization, in a different case (`Jane.Doe@lab.org` when the account is `jane.doe@lab.org`). They
+      appear in the list with the toggle on. An unknown email shows "No Easy Genomics user has that email." and adds
+      nobody.
+- [ ] **Add by email, lab manager** — As a lab manager, the Epidemiologists tab has no email form. Only people already
+      in the organization are listed.
+- [ ] **Grant to an invited or deactivated member** — As an organization admin, enter the email of a pending invitee or
+      a deactivated member. The error toast says only an active member can be granted the role, and nothing changes.
+- [ ] **Clear the flag, organization admin** — Turn it off for an epidemiologist who is also an organization admin or a
+      lab member. They stay in the organization. Turn it off for an active member who is only an epidemiologist. They
+      leave the organization. Turn it off for a deactivated member who is only an epidemiologist. They stay,
+      deactivated, and only the flag clears.
+- [ ] **Clear the flag, lab manager** — As a lab manager, turn it off for a member who is only an epidemiologist. The
+      flag clears and they stay in the organization.
+- [ ] **Not an epidemiologist** — A pending invitee or a deactivated member who is not an epidemiologist stays in the
+      organization if the toggle is switched off.
+- [ ] **Reports nav** — After a token refresh, an active epidemiologist sees Reports only while the switch is on.
+
+---
+
+## Lab sharing rules for epidemiologists (EGV-449)
+
+A lab manager opens the lab and sees a **Sharing** tab when Reports is on for the organization. That tab is not inside
+Settings, which only an organization admin can open. Grants are saved on their own, so a lab settings save cannot put
+them back. A lab manager marks which key output is the distance matrix. A technician can still edit labels, and that
+save keeps the mark the lab manager set.
+
+Unit coverage: `edit-laboratory-epidemiologist-sharing.lambda.test.ts`, `request-shared-laboratory-run.lambda.test.ts`,
+`edit-workflow-key-outputs.lambda.test.ts`, `laboratory-service.test.ts`. No Playwright case.
+
+### Manual steps
+
+Not yet run. Reports is on, and the signed-in person is a lab manager of the lab and not only an organization admin.
+
+- [ ] **Sharing tab** — Open the lab. Sharing is in the sidebar. Settings is absent. Turn on every completed run, one
+      workflow, and one run. Refresh. The same grants are still on.
+- [ ] **Distance matrix** — On a workflow's key outputs, tick Distance matrix and save. Reload. The tick is still there.
+      Rename that output from Selected results and save. The tick is still there.
+- [ ] **Technician** — Sign in as a lab technician. The Sharing tab is absent. Saving a key-output label does not clear
+      a distance-matrix tick a lab manager already set, and the technician has no checkbox to add one.
+
+---
+
+## Pull a run's tree and distance matrix (EGV-451)
+
+Choosing a shared run on the new-report page shows whether its tree and distance matrix are included. It does not
+download the file contents. The contents route only reads `OutputS3Url` when that prefix starts at the run's own folder,
+including a HealthOmics run's external-run folder. A tree is a Newick file. A distance matrix is served only from its
+example path, so another CSV in the same folder is not returned.
+
+Unit coverage: `request-shared-laboratory-run-results.lambda.test.ts`, `epidemiologist-sharing.test.ts`,
+`s3-service.listing.test.ts`. No Playwright case.
+
+### Manual steps
+
+Not yet run. Reports is on, the signed-in person is an active epidemiologist, and a lab manager has shared a completed
+run whose tree is a Newick file inside that run's folder.
+
+- [ ] **Picker** — Reports, New report. Select the shared run. The row says whether the tree and the distance matrix are
+      included. The browser does not download the file text.
+- [ ] **Missing tree** — A shared run whose example tree is not in the run folder says the tree is missing. A CSV in
+      that folder is not shown as the tree.
+
+---
+
+## Match lab sample IDs to cases (EGV-453)
+
+Check matches runs in the browser. A sample ID from the selected run's tree (or its distance matrix, when the tree has
+no tips) links to a case when it equals that case ID, or otherwise when it equals that case's Lab sample ID. Rows that
+share a Case ID are one case. A blank Case ID is skipped, and matching waits until a Case ID column is chosen. Two
+different Case IDs leave the isolate unmatched. Undo drops that one link. The line list is not uploaded.
+
+Unit coverage: `case-match.test.ts`. No Playwright case.
+
+### Manual steps
+
+Not yet run. Reports is on, the signed-in person is an active epidemiologist, and a shared run has a Newick tree whose
+tip names are sample IDs.
+
+- [ ] **Same ID** — Map a Case ID column. An isolate whose sample ID equals one case ID appears under Matched, linked by
+      Same ID.
+- [ ] **Lab sample ID** — A sample ID that is not a case ID, and equals one case's Lab sample ID, is matched and the row
+      names that column. A county, age, or date is not used. A value that only contains the ID is not matched. `S1` does
+      not match `s1`.
+- [ ] **Same case twice** — Two rows with the same Case ID are one case, so the isolate is matched.
+- [ ] **Ambiguous** — A Lab sample ID that equals two different Case IDs is listed under Unmatched, with no case, and
+      says more than one case.
+- [ ] **Undo** — Undo moves that isolate to Unmatched and does not add a Match button.
+- [ ] **No upload** — The browser requests the shared tree or matrix only. The line list is not in that request.
+
+---
+
+## Side by side view (EGV-454)
+
+Side by side shows one selected run at a time. Tabs switch between that run’s tree and its distance matrix. A missing
+file disables its tab and says why. The table is the lab sample ID plus the kept case columns, lined up by the Check
+matches links. Unmatched rows keep the sample ID and blank case cells. Show only these limits the table. Clear selection
+clears it. The tree tips or matrix lines for the selection are highlighted. The header counts matches and links back to
+Check matches. Case cells are not sent on a request.
+
+Unit coverage: `side-by-side.test.ts` and the existing Newick leaf test. No Playwright case.
+
+### Manual steps
+
+Not yet run. Reports is on, the signed-in person is an active epidemiologist, and at least two shared runs are selected.
+One has a Newick tree and a distance matrix. One is missing a tree.
+
+- [ ] **One run** — The tree tab draws that run’s tips beside the kept case columns. A second selected run is not on the
+      same tree. Switching runs changes the tree.
+- [ ] **Missing file** — The missing tree’s tab is disabled and says no tree was found. The distance matrix tab still
+      opens.
+- [ ] **Unmatched** — A sample ID with no link shows blank case cells.
+- [ ] **Selection** — Selecting rows enables Show only these and Clear selection. Show only these hides the other table
+      rows. The same sample IDs are highlighted on the tree or matrix. Clear selection restores the full table.
+- [ ] **Check matches** — The header count matches the table, and Check matches scrolls back to that section.
+- [ ] **No case upload** — While this section is open, requests contain the run ids only, not a case cell.
+
+---
+
+## PDF with chosen case columns (EGV-455)
+
+Export PDF downloads one file to this computer. It is the side-by-side view on screen: the tree or distance matrix, the
+rows currently shown, and the matched and unmatched counts. Columns in the PDF lists the kept case columns. The Case ID
+column is always included and every other column starts unticked, so a case column is in the file only when it is
+ticked. The last page lists the case columns included and the ones left out, names the run, how the IDs were matched,
+and when the line list was loaded, and says that the case data was not stored. It does not name the line list file. The
+file is not uploaded.
+
+Unit coverage: `report-pdf.test.ts`. No Playwright case.
+
+### Manual steps
+
+Not yet run. Reports is on, the signed-in person is an active epidemiologist, a shared run with a tree and a distance
+matrix is selected, and the line list has a Case ID column plus kept columns such as county, patient_name, and dob, with
+accented values such as José Peña.
+
+- [ ] **Download** — Export PDF saves one PDF. The browser does not send that file to Easy Genomics.
+- [ ] **On screen** — The PDF shows the tree or matrix tab that is open, the matched and unmatched counts, and only the
+      table rows on screen. Show only these limits those rows.
+- [ ] **Chosen columns** — Columns in the PDF shows the Case ID column checked and disabled, and every other kept column
+      unticked. With nothing ticked, the PDF table has Lab sample ID and the Case ID column only. Ticking county adds
+      it, and the line under the checkboxes moves it from Left out to the PDF.
+- [ ] **Reset** — Loading another file, or changing a column's use, unticks every column except Case ID.
+- [ ] **Readable text** — Select a row so it is highlighted, then export the tree and the matrix. In Preview and Chrome
+      the text after the highlight is black, é and ñ print correctly, and the matrix columns line up.
+- [ ] **Methods** — The last page lists the case columns included and the ones kept on screen but left out, names the
+      run, Same ID or the Lab sample ID column, when the line list was loaded, and that case data was not stored in Easy
+      Genomics. It does not name the line list file.
+
+---
+
+## Save a project file and reopen it (EGV-456)
+
+Save project downloads one file, then lists the project in this browser. The file has the kept line-list columns and
+their rows, the column mapping, the undone matches, the selected run ids, the active run, and the selected rows. Columns
+marked Not shown are left out. It does not include the tree or matrix text. The browser list keeps only the name,
+description, status, last edited time, and run ids, per signed-in person and organization; no case rows are stored. Open
+from the list asks for the project file. Opening a file restores the report in memory and does not add it to the list. A
+run that is no longer shared, or that belongs to another organization, is named and its tree and matrix are not
+requested. Export PDF marks a listed project Exported and lists nothing when the project was never saved. Nothing in the
+file is sent to Easy Genomics.
+
+Unit coverage: `report-project.test.ts`. No Playwright case.
+
+### Manual steps
+
+Not yet run. Reports is on, the signed-in person is an active epidemiologist, and one shared run is selected with a case
+line list that has at least one Not shown column.
+
+- [ ] **Save** — Save project downloads one JSON file. The file has no Not shown column. The Reports home lists the
+      name, description, In progress, the run count, and the last edited time. Editing the description on the home list
+      changes that time.
+- [ ] **Browser storage** — In devtools, `localStorage` has `easy-genomics.report-projects.<user id>` with only names,
+      dates, status, and run ids. No line-list value appears, and the old `easy-genomics.report-projects` key is not
+      written.
+- [ ] **Reopen** — Open from the home list asks for the project file. Choosing it returns to side by side with the same
+      runs, kept columns, undone match, active run, selected rows, and the name and description from the list. Choosing
+      another project's file opens that file and warns that it is not the chosen project. Open a project file inside the
+      report does the same without the list.
+- [ ] **Title** — A new report is titled New report. Open from the home list shows the project's name while it waits for
+      the file, and the name from the file once it is chosen. Saving a new report shows its name.
+- [ ] **No line list** — With a line list loaded, open a project saved without one. The line list is cleared.
+- [ ] **Unavailable** — After a lab stops sharing that run, opening the file still shows the report. The run says it is
+      no longer shared, and the browser does not request its tree or matrix. A file from another organization says its
+      runs are from another organization. When the shared runs fail to load, no run is called no longer shared.
+- [ ] **Exported** — Export PDF on a saved project changes the home list status to Exported. Export PDF before any save
+      adds nothing to the list. Saving again without a change keeps Exported. Changing the line list, the runs, a match,
+      the active run, or the selected rows, then saving, sets In progress.
+- [ ] **Run unticked** — With two runs and rows selected on the shown run, untick that run. The other run shows with no
+      selection, Show only off, and the Tree tab, or the Distance matrix tab when that run has no tree.
+- [ ] **Delete** — Delete on the home list removes the project from the list. The downloaded file still opens.
+- [ ] **Storage refused** — With site storage blocked or full, Save project still downloads the file and shows an error
+      that the list could not be updated.
+- [ ] **Other person** — Sign out and sign in as another epidemiologist of the same organization in this browser. The
+      home list is empty. Signing back in as the first person shows their list.
+
+---
+
 ## Uploads — same lab role check as other lab endpoints (EGV-447)
 
 `create-file-upload-request` and `create-file-upload-sample-sheet` now run the role check the other lab endpoints use.

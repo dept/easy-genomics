@@ -18,6 +18,7 @@ import { S3Service } from '@BE/services/s3-service';
 import { assertLaboratoryHasS3BucketAccess } from '@BE/utils/laboratory-s3-access-utils';
 import {
   authorizeLaboratoryKeyOutputsAccess,
+  MAX_LISTED_RUN_FILES,
   runKeyOutputsRoot,
   toRunRelativePath,
 } from '@BE/utils/workflow-key-output-utils';
@@ -28,7 +29,6 @@ const workflowKeyOutputsService = new WorkflowKeyOutputsService();
 const s3Service = new S3Service();
 const s3AccessService = new LaboratoryS3AccessService();
 
-const MAX_LISTED_FILES = 25000;
 const MAX_MATCHES_PER_ROLE = 1000;
 
 /**
@@ -59,7 +59,7 @@ export const handler: Handler = async (
 
     await assertLaboratoryHasS3BucketAccess(laboratory, root.bucket, s3AccessService);
 
-    const listed = (await s3Service.listAllObjectsUnderPrefix(root.bucket, root.prefix)).slice(0, MAX_LISTED_FILES);
+    const listed = await s3Service.listAllObjectsUnderPrefix(root.bucket, root.prefix, MAX_LISTED_RUN_FILES);
     const files = listed
       .map((object) => {
         const relativePath = toRunRelativePath(object.Key, root.prefix);

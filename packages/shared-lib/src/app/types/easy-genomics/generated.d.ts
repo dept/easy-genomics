@@ -210,6 +210,10 @@ export interface paths {
     /** Delete Laboratory */
     delete: operations["deleteLaboratory"];
   };
+  "/easy-genomics/laboratory/edit-laboratory-epidemiologist-sharing": {
+    /** Edit Laboratory Epidemiologist Sharing */
+    post: operations["editLaboratoryEpidemiologistSharing"];
+  };
   "/easy-genomics/laboratory/list-laboratories": {
     /** List Laboratories */
     get: operations["listLaboratories"];
@@ -233,6 +237,10 @@ export interface paths {
   "/easy-genomics/laboratory/run/list-laboratory-runs": {
     /** List Laboratory Runs */
     get: operations["listLaboratoryRuns"];
+  };
+  "/easy-genomics/laboratory/run/list-shared-laboratory-runs": {
+    /** List Shared Laboratory Runs */
+    get: operations["listSharedLaboratoryRuns"];
   };
   "/easy-genomics/laboratory/run/read-laboratory-run/{id}": {
     /** Read Laboratory Run */
@@ -265,6 +273,14 @@ export interface paths {
   "/easy-genomics/laboratory/run/request-run-export-preview": {
     /** Request Run Export Preview */
     post: operations["requestRunExportPreview"];
+  };
+  "/easy-genomics/laboratory/run/request-shared-laboratory-run-results": {
+    /** Request Shared Laboratory Run Results */
+    post: operations["requestSharedLaboratoryRunResults"];
+  };
+  "/easy-genomics/laboratory/run/request-shared-laboratory-run": {
+    /** Request Shared Laboratory Run */
+    post: operations["requestSharedLaboratoryRun"];
   };
   "/easy-genomics/laboratory/run/update-laboratory-run/{id}": {
     /** Update Laboratory Run */
@@ -354,6 +370,10 @@ export interface paths {
     /** List Organizations */
     get: operations["listOrganizations"];
   };
+  "/easy-genomics/organization/read-organization-reports/{id}": {
+    /** Read Organization Reports */
+    get: operations["readOrganizationReports"];
+  };
   "/easy-genomics/organization/read-organization/{id}": {
     /** Read Organization */
     get: operations["readOrganization"];
@@ -385,6 +405,10 @@ export interface paths {
   "/easy-genomics/organization/user/add-organization-user": {
     /** Add Organization User */
     post: operations["addOrganizationUser"];
+  };
+  "/easy-genomics/organization/user/edit-organization-epidemiologist": {
+    /** Edit Organization Epidemiologist */
+    post: operations["editOrganizationEpidemiologist"];
   };
   "/easy-genomics/organization/user/edit-organization-user": {
     /** Edit Organization User */
@@ -1215,6 +1239,19 @@ export interface components {
       SamplesWarnAbove?: number;
       SamplesBlockAbove?: number;
     };
+    /**
+     * @description Which completed runs a lab shares with epidemiologists in its organization.
+     * A run is shared when any one grant covers it. Stored on the laboratory.
+     * Absent means nothing is shared.
+     */
+    EpidemiologistSharing: {
+      /** @description Every completed run in the lab, including runs that finish later. */
+      ShareCompletedRuns: boolean;
+      /** @description Every completed run of these workflows, including runs that finish later. */
+      WorkflowIds: string[];
+      /** @description These runs only. */
+      RunIds: string[];
+    };
     Laboratory: {
       OrganizationId: string;
       LaboratoryId: string;
@@ -1331,10 +1368,21 @@ export interface components {
        * Keyed `${Platform}#${WorkflowId}`. Missing or empty means no workflow has its own limits.
        */
       WorkflowRunLimits?: Record<string, never>;
+      /** @description Which completed runs epidemiologists can see. Missing means nothing is shared. */
+      EpidemiologistSharing?: components["schemas"]["EpidemiologistSharing"];
       CreatedAt?: string;
       CreatedBy?: string;
       ModifiedAt?: string;
       ModifiedBy?: string;
+    };
+    EditLaboratoryEpidemiologistSharingRequest: {
+      /** Format: uuid */
+      OrganizationId: string;
+      /** Format: uuid */
+      LaboratoryId: string;
+      ShareCompletedRuns: boolean;
+      WorkflowIds: string[];
+      RunIds: string[];
     };
     ReadLaboratory: {
       LaboratoryId: string;
@@ -1390,6 +1438,12 @@ export interface components {
       };
       /** @description Saved only through update-laboratory-workflow-run-limits, never through Create / Update. */
       WorkflowRunLimits?: Record<string, never>;
+      /** @description Saved only through edit-laboratory-epidemiologist-sharing. Absent means nothing is shared. */
+      EpidemiologistSharing?: {
+        RunIds: string[];
+        ShareCompletedRuns: boolean;
+        WorkflowIds: string[];
+      };
       CreatedAt?: string;
       CreatedBy?: string;
       ModifiedAt?: string;
@@ -1800,6 +1854,38 @@ export interface components {
       MicroreactErrorMessage?: string;
       MicroreactRequestedAt?: string;
     };
+    /**
+     * @description What an epidemiologist receives for one shared run.
+     * Trees are Newick key outputs. Distance matrices are key outputs the lab marked.
+     */
+    SharedLaboratoryRun: {
+      OrganizationId: string;
+      LaboratoryId: string;
+      LaboratoryName: string;
+      RunId: string;
+      RunName: string;
+      WorkflowName?: string;
+      WorkflowId?: string;
+      CompletedAt?: string;
+      SharedThrough: components["schemas"]["EpidemiologistShareThrough"];
+      Trees: components["schemas"]["SharedLaboratoryRunFile"][];
+      DistanceMatrices: components["schemas"]["SharedLaboratoryRunFile"][];
+      TreeMissing: boolean;
+      DistanceMatrixMissing: boolean;
+    };
+    /** @enum {string} */
+    EpidemiologistShareThrough: "everything" | "run" | "workflow";
+    /** @description A tree or distance-matrix key output an epidemiologist is allowed to see. */
+    SharedLaboratoryRunFile: {
+      KeyOutputId: string;
+      Label: string;
+      /** @description Example path or pattern. This is not a live listing of the run folder. */
+      RelativePath: string;
+    };
+    /** @description Shared runs an epidemiologist can start a report from. Read only. */
+    ListSharedLaboratoryRunsResponse: {
+      Runs: components["schemas"]["SharedLaboratoryRun"][];
+    };
     RequestEstimateRunCostRequest: {
       /** @enum {string} */
       platform: "AWS HealthOmics" | "Seqera Cloud";
@@ -1870,6 +1956,42 @@ export interface components {
     RequestRunExportPreviewRequest: {
       LaboratoryId: string;
       RunIds: string[];
+    };
+    RequestSharedLaboratoryRunResultsRequest: {
+      /** Format: uuid */
+      OrganizationId: string;
+      /** Format: uuid */
+      LaboratoryId: string;
+      /** Format: uuid */
+      RunId: string;
+    };
+    /** @description That file's text, loaded into the report. */
+    SharedLaboratoryRunResultFile: {
+      Contents: string;
+      KeyOutputId: string;
+      Label: string;
+      RelativePath: string;
+    };
+    /**
+     * @description One run's own tree and distance matrix. A missing result stays on the run.
+     * Ticket 9 reloads this from the stored run id.
+     */
+    SharedLaboratoryRunResults: {
+      OrganizationId: string;
+      LaboratoryId: string;
+      RunId: string;
+      Trees: components["schemas"]["SharedLaboratoryRunResultFile"][];
+      DistanceMatrices: components["schemas"]["SharedLaboratoryRunResultFile"][];
+      TreeMissing: boolean;
+      DistanceMatrixMissing: boolean;
+    };
+    RequestSharedLaboratoryRunRequest: {
+      /** Format: uuid */
+      OrganizationId: string;
+      /** Format: uuid */
+      LaboratoryId: string;
+      /** Format: uuid */
+      RunId: string;
     };
     UpdateLaboratoryRunRequest: {
       Status: string;
@@ -2039,6 +2161,7 @@ export interface components {
       NextFlowTowerEnabled?: boolean;
       NextFlowTowerApiBaseUrl?: string;
       EmailBrandingLogoUrl?: unknown;
+      ReportsEnabled?: boolean;
     };
     Organization: {
       OrganizationId: string;
@@ -2049,12 +2172,20 @@ export interface components {
       NextFlowTowerEnabled?: boolean;
       NextFlowTowerApiBaseUrl?: string;
       EmailBrandingLogoUrl?: string;
+      /** @description Absent means Reports is off for this organization. */
+      ReportsEnabled?: boolean;
       BillingContact?: string;
       BillingMethod?: string;
       CreatedAt?: string;
       CreatedBy?: string;
       ModifiedAt?: string;
       ModifiedBy?: string;
+    };
+    /** @description Returned when an active epidemiologist opens Reports for an organization that has it switched on. */
+    OrganizationReportsAccess: {
+      OrganizationId: string;
+      /** @constant */
+      ReportsEnabled: true;
     };
     RequestOrganizationBrandingTestEmailRequest: {
       OrganizationId: string;
@@ -2110,6 +2241,7 @@ export interface components {
       NextFlowTowerEnabled?: boolean;
       NextFlowTowerApiBaseUrl?: string;
       EmailBrandingLogoUrl?: unknown;
+      ReportsEnabled?: boolean;
     };
     AddOrganizationUserRequest: {
       /** Format: uuid */
@@ -2127,10 +2259,25 @@ export interface components {
       UserId: string;
       Status: components["schemas"]["OrgUserStatus"];
       OrganizationAdmin: boolean;
+      /** @description Reports access for this organization. Independent of OrganizationAdmin. */
+      Epidemiologist?: boolean;
+      /** @description Labs whose shared runs this epidemiologist can see. Absent means every lab in the organization. */
+      EpidemiologistLaboratoryIds?: string[];
       CreatedAt?: string;
       CreatedBy?: string;
       ModifiedAt?: string;
       ModifiedBy?: string;
+    };
+    EditOrganizationEpidemiologistRequest: {
+      /** Format: uuid */
+      OrganizationId: string;
+      /** Format: uuid */
+      UserId?: string;
+      /** Format: email */
+      Email?: string;
+      Epidemiologist: boolean;
+      /** Format: uuid */
+      LaboratoryId?: string;
     };
     EditOrganizationUserRequest: {
       /** Format: uuid */
@@ -2149,6 +2296,8 @@ export interface components {
       UserStatus: "Active" | "Inactive" | "Invited";
       /** @enum {string} */
       OrganizationUserStatus: "Active" | "Inactive" | "Invited";
+      Epidemiologist?: boolean;
+      EpidemiologistLaboratoryIds?: string[];
       UserEmail?: string;
       PreferredName?: string;
       FirstName?: string;
@@ -2390,6 +2539,7 @@ export interface components {
       /** Format: uuid */
       OrganizationId: string;
       Email: string;
+      Epidemiologist?: boolean;
     };
     /** @enum {string} */
     UserStatus: "Active" | "Inactive" | "Invited";
@@ -2467,6 +2617,7 @@ export interface components {
           Description?: string;
           Pattern: string;
           ExamplePath?: string;
+          DistanceMatrix?: boolean;
         }[];
     };
     /**
@@ -2481,6 +2632,8 @@ export interface components {
       Pattern: string;
       /** @description Relative path of the file the user ticked when this role was inferred. */
       ExamplePath?: string;
+      /** @description Distance matrix shared with epidemiologists. Trees are recognized by Newick extension. */
+      DistanceMatrix?: boolean;
     };
     WorkflowKeyOutputs: {
       LaboratoryId: string;
@@ -2517,6 +2670,7 @@ export interface components {
           Description?: string;
           Pattern: string;
           ExamplePath?: string;
+          DistanceMatrix?: boolean;
         }[];
     };
     /** @description A role returned by preview, including how many files on this run match. */
@@ -2529,6 +2683,8 @@ export interface components {
       Pattern: string;
       /** @description Relative path of the file the user ticked when this role was inferred. */
       ExamplePath?: string;
+      /** @description Distance matrix shared with epidemiologists. Trees are recognized by Newick extension. */
+      DistanceMatrix?: boolean;
     };
     PreviewWorkflowKeyOutputsResponse: {
       KeyOutputs: components["schemas"]["PreviewWorkflowKeyOutput"][];
@@ -2573,6 +2729,8 @@ export interface components {
       Pattern: string;
       /** @description Relative path of the file the user ticked when this role was inferred. */
       ExamplePath?: string;
+      /** @description Distance matrix shared with epidemiologists. Trees are recognized by Newick extension. */
+      DistanceMatrix?: boolean;
     };
     /** @description One file on a run that matches a declared key-output pattern. */
     RunWorkflowKeyOutputMatch: {
@@ -5537,6 +5695,27 @@ export interface operations {
       500: components["responses"]["InternalError"];
     };
   };
+  /** Edit Laboratory Epidemiologist Sharing */
+  editLaboratoryEpidemiologistSharing: {
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["EditLaboratoryEpidemiologistSharingRequest"];
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        content: {
+          "application/json": components["schemas"]["EpidemiologistSharing"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      500: components["responses"]["InternalError"];
+    };
+  };
   /** List Laboratories */
   listLaboratories: {
     responses: {
@@ -5650,6 +5829,28 @@ export interface operations {
       200: {
         content: {
           "application/json": components["schemas"]["ReadLaboratoryRun"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      500: components["responses"]["InternalError"];
+    };
+  };
+  /** List Shared Laboratory Runs */
+  listSharedLaboratoryRuns: {
+    parameters: {
+      query: {
+        /** @description Organization UUID */
+        organizationId: string;
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        content: {
+          "application/json": components["schemas"]["ListSharedLaboratoryRunsResponse"];
         };
       };
       400: components["responses"]["BadRequest"];
@@ -5809,6 +6010,48 @@ export interface operations {
       200: {
         content: {
           "application/json": unknown;
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      500: components["responses"]["InternalError"];
+    };
+  };
+  /** Request Shared Laboratory Run Results */
+  requestSharedLaboratoryRunResults: {
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["RequestSharedLaboratoryRunResultsRequest"];
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        content: {
+          "application/json": components["schemas"]["SharedLaboratoryRunResults"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      500: components["responses"]["InternalError"];
+    };
+  };
+  /** Request Shared Laboratory Run */
+  requestSharedLaboratoryRun: {
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["RequestSharedLaboratoryRunRequest"];
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        content: {
+          "application/json": components["schemas"]["SharedLaboratoryRun"];
         };
       };
       400: components["responses"]["BadRequest"];
@@ -6295,6 +6538,27 @@ export interface operations {
       500: components["responses"]["InternalError"];
     };
   };
+  /** Read Organization Reports */
+  readOrganizationReports: {
+    parameters: {
+      path: {
+        id: string;
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        content: {
+          "application/json": components["schemas"]["OrganizationReportsAccess"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      500: components["responses"]["InternalError"];
+    };
+  };
   /** Read Organization */
   readOrganization: {
     parameters: {
@@ -6462,6 +6726,27 @@ export interface operations {
       200: {
         content: {
           "application/json": components["schemas"]["OrganizationUser"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      500: components["responses"]["InternalError"];
+    };
+  };
+  /** Edit Organization Epidemiologist */
+  editOrganizationEpidemiologist: {
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["EditOrganizationEpidemiologistRequest"];
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        content: {
+          "application/json": unknown;
         };
       };
       400: components["responses"]["BadRequest"];

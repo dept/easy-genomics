@@ -1151,5 +1151,113 @@ describe('EasyGenomicsNestedStack environment wiring', () => {
         ]),
       );
     });
+
+    it('grants Reports access reads and epidemiologist edits on the membership tables', () => {
+      const app = new App();
+      const parentStack = new Stack(app, 'parent-stack');
+      const nestedStack = new EasyGenomicsNestedStack(parentStack, 'easy-genomics-test-stack', createProps());
+
+      expect(statementsFor(nestedStack, '/easy-genomics/organization/read-organization-reports')).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            Action: 'dynamodb:GetItem',
+            Resource: expect.stringContaining('organization-table'),
+          }),
+          expect.objectContaining({
+            Action: 'dynamodb:GetItem',
+            Resource: expect.stringContaining('organization-user-table'),
+          }),
+        ]),
+      );
+
+      expect(statementsFor(nestedStack, '/easy-genomics/laboratory/edit-laboratory-epidemiologist-sharing')).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            Action: 'dynamodb:GetItem',
+            Resource: expect.stringContaining('organization-table'),
+          }),
+          expect.objectContaining({
+            Action: expect.arrayContaining(['dynamodb:GetItem', 'dynamodb:UpdateItem']),
+            Resource: expect.stringContaining('laboratory-table'),
+          }),
+        ]),
+      );
+      expect(statementsFor(nestedStack, '/easy-genomics/laboratory/run/list-shared-laboratory-runs')).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            Action: 'dynamodb:GetItem',
+            Resource: expect.stringContaining('organization-user-table'),
+          }),
+          expect.objectContaining({
+            Action: 'dynamodb:Query',
+            Resource: expect.stringMatching(/laboratory-table$/),
+          }),
+          expect.objectContaining({
+            Action: 'dynamodb:Query',
+            Resource: expect.stringMatching(/laboratory-run-table$/),
+          }),
+          expect.objectContaining({
+            Action: 'dynamodb:GetItem',
+            Resource: expect.stringContaining('workflow-key-outputs-table'),
+          }),
+        ]),
+      );
+      expect(statementsFor(nestedStack, '/easy-genomics/laboratory/run/request-shared-laboratory-run-results')).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            Action: 'dynamodb:GetItem',
+            Resource: expect.stringContaining('laboratory-run-table'),
+          }),
+          expect.objectContaining({
+            Action: 'dynamodb:GetItem',
+            Resource: expect.stringContaining('workflow-key-outputs-table'),
+          }),
+          expect.objectContaining({
+            Action: 's3:ListBucket',
+            Resource: 'arn:aws:s3:::*',
+          }),
+          expect.objectContaining({
+            Action: 's3:GetObject',
+            Resource: 'arn:aws:s3:::*/*',
+          }),
+          expect.objectContaining({
+            Action: 'dynamodb:Query',
+            Resource: expect.arrayContaining([expect.stringMatching(/laboratory-s3-access-table$/)]),
+          }),
+          expect.objectContaining({
+            Action: 's3:GetBucketTagging',
+          }),
+        ]),
+      );
+      expect(statementsFor(nestedStack, '/easy-genomics/laboratory/run/request-shared-laboratory-run')).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            Action: 'dynamodb:GetItem',
+            Resource: expect.stringContaining('laboratory-run-table'),
+          }),
+          expect.objectContaining({
+            Action: 'dynamodb:GetItem',
+            Resource: expect.stringContaining('workflow-key-outputs-table'),
+          }),
+        ]),
+      );
+
+      expect(statementsFor(nestedStack, '/easy-genomics/organization/user/edit-organization-epidemiologist')).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            Action: 'dynamodb:Query',
+            Resource: expect.stringContaining('user-table/index/'),
+          }),
+          expect.objectContaining({
+            Action: expect.arrayContaining(['dynamodb:GetItem', 'dynamodb:PutItem', 'dynamodb:DeleteItem']),
+            Resource: expect.stringContaining('organization-user-table'),
+          }),
+          expect.objectContaining({
+            Action: expect.arrayContaining(['dynamodb:GetItem', 'dynamodb:Query']),
+            Resource: expect.stringMatching(/laboratory-table$/),
+          }),
+        ]),
+      );
+    });
   });
 });

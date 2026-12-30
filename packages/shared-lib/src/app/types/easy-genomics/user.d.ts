@@ -57,6 +57,7 @@ export type OrganizationAccess = Record<string, OrganizationAccessDetails>;
 export type OrganizationAccessDetails = {
   Status: OrgUserStatus,
   OrganizationAdmin?: boolean,
+  Epidemiologist?: boolean,
   LaboratoryAccess?: LaboratoryAccess,
 };
 

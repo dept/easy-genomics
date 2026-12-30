@@ -1,6 +1,11 @@
 import { OrganizationAccess } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/user';
 
-export type CurrentOrgRole = 'System admin' | 'Organization admin' | 'Lab manager' | 'Lab technician';
+export type CurrentOrgRole =
+  | 'System admin'
+  | 'Organization admin'
+  | 'Lab manager'
+  | 'Lab technician'
+  | 'Epidemiologist';
 
 export function currentOrgRole(
   isSuperuser: boolean,
@@ -17,5 +22,6 @@ export function currentOrgRole(
   const activeLabs = Object.values(orgAccess.LaboratoryAccess ?? {}).filter((lab) => lab.Status === 'Active');
   if (activeLabs.some((lab) => lab.LabManager)) return 'Lab manager';
   if (activeLabs.some((lab) => lab.LabTechnician)) return 'Lab technician';
+  if (orgAccess.Epidemiologist) return 'Epidemiologist';
   return null;
 }

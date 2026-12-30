@@ -1,3 +1,7 @@
+import {
+  EditLaboratoryEpidemiologistSharingSchema,
+  RequestSharedLaboratoryRunResultsSchema,
+} from '@easy-genomics/shared-lib/src/app/schema/easy-genomics/epidemiologist-sharing';
 import { CreateLaboratory, UpdateLaboratory } from '@easy-genomics/shared-lib/src/app/schema/easy-genomics/laboratory';
 import { LaboratoryRunSchema } from '@easy-genomics/shared-lib/src/app/schema/easy-genomics/laboratory-run';
 import {
@@ -18,6 +22,12 @@ import type {
   UpdateLaboratoryRunLimits,
   UpdateLaboratoryWorkflowRunLimits,
 } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/easy-genomics-api';
+import {
+  EpidemiologistSharing,
+  ListSharedLaboratoryRunsResponse,
+  SharedLaboratoryRun,
+  SharedLaboratoryRunResults,
+} from '@easy-genomics/shared-lib/src/app/types/easy-genomics/epidemiologist-sharing';
 import {
   Laboratory,
   LaboratoryWorkflowCostRow,
@@ -81,6 +91,59 @@ class LabsModule extends HttpFactory {
       throw new Error('Failed to update Laboratory');
     }
 
+    return res;
+  }
+
+  async editEpidemiologistSharing(
+    orgId: string,
+    labId: string,
+    sharing: EpidemiologistSharing,
+  ): Promise<EpidemiologistSharing> {
+    const input = {
+      OrganizationId: orgId,
+      LaboratoryId: labId,
+      ShareCompletedRuns: sharing.ShareCompletedRuns,
+      WorkflowIds: sharing.WorkflowIds,
+      RunIds: sharing.RunIds,
+    };
+    EditLaboratoryEpidemiologistSharingSchema.parse(input);
+    const res = await this.call<EpidemiologistSharing>(
+      'POST',
+      '/laboratory/edit-laboratory-epidemiologist-sharing',
+      input,
+    );
+    if (!res) {
+      throw new Error('Failed to update sharing with epidemiologists');
+    }
+    return res;
+  }
+
+  async listSharedLaboratoryRuns(orgId: string): Promise<SharedLaboratoryRun[]> {
+    const res = await this.call<ListSharedLaboratoryRunsResponse>(
+      'GET',
+      `/laboratory/run/list-shared-laboratory-runs?organizationId=${orgId}`,
+    );
+    if (!res) {
+      throw new Error('Failed to load shared runs');
+    }
+    return res.Runs;
+  }
+
+  async requestSharedLaboratoryRunResults(
+    orgId: string,
+    labId: string,
+    runId: string,
+  ): Promise<SharedLaboratoryRunResults> {
+    const input = { OrganizationId: orgId, LaboratoryId: labId, RunId: runId };
+    RequestSharedLaboratoryRunResultsSchema.parse(input);
+    const res = await this.call<SharedLaboratoryRunResults>(
+      'POST',
+      '/laboratory/run/request-shared-laboratory-run-results',
+      input,
+    );
+    if (!res) {
+      throw new Error('Failed to load shared run results');
+    }
     return res;
   }
 
