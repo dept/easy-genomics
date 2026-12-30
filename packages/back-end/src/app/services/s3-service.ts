@@ -182,19 +182,21 @@ export class S3Service {
   public listAllObjectsUnderPrefix = async (
     bucket: string,
     prefix: string,
+    limit?: number,
   ): Promise<Array<{ Key: string; LastModified?: Date; Size?: number }>> => {
     const out: Array<{ Key: string; LastModified?: Date; Size?: number }> = [];
     let continuationToken: string | undefined;
     let isTruncated = true;
 
-    while (isTruncated) {
+    while (isTruncated && (limit === undefined || out.length < limit)) {
       const response = await this.listBucketObjectsV2({
         Bucket: bucket,
         Prefix: prefix,
-        MaxKeys: 1000,
+        MaxKeys: limit === undefined ? 1000 : Math.min(1000, limit - out.length),
         ContinuationToken: continuationToken,
       });
       for (const object of response.Contents || []) {
+        if (limit !== undefined && out.length >= limit) break;
         if (object.Key) out.push({ Key: object.Key, LastModified: object.LastModified, Size: object.Size });
       }
       isTruncated = !!response.IsTruncated;
@@ -204,8 +206,8 @@ export class S3Service {
     return out;
   };
 
-  public listAllObjectKeysUnderPrefix = async (bucket: string, prefix: string): Promise<string[]> => {
-    return (await this.listAllObjectsUnderPrefix(bucket, prefix)).map((object) => object.Key);
+  public listAllObjectKeysUnderPrefix = async (bucket: string, prefix: string, limit?: number): Promise<string[]> => {
+    return (await this.listAllObjectsUnderPrefix(bucket, prefix, limit)).map((object) => object.Key);
   };
 
   /** Lists the immediate "directories" under a prefix (S3 common prefixes), following pagination. */

@@ -22,13 +22,19 @@
       await router.push('/');
     }
   });
+
+  function backToSharedRuns() {
+    void router.push(`/orgs/${orgId.value}/reports`);
+  }
 </script>
 
 <template>
   <EGPageHeader
-    title="Shared by labs"
-    description="Only trees and distance matrices come across. Raw reads, logs, and workflow settings stay in the lab."
-    :show-back="false"
+    title="New report"
+    description="Choose the shared runs to include. Only their trees and distance matrices are loaded."
+    :show-back="true"
+    back-button-label="Reports"
+    :back-action="backToSharedRuns"
   />
-  <EGSharedLaboratoryRuns v-if="allowed" class="mt-6" :org-id="orgId" />
+  <EGReportRunPicker v-if="allowed" class="mt-6" :org-id="orgId" />
 </template>

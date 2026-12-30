@@ -27,6 +27,7 @@ import { RequestUnlinkedBucketObjectsSchema } from '../schema/easy-genomics/data
 import { UpdateLaboratoryDataTagSchema } from '../schema/easy-genomics/data-collections/update-tag';
 import {
   EditLaboratoryEpidemiologistSharingSchema,
+  RequestSharedLaboratoryRunResultsSchema,
   RequestSharedLaboratoryRunSchema,
 } from '../schema/easy-genomics/epidemiologist-sharing';
 import { RequestFileDownloadUrlSchema } from '../schema/easy-genomics/file/request-file-download-url';
@@ -291,6 +292,10 @@ export const ROUTE_SCHEMAS: Record<string, RouteSchema> = {
   'POST /easy-genomics/laboratory/run/request-shared-laboratory-run': {
     request: RequestSharedLaboratoryRunSchema,
     response: 'SharedLaboratoryRun',
+  },
+  'POST /easy-genomics/laboratory/run/request-shared-laboratory-run-results': {
+    request: RequestSharedLaboratoryRunResultsSchema,
+    response: 'SharedLaboratoryRunResults',
   },
   'GET /easy-genomics/laboratory/run/list-shared-laboratory-runs': {
     response: 'ListSharedLaboratoryRunsResponse',

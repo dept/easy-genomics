@@ -46,3 +46,29 @@ export interface SharedLaboratoryRun {
 export interface ListSharedLaboratoryRunsResponse {
   Runs: SharedLaboratoryRun[];
 }
+
+/** A tree or distance-matrix file chosen from the run folder. */
+export interface SharedResultFileChoice {
+  KeyOutputId: string;
+  Label: string;
+  RelativePath: string;
+}
+
+/** That file's text, loaded into the report. */
+export interface SharedLaboratoryRunResultFile extends SharedResultFileChoice {
+  Contents: string;
+}
+
+/**
+ * One run's own tree and distance matrix. A missing result stays on the run.
+ * Ticket 9 reloads this from the stored run id.
+ */
+export interface SharedLaboratoryRunResults {
+  OrganizationId: string;
+  LaboratoryId: string;
+  RunId: string;
+  Trees: SharedLaboratoryRunResultFile[];
+  DistanceMatrices: SharedLaboratoryRunResultFile[];
+  TreeMissing: boolean;
+  DistanceMatrixMissing: boolean;
+}

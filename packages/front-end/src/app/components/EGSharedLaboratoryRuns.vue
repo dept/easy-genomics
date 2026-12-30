@@ -91,6 +91,7 @@
     <h2 id="shared-runs-heading" class="sr-only">Shared by labs</h2>
 
     <div class="mb-3 flex flex-wrap items-end gap-3">
+      <UButton class="shrink-0" :to="`/orgs/${orgId}/reports/new`">New report</UButton>
       <div class="w-80 max-w-full">
         <label :for="searchInputId" class="sr-only">Search run name or lab name</label>
         <UInput :id="searchInputId" v-model="search" placeholder="Search run name or lab name" />
