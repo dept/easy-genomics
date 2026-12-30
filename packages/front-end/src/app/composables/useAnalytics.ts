@@ -222,6 +222,11 @@ export default function useAnalytics() {
           // surfaces; keep the same locally-pinned posture as the flags above
           // rather than deferring to PostHog project remote config.
           capture_performance: false,
+          // A project setting must not send clicked text, including a case line list cell.
+          capture_dead_clicks: false,
+          capture_heatmaps: false,
+          capture_exceptions: false,
+          mask_all_text: true,
           disableDeviceModel: true,
           save_campaign_params: false,
           disable_session_recording: true,
