@@ -102,12 +102,14 @@ class OrgsModule extends HttpFactory {
     orgId: string,
     epidemiologist: boolean,
     user: { userId?: string; email?: string },
+    laboratoryId?: string,
   ): Promise<void> {
     const input = {
       OrganizationId: orgId,
       Epidemiologist: epidemiologist,
       ...(user.userId ? { UserId: user.userId } : {}),
       ...(user.email ? { Email: user.email } : {}),
+      ...(laboratoryId ? { LaboratoryId: laboratoryId } : {}),
     };
 
     try {
@@ -128,10 +130,7 @@ class OrgsModule extends HttpFactory {
   }
 
   async readReports(orgId: string): Promise<OrganizationReportsAccess> {
-    const res = await this.call<OrganizationReportsAccess>(
-      'GET',
-      `/organization/read-organization-reports/${orgId}`,
-    );
+    const res = await this.call<OrganizationReportsAccess>('GET', `/organization/read-organization-reports/${orgId}`);
 
     if (!res) {
       throw new Error('Failed to open Reports');

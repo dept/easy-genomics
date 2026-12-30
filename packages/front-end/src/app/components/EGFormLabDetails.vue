@@ -19,7 +19,7 @@
   } from '@FE/types/labs';
   import { AutoCompleteOptionsEnum } from '@FE/types/forms';
   import { DEFAULT_BEDROCK_MODEL_ID, withCustomModelOption } from '@FE/utils/llm-model-options';
-  import { FormError } from '#ui/types';
+  import { FormError, FormErrorEvent } from '#ui/types';
   import { Laboratory } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/laboratory';
   import { ButtonSizeEnum, ButtonVariantEnum } from '@FE/types/buttons';
   import { useLabsStore, useToastStore, useUiStore } from '@FE/stores';
@@ -41,8 +41,13 @@
     DEFAULT_RUN_LIST_STATUS_POLL_INTERVAL_SECONDS,
   } from '@easy-genomics/shared-lib/src/app/utils/laboratory-run-progress-polling';
   import { fetchLabS3BucketOptions } from '@FE/utils/lab-s3-bucket-options';
+  import { labSettingsBucketSaveState } from '@FE/utils/lab-settings-bucket-save-state';
   import { createLabFooterMessage } from '@FE/utils/create-lab-footer';
   import { labSettingsFormValues } from '@FE/utils/lab-settings-form-values';
+  import {
+    buildAiFailureAnalysisBadge,
+    showsAiFailureAnalysisProviderHint,
+  } from '@FE/utils/lab-settings-ai-failure-analysis';
   import {
     networkingMenuOptions,
     networkingMenuText,
@@ -159,16 +164,16 @@
   /** When true, submit sends MicroreactAccessToken: '' so the back-end deletes the SSM parameter. */
   const shouldClearMicroreactAccessToken = ref(false);
 
-  // Accordion open state for Expand all / Collapse all. Defaults match the settings redesign;
-  // Create mode opens Storage so the required S3 bucket isn't hidden behind a collapsed card.
+  // Sections start collapsed. Create mode opens General and Storage so the required lab name and
+  // S3 bucket stay visible.
   const sectionOpen = reactive({
-    general: true,
-    storage: props.formMode === LabDetailsFormModeEnum.enum.Create,
-    connections: true,
-    ai: true,
-    notifications: true,
+    general: isCreateMode.value,
+    storage: isCreateMode.value,
+    connections: false,
+    ai: false,
+    notifications: false,
   });
-  const statusRefreshOpen = ref(true);
+  const statusRefreshOpen = ref(false);
   const hasUnsavedChanges = ref(false);
 
   type ConnectionRow = 's3' | 'microreact';
@@ -178,22 +183,24 @@
   }
   const SENT_ON_REQUEST = 'Sent from run results when someone chooses to';
 
-  function expandAllSections() {
-    sectionOpen.general = true;
-    sectionOpen.storage = true;
-    sectionOpen.connections = true;
-    sectionOpen.ai = true;
-    sectionOpen.notifications = true;
-    statusRefreshOpen.value = true;
-  }
+  // Notifications is hidden while creating a lab, so it does not count toward "all expanded" there.
+  const allSectionsExpanded = computed(
+    () =>
+      sectionOpen.general &&
+      sectionOpen.storage &&
+      sectionOpen.connections &&
+      sectionOpen.ai &&
+      (isCreateMode.value || sectionOpen.notifications),
+  );
 
-  function collapseAllSections() {
-    sectionOpen.general = false;
-    sectionOpen.storage = false;
-    sectionOpen.connections = false;
-    sectionOpen.ai = false;
-    sectionOpen.notifications = false;
-    statusRefreshOpen.value = false;
+  function toggleAllSections() {
+    const shouldExpand = !allSectionsExpanded.value;
+    sectionOpen.general = shouldExpand;
+    sectionOpen.storage = shouldExpand;
+    sectionOpen.connections = shouldExpand;
+    sectionOpen.ai = shouldExpand;
+    sectionOpen.notifications = shouldExpand;
+    statusRefreshOpen.value = shouldExpand;
   }
 
   // BYOK provider dropdown options + per-provider hints/placeholders for the
@@ -231,12 +238,8 @@
   const storageAndRunsSummary = computed(() => {
     return state.value.S3Bucket?.trim() || 'No bucket set';
   });
-  const aiFailureAnalysisBadge = computed(() => {
-    const configured = !!state.value.HealthOmicsLlmProvider || !!state.value.SeqeraLlmProvider;
-    // `!== false` mirrors the back end: an unset field means enabled, no data migration needed.
-    const active = configured && state.value.FailureAnalysisEnabled !== false;
-    return { label: active ? 'On' : 'Off', tone: active ? 'positive' : 'neutral' } as const;
-  });
+  const aiFailureAnalysisBadge = computed(() => buildAiFailureAnalysisBadge(state.value));
+  const showAiFailureAnalysisProviderHint = computed(() => showsAiFailureAnalysisProviderHint(state.value));
   // Notifications badge reflects the current user's personal prefs (this section is per-user).
   const runNotificationsBadge = computed(() => {
     const active = notifyOnOwnRunsEnabled.value || notifyOnLabRunsEnabled.value;
@@ -302,9 +305,16 @@
     return createLabFooterMessage({ hasName, hasBucket, otherErrorCount });
   });
 
-  function onFormValidationError() {
+  function onFormValidationError(event: FormErrorEvent) {
     if (isCreateMode.value) {
       hasTriedToCreate.value = true;
+    }
+    // A collapsed section doesn't render its fields, so its errors would be invisible.
+    for (const error of event.errors) {
+      const section = LAB_DETAILS_FIELD_SECTIONS[error.path];
+      if (section) {
+        sectionOpen[section] = true;
+      }
     }
   }
 
@@ -556,6 +566,25 @@
     ResultsBucketUri: 'Connections – Lab results bucket',
     ResultsDestinations: 'Connections – Other destinations',
   };
+  // Maps each field `validate` can report to the collapsible section that renders it.
+  const LAB_DETAILS_FIELD_SECTIONS: Record<string, keyof typeof sectionOpen> = {
+    Name: 'general',
+    Description: 'general',
+    S3Bucket: 'storage',
+    RunRetentionMonths: 'storage',
+    RunListStatusPollIntervalSeconds: 'storage',
+    RunDetailProgressPollIntervalSeconds: 'storage',
+    NextFlowTowerApiBaseUrl: 'connections',
+    NextFlowTowerWorkspaceId: 'connections',
+    NextFlowTowerAccessToken: 'connections',
+    GitHubAccessToken: 'connections',
+    AwsHealthOmicsVpcConfigurationName: 'connections',
+    ResultsBucketUri: 'connections',
+    HealthOmicsLlmModelId: 'ai',
+    HealthOmicsLlmApiKey: 'ai',
+    SeqeraLlmModelId: 'ai',
+    NotifyOnLabRunsAdditionalEmailsInput: 'notifications',
+  };
 
   /**
    * USelect's "reset to none" option uses `null` as the value, but the backend
@@ -659,26 +688,21 @@
     },
   });
 
-  /**
-   * Submit requires a usable S3 directory for org admins: the bucket must be one the lab is
-   * currently granted access to (present in the loaded list). A previously persisted bucket that
-   * is no longer granted (e.g. access revoked) is not accepted, so the admin must pick a valid one.
-   */
-  const isS3BucketValidForSubmit = computed(() => {
-    if (!useUserStore().isOrgAdmin()) {
-      return true;
-    }
+  const bucketSaveState = computed(() =>
+    labSettingsBucketSaveState({
+      isOrgAdmin: useUserStore().isOrgAdmin(),
+      isLoadingBuckets: isLoadingBuckets.value,
+      selectedBucket: state.value.S3Bucket,
+      grantedBuckets: s3Directories.value,
+    }),
+  );
+  const isS3BucketValidForSubmit = computed(() => bucketSaveState.value === 'ready');
 
-    const bucket = state.value.S3Bucket;
-    if (bucket == null || String(bucket).trim() === '') {
-      return false;
-    }
-    if (isLoadingBuckets.value) {
-      return false;
-    }
-
-    return s3Directories.value.some((dir) => dir === bucket);
-  });
+  async function revealDefaultBucketField(): Promise<void> {
+    sectionOpen.storage = true;
+    await nextTick();
+    document.getElementById('lab-settings-default-s3-bucket')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
 
   /**
    * True when the lab has a persisted default bucket that is no longer in the granted list
@@ -1291,20 +1315,13 @@
       Lab settings
     </EGText>
 
-    <div class="mb-3 flex items-center justify-end gap-3 text-sm">
+    <div class="mb-3 flex items-center justify-end text-sm">
       <button
         type="button"
         class="text-primary hover:text-primary-dark appearance-none border-0 bg-transparent p-0 font-medium"
-        @click="expandAllSections"
+        @click="toggleAllSections"
       >
-        Expand all
-      </button>
-      <button
-        type="button"
-        class="text-primary hover:text-primary-dark appearance-none border-0 bg-transparent p-0 font-medium"
-        @click="collapseAllSections"
-      >
-        Collapse all
+        {{ allSectionsExpanded ? 'Collapse all' : 'Expand all' }}
       </button>
     </div>
 
@@ -1372,6 +1389,7 @@
         </div>
         <template v-else>
           <EGFormGroup
+            id="lab-settings-default-s3-bucket"
             v-if="useUserStore().isOrgAdmin()"
             label="Default S3 bucket"
             name="S3Bucket"
@@ -2069,6 +2087,9 @@
                     />
                   </UTooltip>
                 </div>
+                <p v-if="showAiFailureAnalysisProviderHint" class="text-alert-caution-text mt-1 text-xs">
+                  Choose an LLM provider below to analyse failed runs.
+                </p>
               </div>
               <UToggle
                 class="mt-0.5 shrink-0"
@@ -2397,7 +2418,11 @@
       v-if="formMode === LabDetailsFormModeEnum.enum.Edit"
       class="border-stroke-light sticky bottom-0 z-10 mt-6 flex items-center justify-between gap-4 rounded-2xl border bg-white px-6 py-4"
     >
-      <p v-if="hasUnsavedChanges" class="text-muted text-sm">You have unsaved changes</p>
+      <p v-if="hasUnsavedChanges && bucketSaveState === 'blocked'" class="text-alert-caution-text text-sm">
+        Save needs a default S3 bucket this lab can access.
+        <button type="button" class="font-medium underline" @click="revealDefaultBucketField">Review Storage</button>
+      </p>
+      <p v-else-if="hasUnsavedChanges" class="text-muted text-sm">You have unsaved changes</p>
       <span v-else />
       <div class="flex shrink-0 gap-2">
         <EGButton

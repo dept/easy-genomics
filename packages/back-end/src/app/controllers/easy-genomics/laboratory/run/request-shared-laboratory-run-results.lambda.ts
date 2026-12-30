@@ -3,6 +3,7 @@ import HttpError, {
   InvalidRequestError,
   NotFoundError,
   S3BucketAccessDeniedError,
+  SharedResultReadError,
   UnauthorizedAccessError,
 } from '@easy-genomics/shared-lib/lib/app/utils/HttpError';
 import { RequestSharedLaboratoryRunResultsSchema } from '@easy-genomics/shared-lib/src/app/schema/easy-genomics/epidemiologist-sharing';
@@ -17,7 +18,7 @@ import { WorkflowKeyOutput } from '@easy-genomics/shared-lib/src/app/types/easy-
 import {
   chooseSharedResultFiles,
   epidemiologistShareThrough,
-  isDistanceMatrixKeyOutput,
+  isServableDistanceMatrixKeyOutput,
   isTreeKeyOutput,
   SHARED_RESULT_RESPONSE_BYTE_LIMIT,
 } from '@easy-genomics/shared-lib/src/app/utils/epidemiologist-sharing';
@@ -29,7 +30,7 @@ import { OrganizationService } from '@BE/services/easy-genomics/organization-ser
 import { OrganizationUserService } from '@BE/services/easy-genomics/organization-user-service';
 import { WorkflowKeyOutputsService } from '@BE/services/easy-genomics/workflow-key-outputs-service';
 import { S3Service } from '@BE/services/s3-service';
-import { assertActiveEpidemiologist } from '@BE/utils/epidemiologist-access';
+import { assertActiveEpidemiologist, epidemiologistCanSeeLaboratory } from '@BE/utils/epidemiologist-access';
 import { assertLaboratoryHasS3BucketAccess } from '@BE/utils/laboratory-s3-access-utils';
 import { s3BodyToString } from '@BE/utils/s3-object-body';
 import { MAX_LISTED_RUN_FILES, sharedRunOutputRoot, toRunRelativePath } from '@BE/utils/workflow-key-output-utils';
@@ -52,7 +53,15 @@ export const handler: Handler = async (
     if (!parsed.success) throw new InvalidRequestError();
     const request = parsed.data;
 
-    await assertActiveEpidemiologist(event, request.OrganizationId, organizationService, organizationUserService);
+    const membership = await assertActiveEpidemiologist(
+      event,
+      request.OrganizationId,
+      organizationService,
+      organizationUserService,
+    );
+    if (!epidemiologistCanSeeLaboratory(membership, request.LaboratoryId)) {
+      throw new UnauthorizedAccessError();
+    }
 
     const run = await laboratoryRunService.get(request.LaboratoryId, request.RunId);
     if (run.OrganizationId !== request.OrganizationId) {
@@ -87,7 +96,7 @@ async function readSharedFiles(
   run: LaboratoryRun,
   outputs: WorkflowKeyOutput[],
 ): Promise<Pick<SharedLaboratoryRunResults, 'Trees' | 'DistanceMatrices' | 'TreeMissing' | 'DistanceMatrixMissing'>> {
-  const wantsFile = outputs.some((output) => isTreeKeyOutput(output) || isDistanceMatrixKeyOutput(output));
+  const wantsFile = outputs.some((output) => isTreeKeyOutput(output) || isServableDistanceMatrixKeyOutput(output));
   const root = wantsFile ? sharedRunOutputRoot(run) : null;
   const listed = root ? await listRunFiles(laboratory, root.bucket, root.prefix) : [];
   const chosen = chooseSharedResultFiles(outputs, listed);
@@ -132,7 +141,7 @@ async function readChoices(
     try {
       const object = await s3Service.getObject({ Bucket: root.bucket, Key: key });
       const contents = await s3BodyToString(object.Body);
-      const encodedBytes = Buffer.byteLength(JSON.stringify(contents), 'utf8');
+      const encodedBytes = Buffer.byteLength(JSON.stringify(JSON.stringify(contents)), 'utf8');
       if (encoded.used + encodedBytes > SHARED_RESULT_RESPONSE_BYTE_LIMIT) continue;
       encoded.used += encodedBytes;
       files.push({ ...choice, Contents: contents });
@@ -143,11 +152,12 @@ async function readChoices(
   return files;
 }
 
-function classifyResultReadError(err: unknown): Error {
+function classifyResultReadError(err: unknown): HttpError {
   if (err instanceof HttpError) return err;
   const name = err instanceof Error ? err.name : '';
   if (name === 'AccessDenied') return new S3BucketAccessDeniedError();
   if (name === 'NoSuchKey') return new NotFoundError('Result file not found');
-  if (err instanceof Error) return err;
-  return new InvalidRequestError('Result file could not be read.');
+  // The handler only logs the classified error, so keep the storage error's own detail here.
+  console.error('Shared run result read failed:', err);
+  return new SharedResultReadError();
 }

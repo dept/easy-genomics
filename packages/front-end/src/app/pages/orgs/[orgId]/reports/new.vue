@@ -185,7 +185,7 @@
     :title="pageTitle"
     description="Choose the shared runs and a case line list. The line list stays in this browser."
     :show-back="true"
-    back-button-label="Shared by labs"
+    back-button-label="Reports"
     :back-action="backToSharedRuns"
   />
   <template v-if="allowed">

@@ -14,6 +14,7 @@ export const OrganizationUserDetailsSchema = z
     OrganizationUserStatus: z.enum(['Active', 'Inactive', 'Invited']),
     OrganizationAdmin: z.boolean(),
     Epidemiologist: z.boolean().optional(),
+    EpidemiologistLaboratoryIds: z.array(z.string()).optional(),
     OrganizationAccess: OrganizationAccessSchema.optional(),
   })
   .strict();

@@ -25,7 +25,8 @@ export function useLabSectionNav(labId: MaybeRefOrGetter<string>) {
       showSharing:
         !!current?.OrganizationId &&
         orgsStore.orgs[current.OrganizationId]?.ReportsEnabled === true &&
-        userStore.isLabManagerForOrg(current.OrganizationId, toValue(labId)),
+        (userStore.isOrgAdminForOrg(current.OrganizationId) ||
+          userStore.isLabManagerForOrg(current.OrganizationId, toValue(labId))),
     });
   });
 

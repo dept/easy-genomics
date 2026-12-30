@@ -25,7 +25,12 @@ export class UserInviteService {
    * @param email
    * @param createdBy
    */
-  async inviteNewUserToOrganization(organization: Organization, email: string, createdBy: string) {
+  async inviteNewUserToOrganization(
+    organization: Organization,
+    email: string,
+    createdBy: string,
+    epidemiologist = false,
+  ) {
     // Attempt to create new Cognito User account - will trigger Cognito process-custom-email-sender to send SES email template
     const userId: string = await cognitoIdpService.adminCreateUser(
       email.toLowerCase(),
@@ -49,6 +54,7 @@ export class UserInviteService {
         UserId: userId,
         Status: 'Invited',
         OrganizationAdmin: false,
+        ...(epidemiologist ? { Epidemiologist: true } : {}),
         CreatedAt: new Date().toISOString(),
         CreatedBy: createdBy,
       },
@@ -62,7 +68,12 @@ export class UserInviteService {
    * @param user
    * @param modifiedBy
    */
-  async reinviteExistingUserToOrganization(organization: Organization, user: User, modifiedBy: string) {
+  async reinviteExistingUserToOrganization(
+    organization: Organization,
+    user: User,
+    modifiedBy: string,
+    epidemiologist = false,
+  ) {
     // Try to find existing OrganizationUser record
     const existingOrganizationUser: OrganizationUser | void = await organizationUserService
       .get(organization.OrganizationId, user.UserId)
@@ -86,6 +97,7 @@ export class UserInviteService {
           UserId: user.UserId,
           Status: 'Invited',
           OrganizationAdmin: false,
+          ...(epidemiologist ? { Epidemiologist: true } : {}),
           CreatedAt: new Date().toISOString(),
           CreatedBy: modifiedBy,
         },
@@ -101,7 +113,12 @@ export class UserInviteService {
    * @param user
    * @param modifiedBy
    */
-  async addExistingUserToOrganization(organization: Organization, user: User, modifiedBy: string) {
+  async addExistingUserToOrganization(
+    organization: Organization,
+    user: User,
+    modifiedBy: string,
+    epidemiologist = false,
+  ) {
     // Try to find existing OrganizationUser record
     const existingOrganizationUser: OrganizationUser | void = await organizationUserService
       .get(organization.OrganizationId, user.UserId)
@@ -115,6 +132,7 @@ export class UserInviteService {
       ? {
           ...existingOrganizationUser,
           Status: 'Active',
+          ...(epidemiologist ? { Epidemiologist: true } : {}),
           ModifiedAt: new Date().toISOString(),
           ModifiedBy: modifiedBy,
         }
@@ -123,6 +141,7 @@ export class UserInviteService {
           UserId: user.UserId,
           Status: 'Active',
           OrganizationAdmin: false,
+          ...(epidemiologist ? { Epidemiologist: true } : {}),
           CreatedAt: new Date().toISOString(),
           CreatedBy: modifiedBy,
         };

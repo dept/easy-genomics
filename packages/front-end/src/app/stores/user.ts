@@ -98,6 +98,15 @@ const useUserStore = defineStore('userStore', {
         return access?.Status === 'Active' && access.Epidemiologist === true;
       },
 
+    /** Epidemiologist with no admin or lab role in the org: sees Reports only. */
+    isEpidemiologistOnlyForOrg:
+      (state: UserStoreState) =>
+      (orgId: string): boolean => {
+        const access = state.currentUserPermissions.orgPermissions?.[orgId];
+        if (access?.Status !== 'Active' || access.Epidemiologist !== true || access.OrganizationAdmin) return false;
+        return !Object.values(access.LaboratoryAccess ?? {}).some((lab) => lab.Status === 'Active');
+      },
+
     canManageEpidemiologists:
       (_state: UserStoreState) =>
       (orgId: string): boolean =>

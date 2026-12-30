@@ -19,7 +19,7 @@ import { LaboratoryService } from '@BE/services/easy-genomics/laboratory-service
 import { OrganizationService } from '@BE/services/easy-genomics/organization-service';
 import { OrganizationUserService } from '@BE/services/easy-genomics/organization-user-service';
 import { WorkflowKeyOutputsService } from '@BE/services/easy-genomics/workflow-key-outputs-service';
-import { assertActiveEpidemiologist } from '@BE/utils/epidemiologist-access';
+import { assertActiveEpidemiologist, epidemiologistCanSeeLaboratory } from '@BE/utils/epidemiologist-access';
 
 const laboratoryService = new LaboratoryService();
 const laboratoryRunService = new LaboratoryRunService();
@@ -45,10 +45,16 @@ export const handler: Handler = async (
     if (!parsed.success) throw new InvalidRequestError();
     const organizationId = parsed.data.organizationId;
 
-    await assertActiveEpidemiologist(event, organizationId, organizationService, organizationUserService);
+    const membership = await assertActiveEpidemiologist(
+      event,
+      organizationId,
+      organizationService,
+      organizationUserService,
+    );
 
+    const runs = await sharedRuns(organizationId);
     const response: ListSharedLaboratoryRunsResponse = {
-      Runs: await sharedRuns(organizationId),
+      Runs: runs.filter((run) => epidemiologistCanSeeLaboratory(membership, run.LaboratoryId)),
     };
     return buildResponse(200, JSON.stringify(response), event);
   } catch (err: any) {

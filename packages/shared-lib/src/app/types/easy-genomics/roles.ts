@@ -4,6 +4,8 @@ export const OrganizationRolesSchema = z.object({
   OrganizationAdmin: z.boolean(),
   /** Reports access for this organization. Independent of OrganizationAdmin. */
   Epidemiologist: z.boolean().optional(),
+  /** Labs whose shared runs this epidemiologist can see. Absent means every lab in the organization. */
+  EpidemiologistLaboratoryIds: z.array(z.string()).optional(),
 });
 export type OrganizationRoles = z.infer<typeof OrganizationRolesSchema>;
 
