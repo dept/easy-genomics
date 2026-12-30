@@ -20,6 +20,7 @@
     headers: string[];
     firstRow: string[];
     uses: Partial<Record<string, ColumnUse>>;
+    loadedAt: string;
   } | null>(null);
   const errorMessage = ref('');
   const roleOptions = [
@@ -47,6 +48,7 @@
         headers: kept.value.headers,
         rows: kept.value.rows,
         uses: lineList.value.uses,
+        loadedAt: lineList.value.loadedAt,
       });
     },
     { immediate: true },
@@ -96,6 +98,7 @@
         headers: parsed.headers,
         firstRow: parsed.rows[0] ?? [],
         uses: {},
+        loadedAt: new Date().toISOString(),
       };
     } catch (error) {
       console.error(error);

@@ -3,8 +3,10 @@
     SharedLaboratoryRun,
     SharedLaboratoryRunResults,
   } from '@easy-genomics/shared-lib/src/app/types/easy-genomics/epidemiologist-sharing';
+  import { saveAs } from 'file-saver';
   import { KeptCaseColumns } from '@FE/utils/case-line-list';
   import { ReviewedIsolate } from '@FE/utils/case-match';
+  import { buildReportPdf, pdfColumns, reportPdfFilename } from '@FE/utils/report-pdf';
   import { idsForResultView, layoutNewick, matrixRows, sideBySideRows } from '@FE/utils/side-by-side';
 
   const props = defineProps<{
@@ -120,6 +122,61 @@
     selected.value = [];
     showOnly.value = false;
   }
+
+  const pdfTicked = ref<string[]>([]);
+  const pdfIncluded = computed(() => pdfColumns(props.lineList, pdfTicked.value));
+  const pdfLeftOut = computed(() =>
+    (props.lineList?.headers ?? []).filter((header) => !pdfIncluded.value.includes(header)),
+  );
+
+  // A new file or a changed column use starts again with only the Case ID column in the PDF.
+  watch(
+    () => props.lineList,
+    () => {
+      pdfTicked.value = [];
+    },
+  );
+
+  function isCaseIdColumn(header: string): boolean {
+    return props.lineList?.uses[header] === 'caseId';
+  }
+
+  function togglePdfColumn(header: string) {
+    pdfTicked.value = pdfTicked.value.includes(header)
+      ? pdfTicked.value.filter((item) => item !== header)
+      : [...pdfTicked.value, header];
+  }
+
+  const canExport = computed(() => Boolean(current.value && loaded.value && !props.loading));
+
+  function exportPdf() {
+    const run = current.value;
+    if (!run || !loaded.value) return;
+    const reasons = [
+      ...new Set(
+        visibleRows.value.flatMap((row) => {
+          const reason = props.reviewed.find((item) => item.isolate.key === row.key)?.link?.reason;
+          return reason ? [reason] : [];
+        }),
+      ),
+    ];
+    const bytes = buildReportPdf({
+      runName: run.RunName,
+      otherRunNames: props.runs.filter((item) => item.RunId !== run.RunId).map((item) => item.RunName),
+      view: tab.value,
+      matchedCount: matchedCount.value,
+      unmatchedCount: unmatchedCount.value,
+      headers: props.lineList?.headers ?? [],
+      rows: visibleRows.value.map((row) => ({ sampleId: row.sampleId, cells: row.cells })),
+      includedColumns: pdfIncluded.value,
+      tree: tab.value === 'tree' ? layout.value : null,
+      matrixRows: matrixRowsInView.value,
+      highlightedIds: [...selectedIds.value],
+      matchReasons: reasons,
+      lineListLoadedAt: props.lineList?.loadedAt ?? null,
+    });
+    saveAs(new Blob([bytes], { type: 'application/pdf' }), reportPdfFilename(run.RunName));
+  }
 </script>
 
 <template>
@@ -200,7 +257,34 @@
         >
           Clear selection
         </button>
+        <button
+          type="button"
+          class="rounded-md border border-gray-300 bg-white px-3 py-1 text-sm disabled:cursor-not-allowed disabled:opacity-50"
+          :disabled="!canExport"
+          @click="exportPdf"
+        >
+          Export PDF
+        </button>
       </div>
+      <fieldset v-if="props.lineList && props.lineList.headers.length > 0" class="mt-3">
+        <legend class="text-sm font-medium">Columns in the PDF</legend>
+        <div class="mt-1 flex flex-wrap gap-x-4 gap-y-1">
+          <label v-for="header in props.lineList.headers" :key="header" class="flex items-center gap-1 text-sm">
+            <input
+              type="checkbox"
+              :checked="pdfIncluded.includes(header)"
+              :disabled="isCaseIdColumn(header)"
+              @change="togglePdfColumn(header)"
+            />
+            {{ header }}
+            <span v-if="isCaseIdColumn(header)" class="text-gray-500">(Case ID, always included)</span>
+          </label>
+        </div>
+        <p class="mt-1 text-sm text-gray-600">
+          Case columns in the PDF: {{ pdfIncluded.join(', ') || 'none' }}. Left out:
+          {{ pdfLeftOut.join(', ') || 'none' }}.
+        </p>
+      </fieldset>
 
       <div class="mt-4 flex flex-col gap-4 lg:flex-row">
         <div class="min-w-0 flex-1 overflow-auto rounded-xl border border-gray-200 bg-white p-3">

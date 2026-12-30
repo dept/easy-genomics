@@ -860,6 +860,38 @@ One has a Newick tree and a distance matrix. One is missing a tree.
 
 ---
 
+## PDF with chosen case columns (EGV-455)
+
+Export PDF downloads one file to this computer. It is the side-by-side view on screen: the tree or distance matrix, the
+rows currently shown, and the matched and unmatched counts. Columns in the PDF lists the kept case columns. The Case ID
+column is always included and every other column starts unticked, so a case column is in the file only when it is
+ticked. The last page lists the case columns included and the ones left out, names the run, how the IDs were matched,
+and when the line list was loaded, and says that the case data was not stored. It does not name the line list file. The
+file is not uploaded.
+
+Unit coverage: `report-pdf.test.ts`. No Playwright case.
+
+### Manual steps
+
+Not yet run. Reports is on, the signed-in person is an active epidemiologist, a shared run with a tree and a distance
+matrix is selected, and the line list has a Case ID column plus kept columns such as county, patient_name, and dob, with
+accented values such as José Peña.
+
+- [ ] **Download** — Export PDF saves one PDF. The browser does not send that file to Easy Genomics.
+- [ ] **On screen** — The PDF shows the tree or matrix tab that is open, the matched and unmatched counts, and only the
+      table rows on screen. Show only these limits those rows.
+- [ ] **Chosen columns** — Columns in the PDF shows the Case ID column checked and disabled, and every other kept column
+      unticked. With nothing ticked, the PDF table has Lab sample ID and the Case ID column only. Ticking county adds
+      it, and the line under the checkboxes moves it from Left out to the PDF.
+- [ ] **Reset** — Loading another file, or changing a column's use, unticks every column except Case ID.
+- [ ] **Readable text** — Select a row so it is highlighted, then export the tree and the matrix. In Preview and Chrome
+      the text after the highlight is black, é and ñ print correctly, and the matrix columns line up.
+- [ ] **Methods** — The last page lists the case columns included and the ones kept on screen but left out, names the
+      run, Same ID or the Lab sample ID column, when the line list was loaded, and that case data was not stored in Easy
+      Genomics. It does not name the line list file.
+
+---
+
 ## Uploads — same lab role check as other lab endpoints (EGV-447)
 
 `create-file-upload-request` and `create-file-upload-sample-sheet` now run the role check the other lab endpoints use.
